@@ -81,6 +81,13 @@ function Settings({ action, screen, onChange, onAssign, folders, app, only }: Om
       return <Flow action={action} screen={screen} onChange={onChange} folders={folders} app={app} />;
     case "toggle":
       return <Toggle action={action} screen={screen} onChange={onChange} folders={folders} app={app} />;
+    case "claude":
+      return (
+        <p className="note">
+          Quante sessioni di Claude Code stanno lavorando e quante ti aspettano, perché hanno finito o chiedono un permesso. Premendo il tasto segni come viste quelle che aspettano. Per collegare Claude Code serve un piccolo
+          comando: come si fa è nel README, alla voce «Claude Code».
+        </p>
+      );
     case "orbital":
       return (
         <>

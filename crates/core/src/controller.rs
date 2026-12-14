@@ -30,6 +30,8 @@ const SLOTS: usize = LCD_KEYS + BUTTONS + KNOBS;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Out {
+    /// Le sessioni di Claude in attesa sono state viste.
+    ClaudeSeen,
     /// Ridisegnare i display (e la finestra).
     Redraw,
     /// Aggiornare solo la finestra: sui display non cambia niente.
@@ -467,6 +469,10 @@ impl Controller {
         let bound = self.bind(slot);
         out.push(Out::Log(format!("Clic su {}", bound.name)));
         self.execute(bound.tap.clone(), &bound, out);
+    }
+
+    pub fn shows_claude(&self) -> bool {
+        self.nav.keys(&self.library).into_iter().flatten().any(|key| key.action == Action::Claude)
     }
 
     /// Cosa devono contare i tasti di Orbital in vista.
@@ -1187,6 +1193,7 @@ impl Controller {
                 | Action::Media { .. } => {
                     out.push(Out::Run(action))
                 }
+                Action::Claude => out.push(Out::ClaudeSeen),
                 Action::Orbital { show } => match self.library.settings.orbital_url.as_str() {
                     "" => out.push(Out::Log("Orbital non è collegato: si fa in «Dispositivo»".into())),
                     base => out.push(Out::Run(Action::OpenUrl { url: format!("{base}{}", show.page()), new_window: false })),
@@ -1967,6 +1974,20 @@ mod tests {
         let mut c = Controller::new(Library::default());
         c.command(Command::SetScreensaver { screensaver: kind, minutes: 1 }, 0);
         c
+    }
+
+    #[test]
+    fn live_keys_do_their_own_thing_when_pressed() {
+        let mut c = Controller::new(crate::example::library());
+        let profile = c.nav.profile.clone();
+        let index = c.library.profiles.iter().position(|p| p.id == profile).unwrap();
+        for (key, action) in [Action::Claude, Action::Orbital { show: Count::Checks }].into_iter().enumerate() {
+            c.library.profiles[index].pages[0].keys[key] = Some(crate::model::Key { action, ..Default::default() });
+        }
+        assert!(c.shows_claude());
+        assert!(press(&mut c, 0, 0).contains(&Out::ClaudeSeen));
+        c.command(Command::SetOrbital { url: "https://orbital.esempio.it".into(), key: None }, 0);
+        assert!(press(&mut c, 1, 1000).contains(&Out::Run(Action::OpenUrl { url: "https://orbital.esempio.it/actions".into(), new_window: false })));
     }
 
     #[test]

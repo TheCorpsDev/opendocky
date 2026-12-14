@@ -92,6 +92,8 @@ export type Action =
   | { type: "page_goto"; page: number }
   | { type: "page_indicator" }
   | { type: "clock" }
+  /** Le sessioni di Claude Code: chi lavora e chi aspetta. */
+  | { type: "claude" }
   /** Un conteggio di Orbital; premendolo si apre la sua pagina. */
   | { type: "orbital"; show: OrbitalCount }
   /** Il brano in ascolto; `cover_only`: solo la copertina. */

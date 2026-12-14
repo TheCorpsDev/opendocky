@@ -1,3 +1,5 @@
 *.bat text eol=crlf
 # il contratto tra interfaccia e motore si confronta carattere per carattere
 crates/core/tests/fixtures/*.json text eol=lf
+# il comando per Claude Code gira con sh: con CRLF non partirebbe
+*.sh text eol=lf

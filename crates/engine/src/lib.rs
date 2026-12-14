@@ -17,6 +17,7 @@ use std::{
 
 use opendocky_actions::{local_time, running_programs, session_locked, show_popup, Report, Runner};
 use opendocky_core::{
+    claude,
     orbital::{Count, Problem},
     conflict, popup,
     controller::{AudioChange, device_brightness, Controller, Level, Out},
@@ -43,6 +44,7 @@ const OUTPUT_EVERY: Duration = Duration::from_millis(1500);
 /// Il microfono si può silenziare anche da altre app: il suo tasto lo segue.
 const MICROPHONE_EVERY: Duration = Duration::from_millis(1000);
 const PLAYING_EVERY: Duration = Duration::from_secs(1);
+const CLAUDE_EVERY: Duration = Duration::from_secs(1);
 const ORBITAL_LOOK: Duration = Duration::from_millis(500);
 const ORBITAL_EVERY: Duration = Duration::from_secs(90);
 /// Per quanto resta in vista il riquadro del volume di Windows dopo l'ultimo tasto.
@@ -156,6 +158,11 @@ struct Engine<F: FnMut(Event)> {
     clock_read: Option<Instant>,
     playing_read: Option<Instant>,
     orbital_read: Option<Instant>,
+    claude_read: Option<Instant>,
+    /// Dove il comando di Claude Code scrive le sessioni.
+    claude_folder: PathBuf,
+    /// Fino a quando le sessioni in attesa sono state viste.
+    claude_seen: Option<SystemTime>,
     /// L'ultima richiesta a Orbital: quando, e con che indirizzo, chiave e conteggi.
     orbital_asked: Option<(Instant, String, String, Vec<Count>)>,
     /// Volume in attesa di finire nel registro: nome, riga e ultimo cambio.
@@ -211,6 +218,16 @@ impl<F: FnMut(Event)> Engine<F> {
         screen.can_undo = self.controller.history.can_undo();
         screen.can_redo = self.controller.history.can_redo();
         (self.sink)(Event::Screen(Box::new(screen)));
+    }
+
+    async fn read_claude(&mut self) {
+        if !self.controller.shows_claude() {
+            return;
+        }
+        let sessions = claude::read(&self.claude_folder, SystemTime::now(), self.claude_seen);
+        if self.renderer.set_claude(sessions) {
+            self.redraw().await;
+        }
     }
 
     async fn ask_orbital(&mut self) {
@@ -296,6 +313,11 @@ impl<F: FnMut(Event)> Engine<F> {
                             self.lost(e);
                         }
                     }
+                }
+                // al prossimo giro si rilegge
+                Out::ClaudeSeen => {
+                    self.claude_seen = Some(SystemTime::now());
+                    self.claude_read = None;
                 }
                 Out::SaveSettings => {
                     if let Err(e) = self.store.save_settings(&self.controller.library.settings) {
@@ -450,6 +472,9 @@ pub async fn run(
         clock_read: None,
         playing_read: None,
         orbital_read: None,
+        claude_read: None,
+        claude_folder: options.data_dir.join("claude"),
+        claude_seen: None,
         orbital_asked: None,
         level_log: None,
         backed_up: HashMap::new(),
@@ -599,6 +624,11 @@ pub async fn run(
         if engine.orbital_read.is_none_or(|at| at.elapsed() >= ORBITAL_LOOK) && !engine.controller.dark {
             engine.orbital_read = Some(Instant::now());
             engine.ask_orbital().await;
+        }
+
+        if engine.claude_read.is_none_or(|at| at.elapsed() >= CLAUDE_EVERY) && !engine.controller.dark {
+            engine.claude_read = Some(Instant::now());
+            engine.read_claude().await;
         }
 
         let reports: Vec<Report> = engine.runner.reports().collect();

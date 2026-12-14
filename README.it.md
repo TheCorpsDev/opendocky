@@ -73,6 +73,9 @@ I tasti possono mostrare anche i **conteggi di Orbital** (una dashboard personal
 aperte, controlli falliti, aggiornamenti di Dependabot o task. Servono l'indirizzo del tuo Orbital e una
 chiave di sola lettura.
 
+Un tasto può mostrare anche le **sessioni di Claude Code**: quante lavorano e quante ti aspettano. Per
+collegarlo vedi [Claude Code](#claude-code).
+
 ### Impostazioni del dispositivo
 
 Luminosità, cosa mostrare a display spenti, spegnimento a PC bloccato, avvio con Windows, aggiornamenti, esporta e importa
@@ -109,9 +112,38 @@ npx tauri build
 
 `opendocky-app.exe` finisce in `target\release`, l'installer in `target\release\bundle\nsis`.
 
+## Claude Code
+
+Il tasto **Sessioni di Claude** si basa su un piccolo comando,
+[opendocky-claude.sh](integrations/claude-code/opendocky-claude.sh), che gli hook di Claude Code chiamano quando
+una sessione lavora, aspetta o si chiude. Scrive un file per sessione nella cartella `claude` dei dati di
+OpenDocky, con **solo lo stato**: niente messaggi né percorsi, e non manda niente in rete.
+
+1. Scarica il file e mettilo dove vuoi.
+2. Aggiungi queste righe a `~/.claude/settings.json`, al posto di `$SCRIPT` il percorso del file e di `$FOLDER`
+   la cartella: `C:/Users/TU/AppData/Roaming/OpenDocky/claude` (da WSL, `/mnt/c/Users/TU/AppData/Roaming/OpenDocky/claude`).
+   Se hai già degli hook, aggiungili ai tuoi.
+
+```json
+{
+  "hooks": {
+    "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "sh '$SCRIPT' working '$FOLDER'", "timeout": 5 }] }],
+    "PostToolUse": [{ "matcher": "*", "hooks": [{ "type": "command", "command": "sh '$SCRIPT' working '$FOLDER'", "timeout": 5 }] }],
+    "PreToolUse": [{ "matcher": "AskUserQuestion|ExitPlanMode", "hooks": [{ "type": "command", "command": "sh '$SCRIPT' waiting '$FOLDER'", "timeout": 5 }] }],
+    "PermissionRequest": [{ "matcher": "*", "hooks": [{ "type": "command", "command": "sh '$SCRIPT' waiting '$FOLDER'", "timeout": 5 }] }],
+    "Stop": [{ "hooks": [{ "type": "command", "command": "sh '$SCRIPT' waiting '$FOLDER'", "timeout": 5 }] }],
+    "StopFailure": [{ "hooks": [{ "type": "command", "command": "sh '$SCRIPT' waiting '$FOLDER'", "timeout": 5 }] }],
+    "SessionEnd": [{ "hooks": [{ "type": "command", "command": "sh '$SCRIPT' end '$FOLDER'", "timeout": 5 }] }]
+  }
+}
+```
+
+«Ti aspetta» vuol dire che Claude ha finito o chiede qualcosa; dopo 30 minuti non conta più. Interrompendo
+Claude non arriva nessun avviso: la sessione risulta al lavoro per altri 15 minuti al massimo.
+
 ## In arrivo
 
-- Altre informazioni dal vivo sui tasti (stato dei server, sessioni di Claude Code)
+- Altre informazioni dal vivo sui tasti (stato dei server)
 - Azioni pronte per le app più usate (Spotify, Discord, browser, VS Code)
 - Plugin, più avanti
 
