@@ -71,7 +71,7 @@ Una cartella contiene altri sei tasti. I profili possono cambiare da soli quando
 
 ![Dentro una cartella](docs/img/folder.png)
 
-Spotify, Discord, Orbital e Claude Code sono **plugin**: nella sezione «Plugin» si accendono, si spengono e si
+Spotify, Discord, Orbital, Claude Code e le Impostazioni di Windows sono **plugin**: nella sezione «Plugin» si accendono, si spengono e si
 impostano. Spento un plugin, le sue azioni escono dal catalogo e i suoi tasti restano, segnati «Spento». Sono
 inclusi nell'app: non si scarica niente.
 

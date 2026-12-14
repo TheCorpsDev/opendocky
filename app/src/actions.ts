@@ -167,6 +167,7 @@ export const CATALOGUE: Group[] = [
   },
   {
     group: "Impostazioni di Windows",
+    plugin: "windows",
     entries: [
       { type: "open_settings", page: "home", label: "Pagina iniziale", icon: "gear", color: BLUE },
       { type: "open_settings", page: "system", label: "Sistema", icon: "laptop", color: BLUE },

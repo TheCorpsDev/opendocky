@@ -2179,17 +2179,20 @@ mod tests {
         let shuffle = Action::Spotify { op: crate::spotify::Op::Shuffle, link: String::new() };
         let id = c.nav.profile.clone();
         let keys = &mut c.library.profiles.iter_mut().find(|p| p.id == id).unwrap().pages[0].keys;
+        let sound = Action::OpenSettings { page: crate::model::SettingsPage::Sound };
+        keys[4] = Some(crate::model::Key { action: sound.clone(), ..Default::default() });
+        keys[5] = Some(crate::model::Key { action: Action::OpenMixer, ..Default::default() });
         for (key, action) in [shuffle.clone(), Action::Claude, Action::Orbital { show: Count::Checks }].into_iter().enumerate() {
             keys[key] = Some(crate::model::Key { action, ..Default::default() });
         }
         keys[3] = Some(crate::model::Key { action: Action::Toggle { turn_on: Box::new(shuffle.clone()), turn_off: Box::new(Action::Mute), title: String::new(), icon: None, color: None }, ..Default::default() });
-        for plugin in [Plugin::Spotify, Plugin::Claude, Plugin::Orbital] {
+        for plugin in [Plugin::Spotify, Plugin::Claude, Plugin::Orbital, Plugin::Windows] {
             let out = c.command(Command::SetPlugin { plugin, on: false }, 0);
             assert!(out.contains(&Out::SaveSettings) && out.contains(&Out::Redraw), "{out:?}");
         }
         assert!(c.command(Command::SetPlugin { plugin: Plugin::Claude, on: false }, 0).is_empty(), "era già spento");
         assert!(!c.shows_spotify() && !c.shows_claude() && c.orbital_wanted().is_empty(), "non si chiede più niente");
-        for (key, at) in [(0, 1000), (1, 2000), (2, 3000), (3, 4000)] {
+        for (key, at) in [(0, 1000), (1, 2000), (2, 3000), (3, 4000), (4, 5000), (5, 6000)] {
             let out = press(&mut c, key, at);
             assert!(!out.iter().any(|o| matches!(o, Out::Run(_) | Out::RunElsewhere(_) | Out::ClaudeSeen)), "{out:?}");
             assert!(out.iter().any(|o| matches!(o, Out::Log(line) if line.contains("è spento"))), "{out:?}");
@@ -2202,6 +2205,8 @@ mod tests {
         c.command(Command::SetPlugin { plugin: Plugin::Spotify, on: true }, 0);
         assert!(c.shows_spotify());
         assert!(press(&mut c, 0, 10_000).contains(&Out::Run(shuffle)));
+        c.command(Command::SetPlugin { plugin: Plugin::Windows, on: true }, 0);
+        assert!(press(&mut c, 4, 11_000).contains(&Out::Run(sound)));
     }
 
     #[test]

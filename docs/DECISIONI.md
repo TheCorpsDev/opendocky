@@ -33,7 +33,7 @@ raccomandazione del momento, che non è una decisione.
 | 10 | Modalità "Simula" nell'app vera | solo nel prototipo, oppure anche nell'app | Utile per sviluppare, non obbligatoria | fase 3 |
 | 11 | Firma dell'installer | senza firma, oppure con certificato a pagamento | Senza firma all'inizio (Windows mostrerà l'avviso SmartScreen) | prima di pubblicare |
 | 12 | Logo e icona dell'app | oggi c'è un segnaposto | Da disegnare, lontano da "Stream Deck" e "OpenDeck" | prima di pubblicare |
-| 14 | Integrazioni (Claude, GitHub CI, Orbital, VPS, WUD): moduli interni o plugin | interni all'app, oppure plugin esterni | Moduli interni finché non c'è l'host plugin. Dal 14 dic 2026 Spotify, Discord, Orbital e Claude Code sono **plugin inclusi**: si accendono, spengono e impostano nella sezione Plugin | fase 6 |
+| 14 | Integrazioni (Claude, GitHub CI, Orbital, VPS, WUD): moduli interni o plugin | interni all'app, oppure plugin esterni | Moduli interni finché non c'è l'host plugin. Dal 14 dic 2026 Spotify, Discord, Orbital, Claude Code e le Impostazioni di Windows sono **plugin inclusi**: si accendono, spengono e impostano nella sezione Plugin | fase 6 |
 
 Nota sul numero 14: nasce dalla decisione 6. Senza host plugin le integrazioni devono vivere
 dentro l'app o come piccoli programmi collegati in altro modo.

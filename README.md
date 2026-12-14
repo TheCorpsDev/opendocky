@@ -72,7 +72,7 @@ Folders hold six more keys. Profiles can switch automatically when an app comes 
 
 ![Inside a folder](docs/img/folder.png)
 
-Spotify, Discord, Orbital and Claude Code are **plugins**: the Plugin section turns them on and off and holds
+Spotify, Discord, Orbital, Claude Code and the Windows settings are **plugins**: the Plugin section turns them on and off and holds
 their settings. When a plugin is off its actions leave the catalogue and its keys stay, marked as off. They are
 built into the app, so there is nothing to download.
 

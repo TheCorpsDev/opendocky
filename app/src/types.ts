@@ -20,7 +20,7 @@ export type OrbitalCount = "pull_requests" | "checks" | "dependabot" | "tasks";
 /** Cosa mostrano i display dopo un po' che il dispositivo non si tocca. */
 export type Screensaver = { kind: "never" } | { kind: "clock" } | { kind: "image"; image: string } | { kind: "dark" };
 
-export type PluginId = "spotify" | "discord" | "orbital" | "claude";
+export type PluginId = "spotify" | "discord" | "orbital" | "claude" | "windows";
 export type DiscordOp = "mute" | "deafen";
 
 export interface Screen {
