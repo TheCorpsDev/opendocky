@@ -132,6 +132,7 @@ OpenDocky, con **solo lo stato**: niente messaggi né percorsi, e non manda nien
     "PreToolUse": [{ "matcher": "AskUserQuestion|ExitPlanMode", "hooks": [{ "type": "command", "command": "sh '$SCRIPT' waiting '$FOLDER'", "timeout": 5 }] }],
     "PermissionRequest": [{ "matcher": "*", "hooks": [{ "type": "command", "command": "sh '$SCRIPT' waiting '$FOLDER'", "timeout": 5 }] }],
     "Stop": [{ "hooks": [{ "type": "command", "command": "sh '$SCRIPT' waiting '$FOLDER'", "timeout": 5 }] }],
+    "StopFailure": [{ "hooks": [{ "type": "command", "command": "sh '$SCRIPT' waiting '$FOLDER'", "timeout": 5 }] }],
     "SessionEnd": [{ "hooks": [{ "type": "command", "command": "sh '$SCRIPT' end '$FOLDER'", "timeout": 5 }] }]
   }
 }
