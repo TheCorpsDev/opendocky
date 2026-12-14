@@ -2,12 +2,17 @@
 //! (Spotify, il browser, i lettori video...). Solo lettura, a parte play/pausa.
 
 use std::{
-    sync::Arc,
+    sync::{
+        Arc,
+        mpsc::{Sender, channel},
+    },
+    thread,
     time::{Duration, Instant},
 };
 
 use opendocky_core::render::NowPlaying;
 use windows::{
+    Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx},
     Media::Control::{
         GlobalSystemMediaTransportControlsSession as Session, GlobalSystemMediaTransportControlsSessionManager as Manager,
         GlobalSystemMediaTransportControlsSessionPlaybackStatus as Status,
@@ -21,9 +26,39 @@ const SETTLING: Duration = Duration::from_secs(4);
 /// Oltre questa misura non è una copertina.
 const MAX_COVER: u64 = 8 * 1024 * 1024;
 
+#[derive(PartialEq, Eq)]
+pub enum Request {
+    Read,
+    PlayPause,
+}
+
+/// Il brano ha un thread suo, ad «appartamento multiplo»: in quello delle azioni, che è ad
+/// appartamento singolo, le attese di Windows sui contenuti multimediali non tornano mai. E se un
+/// lettore non risponde si ferma solo il suo tasto.
+pub fn spawn(report: Sender<super::Report>) -> Sender<Request> {
+    let (requests, waiting) = channel::<Request>();
+    thread::spawn(move || {
+        let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+        let mut player = Player::default();
+        while let Ok(first) = waiting.recv() {
+            // le letture accumulate valgono per una; i play/pausa si eseguono tutti
+            let presses = std::iter::once(first).chain(waiting.try_iter()).filter(|r| *r == Request::PlayPause).count();
+            for _ in 0..presses {
+                if let Err(e) = player.play_pause() {
+                    let _ = report.send(super::Report::Failed(e));
+                }
+            }
+            if report.send(super::Report::NowPlaying(player.now())).is_err() {
+                break;
+            }
+        }
+    });
+    requests
+}
+
 /// Quello che si tiene tra una lettura e l'altra, per non rileggere la copertina ogni secondo.
 #[derive(Default)]
-pub struct Player {
+struct Player {
     manager: Option<Manager>,
     track: Option<(String, String)>,
     cover: Option<Arc<Vec<u8>>>,
@@ -39,7 +74,7 @@ impl Player {
     }
 
     /// `None`: nessun programma sta offrendo qualcosa da ascoltare.
-    pub fn now(&mut self) -> Option<NowPlaying> {
+    fn now(&mut self) -> Option<NowPlaying> {
         let session = self.session()?;
         let media = session.TryGetMediaPropertiesAsync().ok()?.join().ok()?;
         let title = media.Title().ok()?.to_string();
@@ -63,7 +98,7 @@ impl Player {
         Some(NowPlaying { title, artist, playing, cover: self.cover.clone() })
     }
 
-    pub fn play_pause(&mut self) -> Result<(), String> {
+    fn play_pause(&mut self) -> Result<(), String> {
         let session = self.session().ok_or("non c'è niente in ascolto")?;
         session.TryTogglePlayPauseAsync().and_then(|request| request.join()).map_err(|e| e.message())?;
         Ok(())
