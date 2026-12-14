@@ -295,6 +295,15 @@ export function App() {
                     window.setTimeout(() => (swapped.current = null), 800);
                     send({ type: "swap", at: screen.location, a, b }).catch((e) => setError(String(e)));
                   }}
+                  onMoveKey={(at, key, to, slot) => {
+                    // lì non c'è più quello che si stava modificando
+                    setSelected((s) => (s?.kind === "key" ? null : s));
+                    send({ type: "move_key", at, key, to, slot }).catch((e) => setError(String(e)));
+                  }}
+                  onOpenPage={(page) => {
+                    setSelected((s) => (s?.kind === "key" ? null : s));
+                    go(page, []);
+                  }}
                   onDropImage={(target, file) => {
                     setSelected(target);
                     setSide("props");
@@ -318,7 +327,8 @@ export function App() {
                     className="thumb"
                     aria-label={`Pagina ${i + 1}`}
                     aria-current={i === screen.page ? "page" : undefined}
-                    title="Trascina per spostare la pagina"
+                    title={i === screen.page ? "Trascina per spostare la pagina" : "Trascina per spostare la pagina; portaci un tasto per metterlo qui, o fermati per aprirla e scegliere dove"}
+                    data-page-drop={i}
                     onClick={() => go(i, [])}
                   >
                     {colors.map((color, k) => (
@@ -346,7 +356,7 @@ export function App() {
                 </div>
               ))}
               {screen.folders.length === 0 && (
-                <button type="button" className="thumb add" aria-label="Aggiungi pagina" title="Aggiungi pagina" disabled={screen.pages >= 99} onClick={() => send({ type: "add_page", profile: screen.profile })}>
+                <button type="button" className="thumb add" data-page-drop="new" aria-label="Aggiungi pagina" title="Aggiungi pagina (o portaci un tasto)" disabled={screen.pages >= 99} onClick={() => send({ type: "add_page", profile: screen.profile })}>
                   <svg viewBox="0 0 14 14" width="14" height="14" aria-hidden="true">
                     <path d="M7 1.5v11M1.5 7h11" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
                   </svg>
