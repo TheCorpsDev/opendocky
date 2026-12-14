@@ -74,6 +74,10 @@ Folders hold six more keys. Profiles can switch automatically when an app comes 
 Keys can also show **counts from Orbital** (a personal GitHub dashboard): open pull requests, failing
 checks, Dependabot updates or tasks. It needs your Orbital address and a read-only key.
 
+**Spotify** has its own keys: shuffle and repeat (showing whether they are on), like the current song, jump
+15 seconds back or forward (also on a knob), and open a playlist from its share link. Liking briefly brings
+Spotify to the front to press its own shortcut.
+
 A key can also show your **Claude Code sessions**: how many are working and how many are waiting for you.
 See [Claude Code](#claude-code) to connect it.
 

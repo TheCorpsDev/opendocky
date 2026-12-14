@@ -28,6 +28,7 @@ const ACTIONS: { [K in Action["type"]]: Action & { type: K } } = {
   now_playing: { type: "now_playing", cover_only: true },
   orbital: { type: "orbital", show: "checks" },
   claude: { type: "claude" },
+  spotify: { type: "spotify", op: "open", link: "spotify:collection:tracks" },
   flow: { type: "flow", steps: [mute, { type: "wait", ms: 500 }] },
   wait: { type: "wait", ms: 500 },
   toggle: { type: "toggle", turn_on: mute, turn_off: mute, title: "t", icon: "mic", color: "#000000" },

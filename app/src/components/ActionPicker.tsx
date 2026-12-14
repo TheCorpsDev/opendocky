@@ -3,7 +3,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useState } from "react";
 import { fill } from "../fill";
 
-import { CATALOGUE, choice, entryValue, fresh, MEDIA } from "../actions";
+import { CATALOGUE, choice, entryValue, fresh, MEDIA, turnable } from "../actions";
 import type { Action, Screen } from "../types";
 import { send } from "../commands";
 import { AppChooser } from "./AppChooser";
@@ -59,7 +59,7 @@ export function ActionPicker({ label, action, screen, onChange, onAssign, folder
         <option value="none">Niente</option>
         {CATALOGUE.filter((g) => !only || g.entries.some((e) => e.type && only.includes(e.type))).map((g) => (
           <optgroup key={g.group} label={g.group}>
-            {g.entries.filter((e) => !e.cardOnly && (!only || (!!e.type && only.includes(e.type))) && !(nested && e.type === "open_folder") && !(step && e.type === "flow") && (lcd || !e.lcd || e.type === action.type)).map((e) => (
+            {g.entries.filter((e) => !e.cardOnly && (!only || (!!e.type && only.includes(e.type) && turnable(e))) && !(nested && e.type === "open_folder") && !(step && e.type === "flow") && (lcd || !e.lcd || e.type === action.type)).map((e) => (
               <option key={entryValue(e)} value={entryValue(e)} className={e.soon ? "soon" : undefined}>
                 {e.label}
                 {e.soon ? " (presto)" : ""}
@@ -81,6 +81,29 @@ function Settings({ action, screen, onChange, onAssign, folders, app, only }: Om
       return <Flow action={action} screen={screen} onChange={onChange} folders={folders} app={app} />;
     case "toggle":
       return <Toggle action={action} screen={screen} onChange={onChange} folders={folders} app={app} />;
+    case "spotify": {
+      const note = {
+        shuffle: "Accende e spegne la casuale di Spotify, senza aprirlo.",
+        repeat: "A ogni pressione: spento, tutto, questo brano. Senza aprire Spotify.",
+        like: "Spotify passa davanti un istante e poi torni dov'eri. Se il brano era già tra quelli che ti piacciono, lo toglie.",
+        back: "Senza aprire Spotify.",
+        forward: "Senza aprire Spotify.",
+        open: "Incolla il link preso con «Condividi»: playlist, album, artista o podcast. Spotify si apre lì.",
+      }[action.op];
+      return (
+        <>
+          {action.op === "open" && (
+            <>
+              <input aria-label="Link di Spotify" value={action.link ?? ""} placeholder="https://open.spotify.com/playlist/…" onChange={(e) => onChange({ ...action, link: e.target.value })} />
+              <button type="button" className="btn" onClick={() => onChange({ ...action, link: "spotify:collection:tracks" })}>
+                Brani che ti piacciono
+              </button>
+            </>
+          )}
+          <p className="note">{note}</p>
+        </>
+      );
+    }
     case "claude":
       return (
         <p className="note">

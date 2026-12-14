@@ -17,6 +17,7 @@ pub mod nav;
 pub mod orbital;
 pub mod popup;
 pub mod render;
+pub mod spotify;
 pub mod store;
 pub mod vault;
 pub mod view;

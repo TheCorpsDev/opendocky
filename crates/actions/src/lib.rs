@@ -8,6 +8,7 @@ use std::{
     time::Duration,
 };
 
+use opendocky_core::spotify;
 use opendocky_core::{
     controller::{Audio, AudioChange, Level},
     model::{Action, AppRef},
@@ -103,9 +104,12 @@ mod media;
 mod media {
     use std::sync::mpsc::{Sender, channel};
 
+    #[allow(dead_code)]
     pub enum Request {
         Read,
         PlayPause,
+        Spotify,
+        Command(opendocky_core::spotify::Op),
     }
 
     /// Fuori da Windows non c'è niente da leggere: le richieste si perdono.
@@ -138,6 +142,10 @@ use windows_impl as system;
 
 #[cfg(not(windows))]
 mod system {
+    pub fn spotify_like() -> Result<(), String> {
+        Err("si può solo su Windows".into())
+    }
+
     use crate::keys::Stroke;
     use opendocky_core::{
         controller::{Audio, Level},
@@ -222,6 +230,16 @@ pub fn local_time() -> Option<opendocky_core::render::Moment> {
     system::local_time()
 }
 
+/// Le azioni che vanno al filo dei contenuti multimediali: in quello delle azioni le attese di
+/// Windows non tornano mai.
+fn media_request(action: &Action) -> Option<media::Request> {
+    match action {
+        Action::NowPlaying { .. } => Some(media::Request::PlayPause),
+        Action::Spotify { op, .. } if op.in_background() => Some(media::Request::Command(*op)),
+        _ => None,
+    }
+}
+
 /// Esegue subito un'azione. Le altre (navigazione, audio, testo) non passano di qui.
 pub fn execute(action: &Action) -> Result<(), String> {
     match action {
@@ -243,6 +261,10 @@ pub fn execute(action: &Action) -> Result<(), String> {
         }
         // la pagina «Mixer volume» delle Impostazioni
         Action::OpenMixer => system::open("ms-settings:apps-volume"),
+        Action::Spotify { op: spotify::Op::Like, .. } => system::spotify_like(),
+        Action::Spotify { op: spotify::Op::Open, link } => {
+            system::open(&spotify::uri(link).ok_or("questo non è il link di una playlist, un album o un artista di Spotify")?)
+        }
         Action::Microphone => system::toggle_microphone().map(drop),
         Action::OpenSettings { page } => system::open(page.uri()),
         Action::PlaySound { file, volume, output, repeat, stop_again } => system::play_sound(file, *volume, output, *repeat, *stop_again),
@@ -336,6 +358,7 @@ pub enum Report {
     Step(Action),
     NowPlaying(Option<opendocky_core::render::NowPlaying>),
     Orbital(opendocky_core::orbital::Status),
+    Spotify(Option<opendocky_core::spotify::State>),
 }
 
 /// Mette in coda le richieste e le esegue una alla volta, nell'ordine.
@@ -429,8 +452,8 @@ impl Default for Runner {
 
 impl Runner {
     pub fn run(&self, action: Action) {
-        if matches!(action, Action::NowPlaying { .. }) {
-            let _ = self.media.send(media::Request::PlayPause);
+        if let Some(request) = media_request(&action) {
+            let _ = self.media.send(request);
             return;
         }
         let _ = self.queue.send(Job::Action(action));
@@ -444,9 +467,15 @@ impl Runner {
     /// I passaggi di un flusso, in un filo a parte: durante le attese il resto continua a rispondere.
     pub fn flow(&self, steps: Vec<Action>) {
         let report = self.report.clone();
+        let media = self.media.clone();
         thread::spawn(move || {
             system::prepare();
             for step in steps {
+                if let Some(request) = media_request(&step) {
+                    let _ = media.send(request);
+                    thread::sleep(Duration::from_millis(80));
+                    continue;
+                }
                 match step {
                     Action::None => continue,
                     Action::PageNext
@@ -498,6 +527,11 @@ impl Runner {
         let _ = self.orbital.send(orbital::Request { url, key, wanted });
     }
 
+    /// Chiede a Spotify casuale e ripeti.
+    pub fn spotify(&self) {
+        let _ = self.media.send(media::Request::Spotify);
+    }
+
     /// Chiede cosa si sta ascoltando.
     pub fn now_playing(&self) {
         let _ = self.media.send(media::Request::Read);
@@ -534,19 +568,23 @@ mod tests {
         runner.microphone();
         runner.now_playing();
         runner.microphone();
-        let (mut microphone, mut media) = (0, 0);
+        // anche lo stato di Spotify (sola lettura) passa dallo stesso filo
+        runner.spotify();
+        runner.microphone();
+        let (mut microphone, mut media, mut spotify) = (0, 0, 0);
         let started = Instant::now();
-        while (microphone < 2 || media < 1) && started.elapsed() < Duration::from_secs(10) {
+        while (microphone < 3 || media < 1 || spotify < 1) && started.elapsed() < Duration::from_secs(10) {
             for report in runner.reports() {
                 match report {
                     Report::Microphone { .. } => microphone += 1,
                     Report::NowPlaying(_) => media += 1,
+                    Report::Spotify(_) => spotify += 1,
                     _ => {}
                 }
             }
             thread::sleep(Duration::from_millis(20));
         }
-        assert_eq!((microphone, media), (2, 1));
+        assert_eq!((microphone, media, spotify), (3, 1, 1));
     }
 
     /// Ogni prova del collegamento usa un thread suo: finito il primo, quello che Windows aveva

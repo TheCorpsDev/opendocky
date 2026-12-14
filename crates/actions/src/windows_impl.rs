@@ -364,6 +364,18 @@ fn claim_foreground() {
     let _ = send(&[event(UNUSED_KEY, false, false), event(UNUSED_KEY, false, true)]);
 }
 
+/// «Mi piace» di Spotify: la sua scorciatoia (Alt+Shift+B) vale solo nella sua finestra, che passa
+/// davanti il tempo di premerla.
+pub fn spotify_like() -> Result<(), String> {
+    prepare();
+    let Some(spotify) = window::find("Spotify.exe") else {
+        return Err("Spotify non ha una finestra aperta".into());
+    };
+    let chord = keys::parse(&["Alt".to_string(), "Shift".to_string(), "B".to_string()])?;
+    claim_foreground();
+    window::visit(spotify, || press(&chord))
+}
+
 /// Se l'app è già aperta in una finestra la porta avanti, altrimenti la avvia. Quelle chiuse vicino
 /// all'orologio non hanno finestre: riavviandole si mostrano da sole.
 pub fn open_app(target: &str) -> Result<(), String> {

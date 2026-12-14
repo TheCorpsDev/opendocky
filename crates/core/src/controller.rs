@@ -471,6 +471,11 @@ impl Controller {
         self.execute(bound.tap.clone(), &bound, out);
     }
 
+    /// C'è in vista un tasto che mostra lo stato di Spotify.
+    pub fn shows_spotify(&self) -> bool {
+        self.nav.keys(&self.library).into_iter().flatten().any(|key| matches!(key.action, Action::Spotify { op, .. } if op.shows_state()))
+    }
+
     pub fn shows_claude(&self) -> bool {
         self.nav.keys(&self.library).into_iter().flatten().any(|key| key.action == Action::Claude)
     }
@@ -1190,6 +1195,7 @@ impl Controller {
                 | Action::NowPlaying { .. }
                 | Action::OpenMixer
                 | Action::OpenSettings { .. }
+                | Action::Spotify { .. }
                 | Action::Media { .. } => {
                     out.push(Out::Run(action))
                 }
