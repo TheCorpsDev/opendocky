@@ -82,6 +82,8 @@ export type Action =
   | { type: "page_goto"; page: number }
   | { type: "page_indicator" }
   | { type: "clock" }
+  /** Il brano in ascolto; `cover_only`: solo la copertina. */
+  | { type: "now_playing"; cover_only: boolean }
   | { type: "flow"; steps: Action[] }
   | { type: "wait"; ms: number }
   | { type: "toggle"; turn_on: Action; turn_off: Action; title: string; icon: string | null; color: string | null }

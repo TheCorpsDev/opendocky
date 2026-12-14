@@ -580,7 +580,7 @@ fn deep(action: &mut Action, visit: &mut impl FnMut(&mut Action)) {
 
 /// Un'azione dentro un interruttore: niente cartelle, indicatori o altri interruttori.
 fn check_branch(profile: &Profile, action: &Action) -> Result<(), String> {
-    if matches!(action, Action::Toggle { .. } | Action::OpenFolder { .. } | Action::PageIndicator | Action::Clock) {
+    if matches!(action, Action::Toggle { .. } | Action::OpenFolder { .. } | Action::PageIndicator | Action::Clock | Action::NowPlaying { .. }) {
         return Err("quest'azione non può stare dentro un'altra".into());
     }
     check_action(profile, action)

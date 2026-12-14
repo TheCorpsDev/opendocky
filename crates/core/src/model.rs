@@ -375,6 +375,12 @@ pub enum Action {
     PageIndicator,
     /// Un display con ora e data; premerlo non fa niente.
     Clock,
+    /// Il tasto mostra il brano in ascolto; premendolo, play/pausa.
+    NowPlaying {
+        /// Solo la copertina; senza, copertina piccola con titolo e artista.
+        #[serde(default)]
+        cover_only: bool,
+    },
     /// Più azioni una dopo l'altra.
     Flow {
         #[serde(default)]

@@ -25,6 +25,7 @@ const ACTIONS: { [K in Action["type"]]: Action & { type: K } } = {
   page_goto: { type: "page_goto", page: 2 },
   page_indicator: { type: "page_indicator" },
   clock: { type: "clock" },
+  now_playing: { type: "now_playing", cover_only: true },
   flow: { type: "flow", steps: [mute, { type: "wait", ms: 500 }] },
   wait: { type: "wait", ms: 500 },
   toggle: { type: "toggle", turn_on: mute, turn_off: mute, title: "t", icon: "mic", color: "#000000" },

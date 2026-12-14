@@ -331,6 +331,7 @@ fn describe(profile: &Profile, action: &Action) -> String {
         Action::PageGoto { page } => format!("Va alla pagina {page}"),
         Action::PageIndicator => "Mostra a che pagina sei".into(),
         Action::Clock => "Mostra l'ora e la data".into(),
+        Action::NowPlaying { .. } => "Mostra il brano in ascolto; play/pausa".into(),
         Action::Flow { steps } if steps.len() == 1 => "Flusso di 1 passaggio".into(),
         Action::Flow { steps } => format!("Flusso di {} passaggi", steps.len()),
         Action::Wait { ms } => format!("Aspetta {} secondi", f64::from(*ms) / 1000.0),

@@ -39,6 +39,10 @@
    "type": "clock"
   },
   {
+   "type": "now_playing",
+   "cover_only": true
+  },
+  {
    "type": "flow",
    "steps": [
     {
@@ -207,6 +211,10 @@
   },
   {
    "type": "stop_sounds"
+  },
+  {
+   "type": "now_playing",
+   "cover_only": false
   },
   {
    "type": "media",
@@ -771,6 +779,7 @@
   "mic",
   "mixer",
   "monitor",
+  "music",
   "next",
   "openapp",
   "outswitch",

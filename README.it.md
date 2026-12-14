@@ -33,6 +33,9 @@ luminosità; pagine, cartelle e profili; orologio e indicatore di pagina.
 
 ![Il catalogo delle azioni](docs/img/actions.png)
 
+Un tasto può anche mostrare **cosa stai ascoltando** (Spotify, il browser, i lettori video): copertina piccola
+con titolo e artista, oppure solo la copertina. Premendolo metti in pausa e riprendi.
+
 Ogni tasto LCD e tasto tondo può avere un'azione diversa per tocco, doppio tocco e pressione lunga.
 
 ### Aspetto a piacere
@@ -101,7 +104,7 @@ npx tauri build
 
 ## In arrivo
 
-- Informazioni dal vivo sui tasti (brano in ascolto, stato di progetti e server)
+- Altre informazioni dal vivo sui tasti (stato di progetti e server)
 - Salvaschermo
 - Azioni pronte per le app più usate (Spotify, Discord, browser, VS Code)
 - Plugin, più avanti

@@ -41,6 +41,7 @@ const LOCK_EVERY: Duration = Duration::from_secs(1);
 const OUTPUT_EVERY: Duration = Duration::from_millis(1500);
 /// Il microfono si può silenziare anche da altre app: il suo tasto lo segue.
 const MICROPHONE_EVERY: Duration = Duration::from_millis(1000);
+const PLAYING_EVERY: Duration = Duration::from_secs(1);
 /// Per quanto resta in vista il riquadro del volume di Windows dopo l'ultimo tasto.
 const WINDOWS_FLYOUT: Duration = Duration::from_secs(3);
 /// Ogni quanto si guarda l'ora.
@@ -150,6 +151,7 @@ struct Engine<F: FnMut(Event)> {
     /// Quando si è chiesto a Windows qualcosa che fa comparire il suo riquadro del volume.
     flyout: Option<Instant>,
     clock_read: Option<Instant>,
+    playing_read: Option<Instant>,
     /// Volume in attesa di finire nel registro: nome, riga e ultimo cambio.
     level_log: Option<(String, String, Instant)>,
     backed_up: HashMap<String, Instant>,
@@ -246,6 +248,7 @@ impl<F: FnMut(Event)> Engine<F> {
                     self.dials_read = None;
                     self.output_read = None;
                     self.microphone_read = None;
+                    self.playing_read = None;
                     self.redraw().await
                 }
                 Out::Refresh => self.send_screen(),
@@ -407,6 +410,7 @@ pub async fn run(
         microphone_read: None,
         flyout: None,
         clock_read: None,
+        playing_read: None,
         level_log: None,
         backed_up: HashMap::new(),
         place: String::new(),
@@ -541,10 +545,24 @@ pub async fn run(
             }
         }
 
+        // si chiede a Windows solo se un tasto lo mostra
+        if engine.playing_read.is_none_or(|at| at.elapsed() >= PLAYING_EVERY) && !engine.controller.dark {
+            engine.playing_read = Some(Instant::now());
+            let shown = engine.controller.nav.keys(&engine.controller.library);
+            if shown.iter().any(|key| key.is_some_and(|k| matches!(k.action, Action::NowPlaying { .. }))) {
+                engine.runner.now_playing();
+            }
+        }
+
         let reports: Vec<Report> = engine.runner.reports().collect();
         for report in reports {
             match report {
                 Report::Failed(error) => engine.log(format!("Non riuscito: {error}")),
+                Report::NowPlaying(found) => {
+                    if engine.renderer.set_now_playing(found) && !engine.controller.dark {
+                        engine.redraw().await;
+                    }
+                }
                 Report::Dials(levels) => (engine.sink)(Event::Dials { levels }),
                 Report::Output(output) => {
                     if engine.renderer.set_output(output) {

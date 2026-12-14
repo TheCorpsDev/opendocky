@@ -27,6 +27,16 @@ const DEFAULT_COLOR: &str = "#1E2230";
 /// La cartellina nel quadratino in basso a destra: a tratto, si legge anche così piccola.
 const BADGE_FOLDER: &str = r##"<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>"##;
 
+/// Il brano in ascolto, per il tasto che lo mostra.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NowPlaying {
+    pub title: String,
+    pub artist: String,
+    pub playing: bool,
+    /// La copertina com'è arrivata da Windows (JPEG o PNG).
+    pub cover: Option<Arc<Vec<u8>>>,
+}
+
 /// Il momento da scrivere sui tasti con l'orologio, preso dal computer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Moment {
@@ -95,6 +105,8 @@ pub struct Renderer {
     muted: Mutex<bool>,
     /// Ora e data per i tasti con l'orologio.
     time: Mutex<Option<(String, String)>>,
+    /// Il brano per i tasti «In ascolto».
+    playing: Mutex<Option<NowPlaying>>,
 }
 
 impl Renderer {
@@ -109,7 +121,7 @@ impl Renderer {
             }
         }
         db.set_sans_serif_family("Segoe UI");
-        Self { options, images_dir: images_dir.into(), colors: Mutex::default(), output: Mutex::default(), walls: Mutex::default(), muted: Mutex::default(), time: Mutex::default() }
+        Self { options, images_dir: images_dir.into(), colors: Mutex::default(), output: Mutex::default(), walls: Mutex::default(), muted: Mutex::default(), time: Mutex::default(), playing: Mutex::default() }
     }
 
     /// Immagine `size`×`size` del tasto; `None` è un tasto libero (nero).
@@ -140,6 +152,14 @@ impl Renderer {
         let mut current = self.time.lock().unwrap_or_else(|e| e.into_inner());
         let changed = *current != text;
         *current = text;
+        changed
+    }
+
+    /// Segna cosa si sta ascoltando. `true` se cambia.
+    pub fn set_now_playing(&self, found: Option<NowPlaying>) -> bool {
+        let mut current = self.playing.lock().unwrap_or_else(|e| e.into_inner());
+        let changed = *current != found;
+        *current = found;
         changed
     }
 
@@ -215,6 +235,19 @@ impl Renderer {
             s.push_str("</svg>");
             return s;
         };
+
+        if let Action::NowPlaying { cover_only } = key.action {
+            let playing = self.playing.lock().unwrap_or_else(|e| e.into_inner()).clone();
+            // senza niente in ascolto un tasto con un'immagine sua resta com'è
+            if playing.is_some() || key.image.is_none() {
+                s.push_str(&now_playing(playing.as_ref(), cover_only, walled, pixels));
+                if overlay.folder_badge {
+                    s.push_str(&folder_badge());
+                }
+                s.push_str("</svg>");
+                return s;
+            }
+        }
 
         // con l'orologio, al posto del titolo che manca c'è la data
         let clock = matches!(key.action, Action::Clock)
@@ -294,8 +327,7 @@ impl Renderer {
         }
 
         if overlay.folder_badge {
-            s.push_str(r##"<rect x="45" y="45" width="17" height="17" rx="4.5" fill="#08090C" fill-opacity="0.72" stroke="#fff" stroke-opacity="0.22"/>"##);
-            s.push_str(&icon(BADGE_FOLDER, 48.0, 48.0, 11.0, 2.4));
+            s.push_str(&folder_badge());
         }
         s.push_str("</svg>");
         s
@@ -472,6 +504,79 @@ fn resized(picture: &image::RgbaImage, width: u32, height: u32) -> image::RgbaIm
     out
 }
 
+fn folder_badge() -> String {
+    let frame = r##"<rect x="45" y="45" width="17" height="17" rx="4.5" fill="#08090C" fill-opacity="0.72" stroke="#fff" stroke-opacity="0.22"/>"##;
+    format!("{frame}{}", icon(BADGE_FOLDER, 48.0, 48.0, 11.0, 2.4))
+}
+
+/// La copertina ritagliata quadrata e ridotta ai punti che occuperà (`side`): il motore del disegno
+/// da sé la ridurrebbe male. `None` se non si legge.
+fn cover_image(bytes: &[u8], x: u32, y: u32, width: u32, side: u32) -> Option<String> {
+    let small = image::load_from_memory(bytes).ok()?.resize_to_fill(side, side, image::imageops::FilterType::Lanczos3);
+    let mut png = std::io::Cursor::new(Vec::new());
+    small.write_to(&mut png, image::ImageFormat::Png).ok()?;
+    let data = base64::engine::general_purpose::STANDARD.encode(png.get_ref());
+    Some(format!(r##"<image href="data:image/png;base64,{data}" x="{x}" y="{y}" width="{width}" height="{width}"/>"##))
+}
+
+/// Il tasto «In ascolto», dentro il disegno di un tasto. `walled`: sotto c'è lo sfondo unico.
+fn now_playing(found: Option<&NowPlaying>, cover_only: bool, walled: bool, pixels: f32) -> String {
+    let halo = if walled { HALO } else { "" };
+    let line = |y: u32, size: f32, color: &str, weight: u32, value: &str| {
+        format!(r##"<text x="32" y="{y}" text-anchor="middle" font-family="Segoe UI, sans-serif" font-weight="{weight}" font-size="{size}" fill="{color}"{halo}>{}</text>"##, escape(value))
+    };
+    let music = |x: f32, y: f32, size: f32| icons::markup("music").map(|markup| icon(markup, x, y, size, 1.8)).unwrap_or_default();
+    let mut s = String::new();
+    let Some(found) = found else {
+        if !walled {
+            s.push_str(&background("#1E2230"));
+        }
+        s.push_str(&format!(r##"<g opacity="0.55">{}</g>"##, music(18.0, 12.0, 28.0)));
+        s.push_str(&line(55, 9.5, "#8b93a7", 600, "Silenzio"));
+        return s;
+    };
+
+    // dove sta la copertina: tutto il tasto, oppure un quadrato in alto
+    let (x, y, side) = if cover_only { (0, 0, 64) } else { (17, 4, 30) };
+    if !cover_only && !walled {
+        s.push_str(&background("#14171D"));
+    }
+    let points = (side as f32 * pixels).round().max(1.0) as u32;
+    match found.cover.as_deref().and_then(|bytes| cover_image(bytes, x, y, side, points)) {
+        Some(image) => s.push_str(&image),
+        // qualche lettore non dà la copertina
+        None => {
+            s.push_str(&format!(r##"<rect x="{x}" y="{y}" width="{side}" height="{side}" fill="#2B3140"/>"##));
+            let note = side as f32 * 0.55;
+            s.push_str(&music(x as f32 + (side as f32 - note) / 2.0, y as f32 + (side as f32 - note) / 2.0, note));
+        }
+    }
+    let middle = (x + side / 2, y + side / 2);
+    if !found.playing {
+        let (bar, height, gap) = if cover_only { (6, 20, 4) } else { (4, 12, 3) };
+        s.push_str(&format!(r##"<rect x="{x}" y="{y}" width="{side}" height="{side}" fill="#000" fill-opacity="0.55"/>"##));
+        for left in [middle.0 - gap / 2 - bar, middle.0 + gap.div_ceil(2)] {
+            s.push_str(&format!(r##"<rect x="{left}" y="{}" width="{bar}" height="{height}" rx="1.5" fill="#fff"/>"##, middle.1 - height / 2));
+        }
+    } else if cover_only {
+        // tre barrette: sta suonando
+        s.push_str(r##"<rect x="4" y="44" width="20" height="16" rx="4" fill="#000" fill-opacity="0.6"/>"##);
+        for (left, top) in [(8.0, 50), (12.5, 47), (17.0, 52)] {
+            s.push_str(&format!(r##"<rect x="{left}" y="{top}" width="3" height="{}" fill="#1ed760"/>"##, 57 - top));
+        }
+    }
+    if !cover_only {
+        // senza artista il titolo scende un poco, per stare al centro dello spazio
+        let title = if found.title.is_empty() { &found.artist } else { &found.title };
+        let alone = found.artist.is_empty() || found.title.is_empty();
+        s.push_str(&line(if alone { 52 } else { 46 }, 9.5, "#fff", 600, &shorten(title)));
+        if !alone {
+            s.push_str(&line(57, 8.0, "#9aa3b8", 400, &shorten_to(&found.artist, 13)));
+        }
+    }
+    s
+}
+
 fn solid(color: [u8; 3]) -> String {
     format!(r##"<rect width="64" height="64" fill="{}"/>"##, hex(if is_black(color) { [0, 0, 0] } else { color }))
 }
@@ -499,11 +604,15 @@ fn icon_halo(markup: &str, x: f32, y: f32, size: f32) -> String {
 }
 
 fn shorten(title: &str) -> String {
-    let title = title.trim();
-    if title.chars().count() <= MAX_TITLE {
-        title.to_string()
+    shorten_to(title, MAX_TITLE)
+}
+
+fn shorten_to(text: &str, max: usize) -> String {
+    let text = text.trim();
+    if text.chars().count() <= max {
+        text.to_string()
     } else {
-        format!("{}…", title.chars().take(MAX_TITLE - 1).collect::<String>().trim_end())
+        format!("{}…", text.chars().take(max - 1).collect::<String>().trim_end())
     }
 }
 
@@ -788,5 +897,36 @@ mod tests {
         let at = |page| r.key(Some(&key), &Overlay { page: Some((page, 3)), ..Default::default() }, 64);
         assert!(at(1) != at(2));
         assert!(at(1) != r.key(Some(&key), &Overlay::default(), 64));
+    }
+
+    /// Una copertina finta: metà rossa e metà blu.
+    fn cover() -> Arc<Vec<u8>> {
+        let picture = image::RgbImage::from_fn(300, 300, |x, _| image::Rgb(if x < 150 { [220, 30, 30] } else { [30, 30, 220] }));
+        let mut png = std::io::Cursor::new(Vec::new());
+        picture.write_to(&mut png, image::ImageFormat::Png).unwrap();
+        Arc::new(png.into_inner())
+    }
+
+    #[test]
+    fn the_now_playing_key_has_two_looks_and_follows_the_player() {
+        let renderer = Renderer::new("images");
+        let draw = |cover_only: bool| {
+            let key = Key { action: Action::NowPlaying { cover_only }, ..Default::default() };
+            renderer.key(Some(&key), &Overlay::default(), 64)
+        };
+        let silent = draw(false);
+        assert_eq!(silent, draw(true), "senza niente in ascolto i due aspetti coincidono");
+
+        let found = NowPlaying { title: "Mare <di> notte".into(), artist: "Le & Comete".into(), playing: true, cover: Some(cover()) };
+        assert!(renderer.set_now_playing(Some(found.clone())));
+        assert!(!renderer.set_now_playing(Some(found.clone())), "lo stesso brano non fa ridisegnare");
+        let (full, only) = (draw(false), draw(true));
+        // la copertina piccola sta in alto al centro, quella grande fino all'angolo
+        assert!(full.get_pixel(22, 10)[0] > 180 && full.get_pixel(3, 3)[0] < 60);
+        assert!(only.get_pixel(3, 3)[0] > 180 && only.get_pixel(60, 3)[2] > 180);
+
+        renderer.set_now_playing(Some(NowPlaying { playing: false, cover: None, ..found }));
+        assert_ne!(draw(false), full);
+        assert_ne!(draw(true), only);
     }
 }
