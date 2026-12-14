@@ -559,4 +559,12 @@ mod tests {
         let same = Action::PlaySound { file: "a.mp3".into(), volume: 100, output: String::new(), repeat: false, stop_again: false };
         assert_eq!(old, same);
     }
+
+    #[test]
+    fn settings_of_an_older_version_keep_their_values() {
+        let old = r#"{"schema":1,"active_profile":"musica","default_profile":"windows","brightness":35}"#;
+        let settings: Settings = serde_json::from_str(old).unwrap();
+        assert!(settings.check_updates);
+        assert_eq!((settings.brightness, settings.default_profile.as_str()), (35, "windows"));
+    }
 }
