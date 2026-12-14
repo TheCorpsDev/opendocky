@@ -3,19 +3,19 @@ import { useState } from "react";
 import { CATALOGUE } from "../actions";
 import { send } from "../commands";
 import { PLUGINS, type Plugin } from "../plugins";
+import { PluginLogo } from "./PluginLogo";
 import type { PluginId, Screen } from "../types";
 import { ClaudeSettings, DiscordSettings } from "./PluginSettings";
 import { OrbitalSettings } from "./OrbitalSettings";
 
 interface Props {
   screen: Screen;
-  icons: Map<string, string>;
 }
 
 const FILTERS = ["Tutti", "Accesi", "Spenti", ...new Set(PLUGINS.map((p) => p.category))];
 
 /** La sezione «Plugin»: le schede a sinistra, a destra quello scelto con le sue impostazioni. */
-export function PluginsView({ screen, icons }: Props) {
+export function PluginsView({ screen }: Props) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("Tutti");
   // chiuso di partenza: i dettagli si aprono scegliendo una scheda
@@ -24,7 +24,6 @@ export function PluginsView({ screen, icons }: Props) {
   const words = query.trim().toLowerCase();
   const shown = PLUGINS.filter((p) => filter === "Tutti" || (filter === "Accesi" && on(p)) || (filter === "Spenti" && !on(p)) || p.category === filter).filter((p) => `${p.name} ${p.desc}`.toLowerCase().includes(words));
   const plugin = PLUGINS.find((p) => p.id === chosen);
-  const picture = (name: string) => <svg viewBox="0 0 24 24" aria-hidden="true" dangerouslySetInnerHTML={{ __html: icons.get(name) ?? "" }} />;
 
   return (
     <div className="device-view plugins-view">
@@ -47,7 +46,7 @@ export function PluginsView({ screen, icons }: Props) {
           {shown.map((p) => (
             <button key={p.id} type="button" className="pcard" aria-pressed={chosen === p.id} onClick={() => setChosen(p.id)}>
               <span className="pic" style={{ background: p.color }}>
-                {picture(p.icon)}
+                <PluginLogo id={p.id} />
               </span>
               <span>
                 <b>{p.name}</b>
@@ -67,7 +66,7 @@ export function PluginsView({ screen, icons }: Props) {
         {plugin ? (
           <div className="detail" key={plugin.id}>
             <span className="pic big" style={{ background: plugin.color }}>
-              {picture(plugin.icon)}
+              <PluginLogo id={plugin.id} />
             </span>
             <div>
               <h1>{plugin.name}</h1>
