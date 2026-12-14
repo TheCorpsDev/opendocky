@@ -1,0 +1,15 @@
+[workspace]
+members = ["crates/core", "crates/device", "crates/engine", "crates/apps", "crates/actions", "crates/app", "app/src-tauri"]
+# probe è un programma a sé, con il suo Cargo.lock
+exclude = ["probe"]
+resolver = "2"
+
+[workspace.package]
+license = "MIT"
+authors = ["Gabriele Privitera"]
+repository = "https://github.com/TheCorpsDev/opendocky"
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true

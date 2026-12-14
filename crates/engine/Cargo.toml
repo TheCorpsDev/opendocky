@@ -1,0 +1,15 @@
+[package]
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+name = "opendocky-engine"
+version = "0.3.0"
+edition = "2021"
+
+[dependencies]
+image = { version = "0.25", default-features = false }
+opendocky-actions = { path = "../actions" }
+opendocky-core = { path = "../core" }
+opendocky-device = { path = "../device" }
+serde = { version = "1", features = ["derive"] }
+tokio = { version = "1", features = ["full"] }

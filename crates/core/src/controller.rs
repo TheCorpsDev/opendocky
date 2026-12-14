@@ -1,0 +1,1852 @@
+//! La logica di funzionamento, senza dispositivo né orologio: riceve ingressi e tempo e dice
+//! cosa fare. Così gesti, navigazione, luminosità e display spenti si provano con i test.
+
+use std::collections::HashSet;
+
+use crate::{
+    edit::{self, Change, Command, History, Location, Target},
+    gesture::{Gesture, Press, Turn},
+    input::Input,
+    model::{Action, AppRef, MouseOp, Profile, Rotate, BUTTONS, KNOBS, LCD_KEYS},
+    nav::{Effect, Nav},
+    store::Library,
+};
+
+const MIN_BRIGHTNESS: i16 = 10;
+
+/// Dal valore scelto (0-100) a quello da mandare al dispositivo. L'occhio percepisce già quasi
+/// piena una retroilluminazione all'80%: la curva distribuisce le differenze su tutta la scala.
+pub fn device_brightness(percent: u8) -> u8 {
+    if percent == 0 {
+        return 0;
+    }
+    ((f32::from(percent.min(100)) / 100.0).powf(2.2) * 100.0).round().max(1.0) as u8
+}
+/// Tasti con display, tasti tondi e pressione delle manopole.
+const SLOTS: usize = LCD_KEYS + BUTTONS + KNOBS;
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Out {
+    /// Ridisegnare i display (e la finestra).
+    Redraw,
+    /// Aggiornare solo la finestra: sui display non cambia niente.
+    Refresh,
+    /// Impostare la luminosità del dispositivo (0 = display spenti).
+    Brightness(u8),
+    /// Salvare le impostazioni (profilo attivo o luminosità cambiati).
+    SaveSettings,
+    /// Salvare il profilo con questo id, appena modificato.
+    SaveProfile(String),
+    /// Il profilo non c'è più: via il file.
+    DeleteProfile(String),
+    /// Eseguire sul computer: app, siti, scorciatoie, tasti multimediali.
+    Run(Action),
+    /// Come `Run`, per tasti e testo: se davanti c'è OpenDocky vanno al programma usato prima, mai a lui.
+    RunElsewhere(Action),
+    /// Eseguire i passaggi di un flusso, in ordine.
+    Flow { steps: Vec<Action> },
+    /// Cambiare un volume o il muto.
+    Audio(Audio),
+    /// Un livello appena cambiato, da far vedere nella finestra.
+    Level(Level),
+    Log(String),
+}
+
+/// Una richiesta al mixer di Windows.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Audio {
+    /// Manopola da cui arriva, se arriva da una manopola.
+    pub knob: Option<usize>,
+    /// `None` = volume generale; altrimenti la prima app dell'elenco che sta usando l'audio.
+    pub apps: Option<Vec<AppRef>>,
+    pub change: AudioChange,
+    /// Il volume di un'app mosso dal dispositivo: va mostrato il popup.
+    pub popup: bool,
+}
+
+impl Audio {
+    /// Di quanti punti cambierà il volume con questi scatti. Il generale passa dai tasti di
+    /// Windows, che vanno di 2 in 2.
+    pub fn points(&self) -> Option<i16> {
+        let AudioChange::By(delta) = self.change else { return None };
+        Some(match self.apps {
+            None => delta.signum() * (delta.saturating_abs() / 2).max(1) * 2,
+            Some(_) => delta,
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum AudioChange {
+    /// Punti da aggiungere o togliere (uno scatto sul dispositivo).
+    By(i16),
+    /// Valore esatto (ghiera girata dalla finestra).
+    To(u8),
+    ToggleMute,
+}
+
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct Level {
+    pub knob: Option<usize>,
+    pub name: String,
+    pub percent: u8,
+    pub muted: bool,
+    /// Nessuna delle app richieste sta usando l'audio.
+    pub missing: bool,
+    /// Sotto questo valore non si scende.
+    pub min: u8,
+    /// Come in `Audio`.
+    pub popup: bool,
+}
+
+/// Azioni catturate alla pressione: se nel frattempo cambia schermata, il gesto esegue comunque
+/// quelle del controllo premuto.
+#[derive(Debug, Default, Clone)]
+struct Bound {
+    name: String,
+    tap: Action,
+    hold: Option<Action>,
+    double: Option<Action>,
+    /// Per le manopole: così "Muto" agisce su quello che la manopola regola.
+    knob: Option<usize>,
+    apps: Option<Vec<AppRef>>,
+    /// Per i tasti con il display: dove stanno, per sapere se l'interruttore è acceso.
+    place: Option<String>,
+}
+
+impl Bound {
+    /// L'app che questo controllo apre, con qualunque gesto: percorso e nome.
+    fn app(&self) -> Option<(String, String)> {
+        let gestures = [Some(&self.tap), self.double.as_ref(), self.hold.as_ref()];
+        gestures.into_iter().flatten().flat_map(|action| match action {
+            Action::Flow { steps } => steps.as_slice(),
+            other => std::slice::from_ref(other),
+        })
+        .find_map(opens)
+    }
+}
+
+/// Come si chiama un controllo negli eventi. Quello che sta tra «» la finestra lo mostra in grassetto.
+fn subject(title: &str, kind: &str, alone: &str, number: usize) -> String {
+    if title.trim().is_empty() {
+        format!("«{alone} {number}»")
+    } else {
+        format!("«{title}» ({kind} {number})")
+    }
+}
+
+/// L'app che l'azione apre: percorso e nome.
+fn opens(action: &Action) -> Option<(String, String)> {
+    match action {
+        Action::OpenApp { path, name } if !path.trim().is_empty() => Some((path.clone(), name.clone())),
+        _ => None,
+    }
+}
+
+pub struct Controller {
+    pub library: Library,
+    pub nav: Nav,
+    /// Display spenti: il primo tocco li riaccende senza fare altro.
+    pub dark: bool,
+    toggled: HashSet<String>,
+    /// I display li ha spenti il blocco del PC: allo sblocco si riaccendono.
+    slept: bool,
+    /// Il PC è bloccato.
+    pc_locked: bool,
+    /// Quello che si sta eseguendo viene dal dispositivo, non dalla finestra.
+    by_hand: bool,
+    pub history: History,
+    presses: [Press; SLOTS],
+    bound: [Bound; SLOTS],
+    turns: [Turn; KNOBS],
+    swallow: [bool; SLOTS],
+    /// L'ultima lettura dell'app in primo piano (il suo profilo, se ne ha uno); `None` dopo una che non
+    /// conta, così tornando all'app il profilo cambia di nuovo.
+    front: Option<Option<String>>,
+    /// Il profilo dell'app che si sta seguendo: lasciandola, riducendola o chiudendola si torna al
+    /// profilo di sistema.
+    following: Option<String>,
+}
+
+impl Controller {
+    pub fn new(mut library: Library) -> Self {
+        ensure_default(&mut library);
+        let nav = Nav::new(&library);
+        // all'avvio si può essere rimasti sul profilo di un'app che ora non è davanti
+        let following = nav.current_profile(&library).filter(|p| p.app.is_some()).map(|p| p.id.clone());
+        Self {
+            library,
+            nav,
+            dark: false,
+            slept: false,
+            pc_locked: false,
+            by_hand: false,
+            toggled: HashSet::new(),
+            history: Default::default(),
+            presses: Default::default(),
+            bound: Default::default(),
+            turns: Default::default(),
+            swallow: [false; SLOTS],
+            front: None,
+            following,
+        }
+    }
+
+    /// Stato da applicare a un dispositivo appena collegato.
+    pub fn connected(&mut self) -> Vec<Out> {
+        self.presses = Default::default();
+        self.swallow = [false; SLOTS];
+        self.dark = false;
+        vec![Out::Brightness(self.library.settings.brightness), Out::Redraw]
+    }
+
+    /// I file sono cambiati: tiene la posizione se esiste ancora.
+    pub fn reload(&mut self, mut library: Library) -> Vec<Out> {
+        ensure_default(&mut library);
+        // la cronologia annullerebbe anche le modifiche fatte a mano nei file
+        self.history.clear();
+        self.library = library;
+        self.nav.clamp(&self.library);
+        self.dark = false;
+        vec![Out::Brightness(self.library.settings.brightness), Out::Redraw]
+    }
+
+    /// A che livello sono le manopole della schermata: la luminosità si sa già, i volumi vanno
+    /// chiesti a Windows (`None` = volume generale).
+    #[allow(clippy::type_complexity)]
+    pub fn dials(&self) -> (Vec<Level>, Vec<(usize, Option<Vec<AppRef>>)>) {
+        let (mut known, mut ask) = (Vec::new(), Vec::new());
+        for index in 0..KNOBS {
+            match self.nav.knob(&self.library, index).map(|k| &k.rotate) {
+                Some(Rotate::Brightness) => known.push(self.brightness_level(index)),
+                Some(Rotate::VolumeMaster) => ask.push((index, None)),
+                Some(Rotate::VolumeApp { apps }) => ask.push((index, Some(apps.clone()))),
+                Some(Rotate::None | Rotate::Actions { .. }) | None => {}
+            }
+        }
+        (known, ask)
+    }
+
+    fn brightness_level(&self, knob: usize) -> Level {
+        Level {
+            knob: Some(knob),
+            name: "Luminosità display".into(),
+            percent: self.library.settings.brightness,
+            muted: false,
+            missing: false,
+            min: MIN_BRIGHTNESS as u8,
+            popup: false,
+        }
+    }
+
+    /// Un comando arrivato dalla finestra.
+    pub fn command(&mut self, command: Command, now: u64) -> Vec<Out> {
+        let mut out = Vec::new();
+        self.by_hand = false;
+        match command {
+            Command::Edit { at, target, change } => self.edit(at, target, change, now, &mut out),
+            Command::Undo => self.step_back(false, &mut out),
+            Command::Redo => self.step_back(true, &mut out),
+            Command::SetWall { at, wall } => self.set_wall(at, wall, &mut out),
+            Command::SetScreenOffImage { image } => {
+                if image.as_deref().is_some_and(|name| !edit::is_wall(name)) {
+                    out.push(Out::Log("Immagine non valida".into()));
+                } else {
+                    self.library.settings.screen_off_image = image;
+                    out.push(Out::SaveSettings);
+                    self.wake_for_window(&mut out);
+                    out.push(Out::Redraw);
+                }
+            }
+            Command::SetPopupOverGames { on } => {
+                self.library.settings.popup_over_games = on;
+                out.push(Out::SaveSettings);
+                out.push(Out::Refresh);
+            }
+            Command::AddPage { profile } => self.add_page(profile, &mut out),
+            Command::Swap { at, a, b } => self.swap(at, a, b, &mut out),
+            Command::MovePage { profile, from, to } => self.move_page(profile, from, to, &mut out),
+            Command::RemovePage { profile, page } => self.remove_page(profile, page, &mut out),
+            Command::NewFolder { at, target, trigger } => self.new_folder(at, target, trigger, &mut out),
+            Command::RenameFolder { profile, folder, name } => self.rename_folder(profile, folder, name, now, &mut out),
+            Command::RemoveFolder { profile, folder } => self.remove_folder(profile, folder, &mut out),
+            Command::NewProfile { name } => self.new_profile(name, &mut out),
+            Command::DuplicateProfile { profile } => self.duplicate_profile(profile, &mut out),
+            Command::RenameProfile { profile, name } => self.rename_profile(profile, name, &mut out),
+            Command::SetDefaultProfile { profile } => self.set_default_profile(profile, &mut out),
+            Command::MoveProfile { profile, to } => self.move_profile(profile, to, &mut out),
+            Command::SetProfileApp { profile, app, name } => self.set_profile_app(profile, app, name, &mut out),
+            Command::SetProfileLook { profile, icon, image } => self.set_profile_look(profile, icon, image, &mut out),
+            Command::RemoveProfile { profile } => self.remove_profile(profile, &mut out),
+            Command::SetProfileAuto { profile, on } => self.set_profile_auto(profile, on, &mut out),
+            Command::ImportProfiles { profiles, replace, default } => {
+                let existing: &[Profile] = if replace { &[] } else { &self.library.profiles };
+                match edit::import_profiles(existing, &profiles) {
+                    Ok(added) if replace => {
+                        let default = profiles.iter().position(|p| p.id == default).map(|i| added[i].id.clone());
+                        self.replace_profiles(added, default.unwrap_or_default(), &mut out);
+                    }
+                    Ok(added) => {
+                        for profile in added {
+                            self.add_profile(profile, usize::MAX, &mut out);
+                        }
+                    }
+                    Err(e) => out.push(Out::Log(format!("Importazione non riuscita: {e}"))),
+                }
+            }
+            Command::TryFlow { steps } => {
+                match self.nav.current_profile(&self.library).map(|p| edit::check_steps(p, &steps)) {
+                    Some(Ok(())) => {
+                        self.execute(Action::Flow { steps }, &Bound::default(), &mut out);
+                    }
+                    Some(Err(e)) => out.push(Out::Log(format!("Flusso non provato: {e}"))),
+                    None => {}
+                }
+            }
+            Command::SetSleepWhenLocked { on } => {
+                self.library.settings.sleep_when_locked = on;
+                out.push(Out::SaveSettings);
+                out.push(Out::Refresh);
+            }
+            Command::Brightness { value } => self.set_brightness(value, &mut out),
+            Command::Goto { profile, page, folders } => self.go(Nav { profile, page, folders }, &mut out),
+            Command::Press { target } => self.press_from_window(target, &mut out),
+            Command::Dial { knob, percent } => self.dial(knob, percent.min(100), &mut out),
+            // uno scatto dalla finestra, per le rotazioni che non hanno un valore
+            Command::Turn { knob, direction } => {
+                if knob >= KNOBS || direction == 0 {
+                } else if self.dark {
+                    self.wake(&mut out);
+                } else {
+                    self.turn(knob, direction.signum(), now, &mut out);
+                }
+            }
+        }
+        // dopo un'app data o tolta (anche annullando) il profilo di sistema può non andare più bene
+        if ensure_default(&mut self.library) {
+            if !out.contains(&Out::SaveSettings) {
+                out.push(Out::SaveSettings);
+            }
+            out.push(Out::Refresh);
+        }
+        out
+    }
+
+    /// Il PC è stato bloccato o sbloccato. Si riaccende solo quello che si è spento qui.
+    pub fn locked(&mut self, locked: bool) -> Vec<Out> {
+        let mut out = Vec::new();
+        let pictured = self.dark_picture().is_some();
+        self.pc_locked = locked;
+        if !locked {
+            if std::mem::take(&mut self.slept) && self.dark {
+                self.wake(&mut out);
+            } else if self.dark && !pictured && self.dark_picture().is_some() {
+                // era spento da prima del blocco: torna l'immagine
+                out.push(Out::Brightness(self.library.settings.brightness));
+                out.push(Out::Redraw);
+            }
+        } else if self.library.settings.sleep_when_locked && !self.dark {
+            self.dark = true;
+            self.slept = true;
+            out.push(Out::Brightness(0));
+            out.push(Out::Redraw);
+            out.push(Out::Log("«Display spenti»\tPC bloccato".into()));
+        } else if pictured && self.dark_picture().is_none() {
+            // a PC bloccato niente immagine
+            out.push(Out::Brightness(0));
+            out.push(Out::Redraw);
+        }
+        out
+    }
+
+    /// L'immagine da mostrare sui display spenti, se ce n'è una. A PC bloccato (con l'opzione
+    /// attiva) restano neri.
+    pub fn dark_picture(&self) -> Option<&str> {
+        let blank = self.pc_locked && self.library.settings.sleep_when_locked;
+        self.library.settings.screen_off_image.as_deref().filter(|_| self.dark && !blank)
+    }
+
+    fn set_profile_auto(&mut self, id: String, on: bool, out: &mut Vec<Out>) {
+        let Some(profile) = self.library.profile(&id) else { return };
+        if profile.auto_off != on {
+            return;
+        }
+        let place = |_: &()| Location { profile: id.clone(), page: 0, folder: None };
+        let set = |p: &mut Profile| {
+            p.auto_off = !on;
+            Ok(())
+        };
+        if self.change_profile(&id, set, place, out).is_some() {
+            let what = if on { "attivo" } else { "spento" };
+            let name = self.library.profile(&id).map_or("", |p| p.name.as_str());
+            out.push(Out::Log(format!("Cambio automatico {what} per «{name}»\tCtrl+Z per annullare")));
+            out.push(Out::Refresh);
+        }
+    }
+
+    fn press_from_window(&mut self, target: Target, out: &mut Vec<Out>) {
+        let slot = match target {
+            Target::Key(i) if i < LCD_KEYS => i,
+            Target::Button(i) if i < BUTTONS => LCD_KEYS + i,
+            Target::Knob(i) if i < KNOBS => LCD_KEYS + BUTTONS + i,
+            _ => return,
+        };
+        // come sul dispositivo: a display spenti il primo tocco li riaccende e basta, altrimenti
+        // ripremendo "Spegni i display" si rispegnerebbero subito
+        if self.dark {
+            self.wake(out);
+            return;
+        }
+        let bound = self.bind(slot);
+        out.push(Out::Log(format!("Clic su {}", bound.name)));
+        self.execute(bound.tap.clone(), &bound, out);
+    }
+
+    fn set_brightness(&mut self, value: u8, out: &mut Vec<Out>) {
+        let value = i16::from(value).clamp(MIN_BRIGHTNESS, 100) as u8;
+        let was_dark = std::mem::take(&mut self.dark);
+        self.library.settings.brightness = value;
+        out.push(Out::Brightness(value));
+        out.push(Out::SaveSettings);
+        out.push(if was_dark { Out::Redraw } else { Out::Refresh });
+    }
+
+    fn edit(&mut self, at: Location, target: Target, change: Change, now: u64, out: &mut Vec<Out>) {
+        let Some(profile) = self.library.profiles.iter_mut().find(|p| p.id == at.profile) else {
+            out.push(Out::Log("Modifica ignorata: il profilo non esiste più.".into()));
+            return;
+        };
+        let before = profile.clone();
+        match edit::apply(profile, &at, target, &change) {
+            Ok(false) => {}
+            Ok(true) => {
+                self.history.record(before, &at, target, &change, now);
+                out.push(Out::SaveProfile(at.profile));
+                self.wake_for_window(out);
+                out.push(Out::Redraw);
+            }
+            Err(e) => out.push(Out::Log(format!("Modifica ignorata: {e}"))),
+        }
+    }
+
+    /// Aggiunge una pagina e ci va: il dispositivo segue.
+    fn add_page(&mut self, id: String, out: &mut Vec<Out>) {
+        let place = |page: &usize| Location { profile: id.clone(), page: *page, folder: None };
+        let Some(page) = self.change_profile(&id, edit::add_page, place, out) else { return };
+        out.push(Out::Log(format!("«Pagina {}» aggiunta", page + 1)));
+        self.go(Nav { profile: id, page, folders: Vec::new() }, out);
+    }
+
+    fn swap(&mut self, at: Location, a: Target, b: Target, out: &mut Vec<Out>) {
+        let place = |_: &bool| at.clone();
+        let Some(true) = self.change_profile(&at.profile, |p| edit::swap(p, &at, a, b), place, out) else { return };
+        let what = |t: Target| match t {
+            Target::Key(i) => format!("«Tasto {}»", i + 1),
+            Target::Button(i) => format!("«Tondo {}»", i + 1),
+            Target::Knob(i) => format!("«Manopola {}»", i + 1),
+        };
+        out.push(Out::Log(format!("Scambiati {} e {}\tCtrl+Z per annullare", what(a), what(b))));
+        self.wake_for_window(out);
+        out.push(Out::Redraw);
+    }
+
+    fn set_wall(&mut self, at: Location, wall: Option<String>, out: &mut Vec<Out>) {
+        let place = |_: &bool| at.clone();
+        let Some(true) = self.change_profile(&at.profile, |p| edit::set_wall(p, &at, wall.as_deref()), place, out) else { return };
+        let what = if wall.is_some() { "messo" } else { "tolto" };
+        out.push(Out::Log(format!("«Sfondo unico» {what}\tCtrl+Z per annullare")));
+        self.wake_for_window(out);
+        out.push(Out::Redraw);
+    }
+
+    fn move_page(&mut self, id: String, from: usize, to: usize, out: &mut Vec<Out>) {
+        let place = |_: &bool| Location { profile: id.clone(), page: to, folder: None };
+        let Some(true) = self.change_profile(&id, |p| edit::move_page(p, from, to), place, out) else { return };
+        out.push(Out::Log(format!("«Pagina {}» spostata al posto «{}»\tCtrl+Z per annullare", from + 1, to + 1)));
+        if self.nav.profile == id {
+            // si resta su quello che si guardava: la pagina spostata o quella che ha cambiato posto
+            let shown = match self.nav.page {
+                p if p == from => to,
+                p if from < to && p > from && p <= to => p - 1,
+                p if to < from && p >= to && p < from => p + 1,
+                p => p,
+            };
+            self.go(Nav { profile: id, page: shown, folders: self.nav.folders.clone() }, out);
+        } else {
+            self.wake_for_window(out);
+            out.push(Out::Redraw);
+        }
+    }
+
+    fn remove_page(&mut self, id: String, page: usize, out: &mut Vec<Out>) {
+        let remove = |p: &mut Profile| edit::remove_page(p, page);
+        let place = |_: &()| Location { profile: id.clone(), page, folder: None };
+        if self.change_profile(&id, remove, place, out).is_none() {
+            return;
+        }
+        out.push(Out::Log(format!("«Pagina {}» eliminata\tCtrl+Z per annullare", page + 1)));
+        if self.nav.profile == id {
+            // si resta sulla stessa pagina; se era quella tolta, su quella che ne prende il posto
+            let shown = self.nav.page - usize::from(self.nav.page > page);
+            self.go(Nav { profile: id, page: shown, folders: Vec::new() }, out);
+        } else {
+            self.wake_for_window(out);
+            out.push(Out::Redraw);
+        }
+    }
+
+    /// Mette un profilo nuovo al posto `at` dell'elenco (oltre la fine: in fondo), segnando
+    /// l'ordine per il ricaricamento, e ci va.
+    fn add_profile(&mut self, profile: Profile, at: usize, out: &mut Vec<Out>) {
+        let id = profile.id.clone();
+        out.push(Out::Log(format!("Profilo «{}» creato", profile.name)));
+        let at = at.min(self.library.profiles.len());
+        self.library.profiles.insert(at, profile);
+        self.library.settings.profile_order = self.library.profiles.iter().map(|p| p.id.clone()).collect();
+        out.push(Out::SaveProfile(id.clone()));
+        out.push(Out::SaveSettings);
+        self.go(Nav { profile: id, page: 0, folders: Vec::new() }, out);
+    }
+
+    /// Via tutti i profili, dentro quelli nuovi. Di ognuno di quelli tolti resta la copia di sicurezza.
+    fn replace_profiles(&mut self, profiles: Vec<Profile>, default: String, out: &mut Vec<Out>) {
+        if profiles.is_empty() {
+            return;
+        }
+        for old in std::mem::replace(&mut self.library.profiles, profiles) {
+            out.push(Out::DeleteProfile(old.id));
+        }
+        self.history.clear();
+        self.toggled.clear();
+        self.front = None;
+        self.following = None;
+        let ids: Vec<String> = self.library.profiles.iter().map(|p| p.id.clone()).collect();
+        let first = if ids.contains(&default) { default.clone() } else { ids[0].clone() };
+        self.library.settings.profile_order = ids.clone();
+        self.library.settings.default_profile = default;
+        ensure_default(&mut self.library);
+        out.extend(ids.into_iter().map(Out::SaveProfile));
+        out.push(Out::SaveSettings);
+        out.push(Out::Log(format!("Profili sostituiti: ora sono «{}»\tcopia di sicurezza salvata", self.library.profiles.len())));
+        self.go(Nav { profile: first, page: 0, folders: Vec::new() }, out);
+    }
+
+    fn new_profile(&mut self, name: String, out: &mut Vec<Out>) {
+        let like = self.nav.current_profile(&self.library);
+        match edit::new_profile(&self.library.profiles, like, &name) {
+            Ok(profile) => self.add_profile(profile, usize::MAX, out),
+            Err(e) => out.push(Out::Log(format!("Profilo non creato: {e}"))),
+        }
+    }
+
+    fn duplicate_profile(&mut self, id: String, out: &mut Vec<Out>) {
+        let Some(index) = self.library.profiles.iter().position(|p| p.id == id) else { return };
+        match edit::duplicate_profile(&self.library.profiles, &self.library.profiles[index]) {
+            // la copia sta sotto l'originale
+            Ok(profile) => self.add_profile(profile, index + 1, out),
+            Err(e) => out.push(Out::Log(format!("Profilo non duplicato: {e}"))),
+        }
+    }
+
+    fn rename_profile(&mut self, id: String, name: String, out: &mut Vec<Out>) {
+        let place = |_: &()| self.looking_at(&id);
+        let place = place(&());
+        let rename = |p: &mut Profile| edit::clean_profile_name(&name).map(|n| p.name = n);
+        if self.change_profile(&id, rename, |_| place.clone(), out).is_some() {
+            out.push(Out::Refresh);
+        }
+    }
+
+    fn set_profile_app(&mut self, id: String, app: Option<String>, name: Option<String>, out: &mut Vec<Out>) {
+        let place = self.looking_at(&id);
+        let set = |p: &mut Profile| edit::set_profile_app(p, app.as_deref(), name.as_deref());
+        if self.change_profile(&id, set, |_| place.clone(), out).is_some() {
+            out.push(Out::Refresh);
+        }
+    }
+
+    fn set_profile_look(&mut self, id: String, icon: Option<String>, image: Option<String>, out: &mut Vec<Out>) {
+        let place = self.looking_at(&id);
+        let set = |p: &mut Profile| edit::set_profile_look(p, icon.as_deref(), image.as_deref());
+        if self.change_profile(&id, set, |_| place.clone(), out).is_some() {
+            out.push(Out::Refresh);
+        }
+    }
+
+    fn remove_profile(&mut self, id: String, out: &mut Vec<Out>) {
+        if self.library.profiles.len() <= 1 {
+            out.push(Out::Log("Profilo non eliminato: è l'unico.".into()));
+            return;
+        }
+        let Some(at) = self.library.profiles.iter().position(|p| p.id == id) else { return };
+        let removed = self.library.profiles.remove(at);
+        self.history.forget(&id);
+        out.push(Out::DeleteProfile(id.clone()));
+        out.push(Out::Log(format!("Profilo «{}» eliminato\tcopia di sicurezza salvata", removed.name)));
+        self.front = None;
+        if self.nav.profile == id {
+            let next = self.library.profiles.get(at.saturating_sub(1)).map(|p| p.id.clone()).unwrap_or_default();
+            self.go(Nav { profile: next, page: 0, folders: Vec::new() }, out);
+        } else {
+            out.push(Out::Refresh);
+        }
+    }
+
+    /// Le app che attivano un profilo, per chiedere a Windows quale è in primo piano.
+    pub fn auto_profiles(&self) -> Vec<(String, AppRef)> {
+        self.library
+            .profiles
+            .iter()
+            .filter(|p| !p.auto_off)
+            .filter_map(|p| {
+                let path = p.app.clone()?;
+                Some((p.id.clone(), AppRef { name: p.app_name.clone().unwrap_or_else(|| path.clone()), path }))
+            })
+            .collect()
+    }
+
+    /// Una lettura dell'app in primo piano. `None`: non conta (OpenDocky, il desktop, la barra);
+    /// `Some(None)`: un'app senza profilo; `Some(Some(id))`: l'app del profilo `id`. Si agisce solo
+    /// quando la lettura cambia: un profilo scelto a mano restando nella stessa app rimane.
+    pub fn foreground(&mut self, reading: Option<Option<String>>) -> Vec<Out> {
+        let mut out = Vec::new();
+        // a display spenti non si cambia niente; si riprova al prossimo giro
+        if self.dark {
+            return out;
+        }
+        let Some(matched) = reading else {
+            self.front = None;
+            return out;
+        };
+        if self.front.as_ref() == Some(&matched) {
+            return out;
+        }
+        self.front = Some(matched.clone());
+        match matched {
+            Some(id) => {
+                let Some(name) = self.library.profile(&id).map(|p| p.name.clone()) else { return out };
+                self.following = Some(id.clone());
+                if self.nav.profile != id {
+                    out.push(Out::Log(format!("App in primo piano: profilo «{name}»")));
+                    self.go(Nav { profile: id, page: 0, folders: Vec::new() }, &mut out);
+                }
+            }
+            None => {
+                // un profilo senza app scelto a mano non viene tolto
+                let on_app = self.nav.current_profile(&self.library).is_some_and(|p| p.app.is_some() && !p.auto_off);
+                if self.following.take().is_some() && on_app {
+                    self.go_default("Lasciata l'app", &mut out);
+                }
+            }
+        }
+        out
+    }
+
+    /// Quando davanti c'è qualcosa che non conta (OpenDocky, la barra): le app dei profili che hanno una
+    /// finestra sullo schermo. Se quella seguita è stata ridotta a icona o chiusa si torna al profilo di
+    /// sistema.
+    pub fn on_screen(&mut self, shown: &[String]) -> Vec<Out> {
+        let mut out = Vec::new();
+        if self.dark || self.following.as_ref().is_none_or(|id| shown.contains(id)) {
+            return out;
+        }
+        // un profilo scelto a mano nel frattempo resta
+        if self.following.take().is_some_and(|id| id == self.nav.profile) {
+            self.front = None;
+            self.go_default("App ridotta o chiusa", &mut out);
+        }
+        out
+    }
+
+    fn go_default(&mut self, why: &str, out: &mut Vec<Out>) {
+        let id = self.library.settings.default_profile.clone();
+        if id == self.nav.profile {
+            return;
+        }
+        let Some(name) = self.library.profile(&id).map(|p| p.name.clone()) else { return };
+        out.push(Out::Log(format!("{why}: profilo di sistema «{name}»")));
+        self.go(Nav { profile: id, page: 0, folders: Vec::new() }, out);
+    }
+
+    fn move_profile(&mut self, id: String, to: usize, out: &mut Vec<Out>) {
+        let profiles = &mut self.library.profiles;
+        let Some(from) = profiles.iter().position(|p| p.id == id) else { return };
+        let to = to.min(profiles.len() - 1);
+        if from == to {
+            return;
+        }
+        let profile = profiles.remove(from);
+        profiles.insert(to, profile);
+        self.library.settings.profile_order = self.library.profiles.iter().map(|p| p.id.clone()).collect();
+        out.push(Out::SaveSettings);
+        out.push(Out::Refresh);
+    }
+
+    fn set_default_profile(&mut self, id: String, out: &mut Vec<Out>) {
+        let Some(profile) = self.library.profile(&id) else { return };
+        let name = profile.name.clone();
+        // se si attivasse con un'app, lasciandola si resterebbe dove si è
+        if profile.app.is_some() {
+            out.push(Out::Log(format!("«{name}» si attiva con un'app: non può essere il profilo di sistema")));
+            return;
+        }
+        if self.library.settings.default_profile == id {
+            return;
+        }
+        self.library.settings.default_profile = id;
+        out.push(Out::SaveSettings);
+        out.push(Out::Log(format!("«{name}» è il profilo di sistema")));
+        out.push(Out::Refresh);
+    }
+
+    /// Un tasto ha appena aperto o richiamato l'app di un profilo: il suo profilo va rimesso, anche se
+    /// l'app risultava già davanti.
+    fn watch_again(&mut self, path: &str, name: &str) {
+        let same = |p: &Profile| {
+            p.app.as_deref().is_some_and(|a| a.eq_ignore_ascii_case(path.trim()))
+                || p.app_name.as_deref().is_some_and(|n| !name.is_empty() && n.eq_ignore_ascii_case(name))
+        };
+        if self.library.profiles.iter().any(same) {
+            self.front = None;
+        }
+    }
+
+    fn new_folder(&mut self, at: Location, target: Target, trigger: Gesture, out: &mut Vec<Out>) {
+        let create = |p: &mut Profile| edit::new_folder(p, &at, target, trigger);
+        let Some(name) = self.change_profile(&at.profile, create, |_| at.clone(), out) else { return };
+        out.push(Out::Log(format!("Cartella «{name}» creata")));
+        self.wake_for_window(out);
+        out.push(Out::Redraw);
+    }
+
+    fn rename_folder(&mut self, id: String, folder: String, name: String, now: u64, out: &mut Vec<Out>) {
+        let at = self.looking_at(&id);
+        let Some(profile) = self.library.profiles.iter_mut().find(|p| p.id == id) else { return };
+        let before = profile.clone();
+        match edit::rename_folder(profile, &folder, &name) {
+            Ok(false) => {}
+            Ok(true) => {
+                self.history.record_rename(before, &at, &folder, now);
+                out.push(Out::SaveProfile(id));
+                self.wake_for_window(out);
+                out.push(Out::Redraw);
+            }
+            Err(e) => out.push(Out::Log(format!("Modifica ignorata: {e}"))),
+        }
+    }
+
+    fn remove_folder(&mut self, id: String, folder: String, out: &mut Vec<Out>) {
+        let mut at = self.looking_at(&id);
+        if self.nav.profile == id {
+            // annullando si torna dove si era, fuori dalla cartella tolta
+            at.folder = self.nav.folders.iter().take_while(|f| **f != folder).last().cloned();
+        }
+        let remove = |p: &mut Profile| edit::remove_folder(p, &folder);
+        let Some(name) = self.change_profile(&id, remove, |_| at, out) else { return };
+        out.push(Out::Log(format!("Cartella «{name}» eliminata\tCtrl+Z per annullare")));
+        // se ci si era dentro, `clamp` riporta fuori
+        self.go(self.nav.clone(), out);
+    }
+
+    /// Dove si sta guardando in un profilo.
+    fn looking_at(&self, profile: &str) -> Location {
+        let here = self.nav.profile == profile;
+        Location {
+            profile: profile.into(),
+            page: if here { self.nav.page } else { 0 },
+            folder: self.nav.folders.last().filter(|_| here).cloned(),
+        }
+    }
+
+    /// Cambia un profilo, ricordando com'era. `place` dice dove guardare annullando.
+    fn change_profile<T>(
+        &mut self,
+        id: &str,
+        change: impl FnOnce(&mut Profile) -> Result<T, String>,
+        place: impl FnOnce(&T) -> Location,
+        out: &mut Vec<Out>,
+    ) -> Option<T> {
+        let Some(profile) = self.library.profiles.iter_mut().find(|p| p.id == id) else {
+            out.push(Out::Log("Modifica ignorata: il profilo non esiste più.".into()));
+            return None;
+        };
+        let before = profile.clone();
+        match change(profile) {
+            Ok(done) => {
+                self.history.push(before, place(&done));
+                out.push(Out::SaveProfile(id.into()));
+                Some(done)
+            }
+            Err(e) => {
+                out.push(Out::Log(format!("Modifica ignorata: {e}")));
+                None
+            }
+        }
+    }
+
+    fn step_back(&mut self, redo: bool, out: &mut Vec<Out>) {
+        let Some(at) = self.history.step(&mut self.library.profiles, redo) else { return };
+        out.push(Out::SaveProfile(at.profile.clone()));
+        out.push(Out::Log(if redo { "Ripristinato" } else { "Annullato" }.into()));
+        // porta davanti agli occhi quello che è cambiato
+        let folders = if at.profile == self.nav.profile && self.nav.folders.last() == at.folder.as_ref() {
+            self.nav.folders.clone()
+        } else {
+            at.folder.into_iter().collect()
+        };
+        self.go(Nav { profile: at.profile, page: at.page, folders }, out);
+    }
+
+    fn go(&mut self, mut nav: Nav, out: &mut Vec<Out>) {
+        nav.clamp(&self.library);
+        if nav.profile != self.library.settings.active_profile {
+            self.library.settings.active_profile = nav.profile.clone();
+            out.push(Out::SaveSettings);
+        }
+        self.nav = nav;
+        self.wake_for_window(out);
+        out.push(Out::Redraw);
+    }
+
+    fn wake_for_window(&mut self, out: &mut Vec<Out>) {
+        if self.dark {
+            self.dark = false;
+            out.push(Out::Brightness(self.library.settings.brightness));
+        }
+    }
+
+    pub fn input(&mut self, input: Input, now: u64) -> Vec<Out> {
+        let mut out = Vec::new();
+        self.by_hand = true;
+        let (slot, pressed) = match input {
+            Input::Key { index, pressed } => (index, pressed),
+            Input::Button { index, pressed } => (LCD_KEYS + index, pressed),
+            Input::KnobPress { index, pressed } => (LCD_KEYS + BUTTONS + index, pressed),
+            Input::KnobTurn { index, direction } => {
+                if self.dark {
+                    self.wake(&mut out);
+                } else {
+                    self.turn(index, direction, now, &mut out);
+                }
+                return out;
+            }
+        };
+        if pressed {
+            if self.dark {
+                self.swallow[slot] = true;
+                self.wake(&mut out);
+                return out;
+            }
+            self.bound[slot] = self.bind(slot);
+            let (hold, double) = (self.bound[slot].hold.is_some(), self.bound[slot].double.is_some());
+            if let Some(gesture) = self.presses[slot].down(now, hold, double) {
+                self.gesture(slot, gesture, &mut out);
+            }
+        } else if !std::mem::take(&mut self.swallow[slot]) {
+            if let Some(gesture) = self.presses[slot].up(now) {
+                self.gesture(slot, gesture, &mut out);
+            }
+        }
+        out
+    }
+
+    /// Da chiamare spesso: fa scattare pressioni lunghe e tocchi in attesa.
+    pub fn tick(&mut self, now: u64) -> Vec<Out> {
+        let mut out = Vec::new();
+        for slot in 0..SLOTS {
+            if let Some(gesture) = self.presses[slot].poll(now) {
+                self.gesture(slot, gesture, &mut out);
+            }
+        }
+        out
+    }
+
+    fn dial(&mut self, index: usize, percent: u8, out: &mut Vec<Out>) {
+        if index >= KNOBS {
+            return;
+        }
+        if self.dark {
+            self.wake(out);
+            return;
+        }
+        let Some(rotate) = self.nav.knob(&self.library, index).map(|k| k.rotate.clone()) else { return };
+        let apps = match rotate {
+            Rotate::None | Rotate::Actions { .. } => return,
+            Rotate::Brightness => return self.set_brightness(percent, out),
+            Rotate::VolumeMaster => None,
+            Rotate::VolumeApp { apps } => Some(apps),
+        };
+        out.push(Out::Audio(Audio { knob: Some(index), apps, change: AudioChange::To(percent), popup: false }));
+    }
+
+    fn wake(&mut self, out: &mut Vec<Out>) {
+        self.dark = false;
+        self.slept = false;
+        out.push(Out::Brightness(self.library.settings.brightness));
+        out.push(Out::Redraw);
+        out.push(Out::Log("«Display riaccesi»".into()));
+    }
+
+    fn bind(&self, slot: usize) -> Bound {
+        if slot < LCD_KEYS {
+            match self.nav.keys(&self.library)[slot] {
+                Some(k) => Bound {
+                    name: subject(&k.title, "tasto", "Tasto", slot + 1),
+                    tap: k.action.clone(),
+                    hold: k.hold.clone(),
+                    double: k.double.clone(),
+                    place: Some(self.place_of(slot)),
+                    ..Default::default()
+                },
+                None => Bound { name: format!("«Tasto {}» (libero)", slot + 1), ..Default::default() },
+            }
+        } else if slot < LCD_KEYS + BUTTONS {
+            let index = slot - LCD_KEYS;
+            match self.nav.button(&self.library, index) {
+                Some(b) => Bound {
+                    name: subject(&b.title, "tondo", "Tondo", index + 1),
+                    tap: b.press.clone(),
+                    hold: b.hold.clone(),
+                    double: b.double.clone(),
+                    ..Default::default()
+                },
+                None => Bound { name: subject("", "tondo", "Tondo", index + 1), ..Default::default() },
+            }
+        } else {
+            let index = slot - LCD_KEYS - BUTTONS;
+            match self.nav.knob(&self.library, index) {
+                Some(k) => Bound {
+                    name: subject(&k.title, "manopola", "Manopola", index + 1),
+                    tap: k.press.clone(),
+                    hold: k.hold.clone(),
+                    double: None,
+                    knob: Some(index),
+                    apps: match &k.rotate {
+                        Rotate::VolumeApp { apps } => Some(apps.clone()),
+                        _ => None,
+                    },
+                    place: None,
+                },
+                None => Bound { name: subject("", "manopola", "Manopola", index + 1), ..Default::default() },
+            }
+        }
+    }
+
+    fn gesture(&mut self, slot: usize, gesture: Gesture, out: &mut Vec<Out>) {
+        let bound = self.bound[slot].clone();
+        let (label, action) = match gesture {
+            Gesture::Tap => ("Tocco", Some(bound.tap.clone())),
+            Gesture::Hold => ("Pressione lunga", bound.hold.clone()),
+            Gesture::Double => ("Doppio tocco", bound.double.clone()),
+        };
+        out.push(Out::Log(format!("{label} su {}", bound.name)));
+        if let Some(action) = action {
+            self.execute(action, &bound, out);
+        }
+    }
+
+    fn turn(&mut self, index: usize, direction: i8, now: u64, out: &mut Vec<Out>) {
+        let Some(knob) = self.nav.knob(&self.library, index).cloned() else { return };
+        let speed = self.turns[index].multiplier(now, direction);
+        let speed = if knob.acceleration { speed } else { 1 };
+        let delta = i16::from(direction) * i16::from(speed) * i16::from(knob.step);
+        match knob.rotate {
+            Rotate::None => {}
+            Rotate::Brightness => {
+                self.change_brightness(delta, out);
+                out.push(Out::Level(self.brightness_level(index)));
+            }
+            Rotate::VolumeMaster => {
+                out.push(Out::Audio(Audio { knob: Some(index), apps: None, change: AudioChange::By(delta), popup: false }))
+            }
+            Rotate::VolumeApp { apps } => {
+                let popup = self.by_hand && knob.popup;
+                out.push(Out::Audio(Audio { knob: Some(index), apps: Some(apps), change: AudioChange::By(delta), popup }))
+            }
+            Rotate::Actions { left, right } => {
+                let mut action = if direction < 0 { *left } else { *right };
+                // girando veloce si scorre di più; il resto vale uno a scatto
+                if let Action::Mouse { op: MouseOp::WheelUp | MouseOp::WheelDown, amount, .. } = &mut action {
+                    *amount = amount.saturating_mul(i32::from(speed)).min(100);
+                }
+                if action != Action::None {
+                    self.execute(action, &Bound::default(), out);
+                }
+            }
+        }
+    }
+
+    fn change_brightness(&mut self, delta: i16, out: &mut Vec<Out>) {
+        let value = (i16::from(self.library.settings.brightness) + delta).clamp(MIN_BRIGHTNESS, 100) as u8;
+        self.library.settings.brightness = value;
+        out.push(Out::Brightness(value));
+        out.push(Out::SaveSettings);
+        // le immagini dei tasti non cambiano: rimandarle a ogni scatto bloccherebbe la manopola
+        out.push(Out::Refresh);
+        out.push(Out::Log(format!("Luminosità «{value}%»")));
+    }
+
+    /// Il nome di un tasto nella schermata di adesso: gli interruttori accesi si ricordano così, finché
+    /// il programma resta aperto.
+    fn place_of(&self, key: usize) -> String {
+        let at = self.nav.folders.last().cloned().unwrap_or_else(|| self.nav.page.to_string());
+        format!("{}/{at}/{key}", self.nav.profile)
+    }
+
+    /// Quali tasti della schermata sono interruttori accesi.
+    pub fn lit(&self) -> [bool; LCD_KEYS] {
+        std::array::from_fn(|key| self.toggled.contains(&self.place_of(key)))
+    }
+
+    /// Un passaggio di un flusso che riguarda OpenDocky (pagine, profili, luminosità).
+    pub fn step(&mut self, action: Action) -> Vec<Out> {
+        let mut out = Vec::new();
+        self.execute(action, &Bound::default(), &mut out);
+        out
+    }
+
+    fn execute(&mut self, action: Action, from: &Bound, out: &mut Vec<Out>) {
+        if let Action::Flow { mut steps } = action {
+            // «la finestra dell'app» in un flusso è quella che il flusso apre
+            for (path, name) in steps.iter().filter_map(opens) {
+                self.watch_again(&path, &name);
+            }
+            let opened = steps.iter().find_map(opens).or_else(|| from.app());
+            for step in &mut steps {
+                if let (Action::Window { path, name, front: false, .. }, Some(app)) = (step, &opened) {
+                    if path.is_empty() {
+                        (*path, *name) = app.clone();
+                    }
+                }
+            }
+            out.push(Out::Flow { steps });
+            return;
+        }
+        if let Action::Toggle { turn_on, turn_off, .. } = action {
+            let Some(place) = from.place.clone() else { return };
+            let was_on = self.toggled.remove(&place);
+            if !was_on {
+                self.toggled.insert(place);
+            }
+            self.execute(*if was_on { turn_off } else { turn_on }, from, out);
+            out.push(Out::Redraw);
+            return;
+        }
+        match self.nav.apply(&self.library, &action) {
+            Effect::Nothing => {}
+            Effect::Redraw => out.push(Out::Redraw),
+            Effect::ProfileChanged(id) => {
+                self.library.settings.active_profile = id;
+                out.push(Out::SaveSettings);
+                out.push(Out::Redraw);
+            }
+            Effect::BrightnessBy(change) => self.change_brightness(i16::from(change), out),
+            Effect::BrightnessTo(value) => {
+                self.change_brightness(i16::from(value) - i16::from(self.library.settings.brightness), out)
+            }
+            Effect::ScreenOff => {
+                self.dark = true;
+                // l'immagine si deve vedere: la luminosità resta
+                if self.dark_picture().is_none() {
+                    out.push(Out::Brightness(0));
+                }
+                out.push(Out::Redraw);
+                out.push(Out::Log("«Display spenti»\tun tocco li riaccende".into()));
+            }
+            Effect::External(action) => match action {
+                // la finestra è quella dell'app che il controllo apre; senza, quella in primo piano
+                Action::Window { op, path, front: false, .. } if path.is_empty() => match from.app() {
+                    Some((path, name)) => out.push(Out::Run(Action::Window { op, path, name, front: false })),
+                    None => out.push(Out::Log(
+                        "Questo controllo non apre un'app: scegli per lui una voce di «Finestra in primo piano»".into(),
+                    )),
+                },
+                Action::OpenApp { ref path, ref name } => {
+                    self.watch_again(path, name);
+                    out.push(Out::Run(action))
+                }
+                Action::Hotkey { .. } | Action::Text { .. } | Action::Password { .. } => out.push(Out::RunElsewhere(action)),
+                Action::OpenUrl { .. }
+                | Action::Window { .. }
+                | Action::Mouse { .. }
+                | Action::PlaySound { .. }
+                | Action::StopSounds
+                | Action::SwitchAudioOutput { .. }
+                | Action::Microphone
+                | Action::OpenMixer
+                | Action::OpenSettings { .. }
+                | Action::Media { .. } => {
+                    out.push(Out::Run(action))
+                }
+                Action::Mute => {
+                    let change = AudioChange::ToggleMute;
+                    // il generale ha già il popup di Windows
+                    let wanted = from.knob.and_then(|i| self.nav.knob(&self.library, i)).is_some_and(|k| k.popup);
+                    let popup = self.by_hand && from.apps.is_some() && wanted;
+                    out.push(Out::Audio(Audio { knob: from.knob, apps: from.apps.clone(), change, popup }))
+                }
+                other => out.push(Out::Log(format!("Azione non ancora disponibile: {other:?}"))),
+            },
+        }
+    }
+}
+
+/// Il profilo di sistema è uno senza app: se quello scelto non c'è più o ne ha presa una, il primo senza.
+/// Se tutti ne hanno una, non c'è. `true` se è cambiato.
+fn ensure_default(library: &mut Library) -> bool {
+    if library.profile(&library.settings.default_profile).is_some_and(|p| p.app.is_none()) {
+        return false;
+    }
+    let id = library.profiles.iter().find(|p| p.app.is_none()).map(|p| p.id.clone()).unwrap_or_default();
+    let changed = id != library.settings.default_profile;
+    library.settings.default_profile = id;
+    changed
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn press(c: &mut Controller, index: usize, now: u64) -> Vec<Out> {
+        let mut out = c.input(Input::Key { index, pressed: true }, now);
+        out.extend(c.input(Input::Key { index, pressed: false }, now + 80));
+        out
+    }
+
+    #[test]
+    fn apre_una_cartella_e_torna() {
+        let mut c = Controller::new(crate::example::library());
+        assert!(press(&mut c, 0, 0).contains(&Out::Redraw));
+        assert_eq!(c.nav.folders.len(), 1);
+        press(&mut c, 0, 1000);
+        assert!(c.nav.folders.is_empty());
+    }
+
+    #[test]
+    fn display_spenti_il_primo_tocco_riaccende_soltanto() {
+        let mut c = Controller::new(crate::example::library());
+        c.nav.page = 1;
+        assert!(press(&mut c, 4, 0).contains(&Out::Brightness(0)));
+        assert!(c.dark);
+        let out = press(&mut c, 5, 1000); // sarebbe "Musica"
+        assert!(!c.dark);
+        assert!(out.contains(&Out::Brightness(c.library.settings.brightness)));
+        assert_eq!(c.nav.profile, "windows", "il tocco di risveglio non esegue l'azione");
+        press(&mut c, 5, 2000);
+        assert_eq!(c.nav.profile, "musica");
+    }
+
+    #[test]
+    fn la_luminosita_ha_un_minimo_e_viene_salvata() {
+        let mut c = Controller::new(crate::example::library());
+        c.nav.page = 1;
+        for n in 0..10 {
+            press(&mut c, 2, n * 1000);
+        }
+        assert_eq!(c.library.settings.brightness, MIN_BRIGHTNESS as u8);
+        assert!(press(&mut c, 3, 20_000).contains(&Out::SaveSettings));
+        assert_eq!(c.library.settings.brightness, 30);
+    }
+
+    #[test]
+    fn la_pressione_lunga_scatta_col_tempo() {
+        let mut c = Controller::new(crate::example::library());
+        c.nav.page = 2;
+        c.input(Input::Key { index: 0, pressed: true }, 0);
+        assert!(c.tick(400).is_empty());
+        assert!(c.tick(500).contains(&Out::Redraw));
+        assert_eq!(c.nav.page, 0);
+    }
+
+    #[test]
+    fn cartelle_dalla_finestra_con_annulla() {
+        let mut c = Controller::new(crate::example::library());
+        let id = c.nav.profile.clone();
+        let at = Location { profile: id.clone(), page: 0, folder: None };
+        let folders = |c: &Controller| c.nav.current_profile(&c.library).unwrap().folders.len();
+        let start = folders(&c);
+
+        let create = Command::NewFolder { at: at.clone(), target: Target::Key(1), trigger: Gesture::Tap };
+        let out = c.command(create, 0);
+        assert!(out.contains(&Out::SaveProfile(id.clone())) && out.contains(&Out::Redraw));
+        assert_eq!(folders(&c), start + 1);
+        c.command(Command::Undo, 10);
+        assert_eq!(folders(&c), start);
+        c.command(Command::Redo, 20);
+
+        // scrivendo il nome a pezzi, un solo "annulla" lo riporta
+        let rename = |name: &str| Command::RenameFolder { profile: id.clone(), folder: "cartella-1".into(), name: name.into() };
+        c.command(rename("Gio"), 100);
+        c.command(rename("Giochi"), 400);
+        let name = |c: &Controller| c.nav.current_profile(&c.library).unwrap().folders["cartella-1"].name.clone();
+        assert_eq!(name(&c), "Giochi");
+        c.command(Command::Undo, 500);
+        assert_eq!(name(&c), "Cartella 1");
+
+        c.command(Command::Goto { profile: id.clone(), page: 0, folders: vec!["cartella-1".into()] }, 600);
+        let remove = Command::RemoveFolder { profile: id.clone(), folder: "cartella-1".into() };
+        c.command(remove, 700);
+        assert!(c.nav.folders.is_empty());
+        assert_eq!(folders(&c), start);
+        c.command(Command::Undo, 800);
+        assert_eq!(folders(&c), start + 1);
+        let key = c.library.profile(&id).unwrap().pages[0].keys[1].as_ref().unwrap();
+        assert_eq!(key.action, Action::OpenFolder { folder: "cartella-1".into() });
+    }
+
+    #[test]
+    fn aggiunge_ed_elimina_pagine_con_annulla() {
+        let mut c = Controller::new(crate::example::library());
+        let id = c.nav.profile.clone();
+        let total = c.nav.current_profile(&c.library).unwrap().pages.len();
+        let pages = |c: &Controller| c.library.profile(&c.nav.profile).unwrap().pages.len();
+
+        let out = c.command(Command::AddPage { profile: id.clone() }, 0);
+        assert!(out.contains(&Out::SaveProfile(id.clone())) && out.contains(&Out::Redraw));
+        assert_eq!((pages(&c), c.nav.page), (total + 1, total));
+        c.command(Command::Undo, 10);
+        assert_eq!((pages(&c), c.nav.page), (total, total - 1));
+        c.command(Command::Redo, 20);
+        assert_eq!((pages(&c), c.nav.page), (total + 1, total));
+
+        // togliendo una pagina prima di quella che si guarda, si resta su quella che si guarda
+        c.command(Command::RemovePage { profile: id.clone(), page: 0 }, 30);
+        assert_eq!((pages(&c), c.nav.page), (total, total - 1));
+        c.command(Command::Undo, 40);
+        assert_eq!((pages(&c), c.nav.page), (total + 1, 0));
+
+        let out = c.command(Command::RemovePage { profile: id, page: 99 }, 50);
+        assert!(matches!(out.as_slice(), [Out::Log(_)]));
+    }
+
+    #[test]
+    fn una_modifica_dopo_la_pagina_nuova_si_annulla_da_sola() {
+        let mut c = Controller::new(crate::example::library());
+        let id = c.nav.profile.clone();
+        let total = c.nav.current_profile(&c.library).unwrap().pages.len();
+        let at = Location { profile: id.clone(), page: total, folder: None };
+        let title = |text: &str| Command::Edit { at: at.clone(), target: Target::Key(0), change: Change::Title(text.into()) };
+        c.command(Command::AddPage { profile: id }, 0);
+        c.command(title("Uno"), 100);
+        c.command(Command::Undo, 200);
+        assert_eq!(c.nav.current_profile(&c.library).unwrap().pages.len(), total + 1);
+        assert!(c.nav.keys(&c.library)[0].is_none());
+    }
+
+    #[test]
+    fn modifica_dalla_finestra_salva_ridisegna_e_si_annulla() {
+        let mut c = Controller::new(crate::example::library());
+        let at = Location { profile: c.nav.profile.clone(), page: 0, folder: None };
+        let change = Change::Title("Nuovo".into());
+        let out = c.command(Command::Edit { at: at.clone(), target: Target::Key(0), change }, 0);
+        assert_eq!(out, vec![Out::SaveProfile(at.profile.clone()), Out::Redraw]);
+        assert_eq!(c.nav.keys(&c.library)[0].unwrap().title, "Nuovo");
+
+        // annullando da un'altra pagina torna dove era la modifica
+        c.command(Command::Goto { profile: at.profile.clone(), page: 1, folders: vec![] }, 10);
+        let out = c.command(Command::Undo, 20);
+        assert!(out.contains(&Out::SaveProfile(at.profile.clone())));
+        assert_eq!(c.nav.page, 0);
+        assert_eq!(c.nav.keys(&c.library)[0].unwrap().title, "Terminale");
+        assert!(c.history.can_redo());
+    }
+
+    #[test]
+    fn spostarsi_dalla_finestra_ricorda_il_profilo() {
+        let mut c = Controller::new(crate::example::library());
+        let out = c.command(Command::Goto { profile: "musica".into(), page: 99, folders: vec!["no".into()] }, 0);
+        assert_eq!(out, vec![Out::SaveSettings, Out::Redraw]);
+        assert_eq!(c.library.settings.active_profile, "musica");
+        assert!(c.nav.folders.is_empty());
+        assert!(c.nav.page < c.nav.current_profile(&c.library).unwrap().pages.len());
+    }
+
+    #[test]
+    fn luminosita_dalla_finestra_e_curva() {
+        assert_eq!((device_brightness(0), device_brightness(100)), (0, 100));
+        assert_eq!(device_brightness(80), 61);
+        assert!(device_brightness(10) >= 1);
+        assert!((1..100).all(|p| device_brightness(p) <= device_brightness(p + 1)));
+
+        let mut c = Controller::new(crate::example::library());
+        let out = c.command(Command::Brightness { value: 3 }, 0);
+        assert_eq!(out, vec![Out::Brightness(10), Out::SaveSettings, Out::Refresh]);
+        c.dark = true;
+        assert!(c.command(Command::Brightness { value: 50 }, 10).contains(&Out::Redraw));
+        assert!(!c.dark);
+    }
+
+    #[test]
+    fn le_azioni_sul_computer_vengono_eseguite() {
+        let mut c = Controller::new(crate::example::library());
+        // tasto tondo centrale: play/pausa
+        let slot = Input::Button { index: 1, pressed: true };
+        let out = c.input(slot, 0);
+        assert!(out.contains(&Out::Run(Action::Media { key: "play_pause".into() })), "{out:?}");
+        // a display spenti il primo tocco li riaccende e non esegue niente
+        c.dark = true;
+        let out = c.input(Input::Button { index: 0, pressed: true }, 1000);
+        assert!(!out.iter().any(|o| matches!(o, Out::Run(_))), "{out:?}");
+    }
+
+    #[test]
+    fn le_manopole_regolano_i_volumi() {
+        let mut c = Controller::new(crate::example::library());
+        let profile = c.nav.profile.clone();
+        let at = Location { profile, page: 0, folder: None };
+        let apps: Vec<AppRef> = vec!["Spotify".into(), "chrome".into()];
+        let set = |c: &mut Controller, knob, change| {
+            c.command(Command::Edit { at: at.clone(), target: Target::Knob(knob), change }, 0);
+        };
+        set(&mut c, 0, Change::Rotate(Rotate::VolumeMaster));
+        set(&mut c, 1, Change::Rotate(Rotate::VolumeApp { apps: apps.clone() }));
+        set(&mut c, 1, Change::Action { trigger: Gesture::Tap, action: Action::Mute });
+
+        let out = c.input(Input::KnobTurn { index: 0, direction: 1 }, 1000);
+        let step = i16::from(c.nav.knob(&c.library, 0).unwrap().step);
+        let by = AudioChange::By(step);
+        assert!(out.contains(&Out::Audio(Audio { knob: Some(0), apps: None, change: by, popup: false })), "{out:?}");
+        // dalla finestra arriva il valore voluto
+        let out = c.command(Command::Dial { knob: 1, percent: 37 }, 2000);
+        let to = Audio { knob: Some(1), apps: Some(apps.clone()), change: AudioChange::To(37), popup: false };
+        assert_eq!(out, [Out::Audio(to)]);
+        // premere la manopola zittisce quello che regola
+        let out = c.command(Command::Press { target: Target::Knob(1) }, 3000);
+        let mute = Audio { knob: Some(1), apps: Some(apps), change: AudioChange::ToggleMute, popup: false };
+        assert!(out.contains(&Out::Audio(mute)), "{out:?}");
+        assert!(c.command(Command::Dial { knob: 7, percent: 1 }, 4000).is_empty());
+
+        set(&mut c, 2, Change::Rotate(Rotate::Brightness));
+        // la luminosità non scende sotto il minimo
+        c.command(Command::Dial { knob: 2, percent: 0 }, 5000);
+        assert_eq!(c.library.settings.brightness, 10);
+        let (known, ask) = c.dials();
+        assert_eq!((known[0].knob, known[0].percent), (Some(2), c.library.settings.brightness));
+        assert_eq!(ask.iter().map(|a| a.0).collect::<Vec<_>>(), [0, 1]);
+    }
+
+    #[test]
+    fn scatti_in_punti_di_volume() {
+        let audio = |apps: Option<Vec<AppRef>>, delta| Audio { knob: Some(0), apps, change: AudioChange::By(delta), popup: false };
+        assert_eq!(audio(None, 1).points(), Some(2));
+        assert_eq!(audio(None, -5).points(), Some(-4));
+        assert_eq!(audio(None, 8).points(), Some(8));
+        assert_eq!(audio(Some(vec!["a".into()]), -5).points(), Some(-5));
+    }
+
+    #[test]
+    fn dalla_finestra_si_riaccendono_i_display() {
+        let mut c = Controller::new(crate::example::library());
+        let at = Location { profile: c.nav.profile.clone(), page: 0, folder: None };
+        let change = Change::Action { trigger: Gesture::Tap, action: Action::ScreenOff };
+        c.command(Command::Edit { at, target: Target::Key(0), change }, 0);
+        let press = || Command::Press { target: Target::Key(0) };
+        c.command(press(), 1);
+        assert!(c.dark);
+        let out = c.command(press(), 2);
+        assert!(!c.dark, "il secondo clic riaccende");
+        assert!(out.contains(&Out::Brightness(c.library.settings.brightness)), "{out:?}");
+        c.command(press(), 3);
+        assert!(c.dark, "il terzo spegne di nuovo");
+    }
+
+    #[test]
+    fn le_azioni_sulle_finestre_partono_con_ogni_gesto() {
+        use crate::model::WindowOp;
+        let mut c = Controller::new(crate::example::library());
+        let at = Location { profile: c.nav.profile.clone(), page: 0, folder: None };
+        let window = |op| Action::Window { op, path: String::new(), name: String::new(), front: true };
+        let set = |c: &mut Controller, trigger, action| {
+            c.command(Command::Edit { at: at.clone(), target: Target::Key(1), change: Change::Action { trigger, action } }, 0);
+        };
+        set(&mut c, Gesture::Tap, window(WindowOp::Minimize));
+        set(&mut c, Gesture::Hold, window(WindowOp::ToggleMaximize));
+        let out = c.command(Command::Press { target: Target::Key(1) }, 10);
+        assert!(out.contains(&Out::Run(window(WindowOp::Minimize))), "{out:?}");
+        // la pressione lunga: tasto giù, un po' di tempo, poi il controllo periodico
+        c.input(Input::Key { index: 1, pressed: true }, 1000);
+        let out = c.tick(1000 + 5000);
+        assert!(out.contains(&Out::Run(window(WindowOp::ToggleMaximize))), "{out:?}");
+    }
+
+    #[test]
+    fn la_finestra_e_quella_dell_app_del_tasto() {
+        use crate::model::WindowOp;
+        let mut c = Controller::new(crate::example::library());
+        let at = Location { profile: c.nav.profile.clone(), page: 0, folder: None };
+        let set = |c: &mut Controller, trigger, action| {
+            c.command(Command::Edit { at: at.clone(), target: Target::Key(2), change: Change::Action { trigger, action } }, 0);
+        };
+        let window = |path: &str, name: &str| Action::Window { op: WindowOp::Minimize, path: path.into(), name: name.into(), front: false };
+        let open = Action::OpenApp { path: "shell:AppsFolder\\Discord".into(), name: "Discord".into() };
+        set(&mut c, Gesture::Tap, open);
+        set(&mut c, Gesture::Double, window("", ""));
+        let mut out = Vec::new();
+        for (pressed, at) in [(true, 1000), (false, 1060), (true, 1120), (false, 1180)] {
+            out.extend(c.input(Input::Key { index: 2, pressed }, at));
+        }
+        out.extend(c.tick(1700));
+        assert!(out.contains(&Out::Run(window("shell:AppsFolder\\Discord", "Discord"))), "{out:?}");
+        // tolta l'app dal tasto, l'azione non agisce più su una finestra a caso
+        set(&mut c, Gesture::Tap, window("", ""));
+        let out = c.command(Command::Press { target: Target::Key(2) }, 5000);
+        assert!(!out.iter().any(|o| matches!(o, Out::Run(_) | Out::RunElsewhere(_))), "{out:?}");
+    }
+
+    #[test]
+    fn testo_e_password_partono_con_il_tocco() {
+        let mut c = Controller::new(crate::example::library());
+        let at = c.looking_at(&c.nav.profile.clone());
+        let id = at.profile.clone();
+        for action in [Action::Text { text: "ciao".into(), enter: true, paste: false }, Action::Password { secret: "AQID".into(), enter: false }] {
+            let change = edit::Change::Action { trigger: Gesture::Tap, action: action.clone() };
+            c.command(Command::Edit { at: at.clone(), target: Target::Key(5), change }, 0);
+            let out = c.input(Input::Key { index: 5, pressed: true }, 100);
+            let out: Vec<Out> = out.into_iter().chain(c.input(Input::Key { index: 5, pressed: false }, 150)).collect();
+            // dal dispositivo come dalla finestra: mai dentro OpenDocky
+            assert!(out.contains(&Out::RunElsewhere(action.clone())), "{action:?}: {out:?}");
+            // niente nei messaggi: la password non finisce mai nel registro
+            assert!(!out.iter().any(|o| matches!(o, Out::Log(l) if l.contains("AQID"))), "{out:?}");
+        }
+        let _ = id;
+    }
+
+    #[test]
+    fn tornando_all_app_il_profilo_cambia_sempre() {
+        let mut c = Controller::new(crate::example::library());
+        let spotify = || Some(Some("musica".to_string()));
+        c.foreground(spotify());
+        assert_eq!(c.nav.profile, "musica");
+        // si passa da OpenDocky o dal desktop, si sceglie Windows a mano, si torna a Spotify
+        assert!(c.foreground(None).is_empty(), "una lettura che non conta non cambia profilo");
+        c.command(Command::Goto { profile: "windows".into(), page: 0, folders: vec![] }, 10);
+        c.foreground(spotify());
+        assert_eq!(c.nav.profile, "musica");
+        c.foreground(Some(None));
+        assert_eq!(c.nav.profile, "windows");
+        // profilo dell'app guardato dalla finestra, poi l'app, poi un altro programma: si torna indietro
+        c.foreground(None);
+        c.command(Command::Goto { profile: "musica".into(), page: 0, folders: vec![] }, 20);
+        c.foreground(spotify());
+        c.foreground(Some(None));
+        assert_eq!(c.nav.profile, "windows");
+        // scelto a mano mentre si usa un altro programma: resta finché non si passa per la sua app
+        c.command(Command::Goto { profile: "musica".into(), page: 0, folders: vec![] }, 30);
+        assert!(c.foreground(Some(None)).is_empty());
+        assert_eq!(c.nav.profile, "musica");
+    }
+
+    #[test]
+    fn i_profili_si_riordinano() {
+        let mut c = Controller::new(crate::example::library());
+        let ids = |c: &Controller| c.library.profiles.iter().map(|p| p.id.clone()).collect::<Vec<_>>();
+        let before = ids(&c);
+        let last = before.last().unwrap().clone();
+        let out = c.command(Command::MoveProfile { profile: last.clone(), to: 0 }, 0);
+        assert!(out.contains(&Out::SaveSettings), "{out:?}");
+        assert_eq!(ids(&c)[0], last);
+        assert_eq!(ids(&c)[1..], before[..before.len() - 1]);
+        // uno nuovo va in fondo e l'ordine scelto resta
+        c.command(Command::NewProfile { name: "Aaa".into() }, 10);
+        assert_eq!(ids(&c)[0], last);
+        assert_eq!(ids(&c).last().unwrap(), "aaa");
+        // anche il secondo, in ordine di creazione e non di nome, e così al ricaricamento
+        c.command(Command::NewProfile { name: "Aab".into() }, 15);
+        c.command(Command::NewProfile { name: "A".into() }, 16);
+        assert_eq!(ids(&c)[ids(&c).len() - 3..], ["aaa", "aab", "a"]);
+        assert_eq!(c.library.settings.profile_order, ids(&c));
+        c.command(Command::DuplicateProfile { profile: last.clone() }, 17);
+        assert_eq!(ids(&c)[..2], [last.clone(), c.nav.profile.clone()], "la copia sta sotto l'originale");
+        // oltre la fine ci si ferma in fondo
+        c.command(Command::MoveProfile { profile: last.clone(), to: 99 }, 20);
+        assert_eq!(ids(&c).last(), Some(&last));
+    }
+
+    #[test]
+    fn lasciando_l_app_si_torna_al_profilo_di_sistema() {
+        let mut library = crate::example::library();
+        // due profili senza app: di sistema è quello scelto, non il primo
+        let mut other = library.profiles[0].clone();
+        other.id = "zeta".into();
+        library.profiles.push(other);
+        let mut c = Controller::new(library);
+        let out = c.command(Command::SetDefaultProfile { profile: "zeta".into() }, 0);
+        assert!(out.contains(&Out::SaveSettings), "{out:?}");
+        c.foreground(Some(Some("musica".into())));
+        c.foreground(Some(None));
+        assert_eq!(c.nav.profile, "zeta");
+        // eliminandolo se ne sceglie un altro che esiste
+        let out = c.command(Command::RemoveProfile { profile: "zeta".into() }, 10);
+        assert!(out.contains(&Out::SaveSettings), "{out:?}");
+        assert!(c.library.profile(&c.library.settings.default_profile).is_some_and(|p| p.app.is_none()));
+    }
+
+    #[test]
+    fn il_profilo_di_sistema_non_ha_un_app() {
+        let mut c = Controller::new(crate::example::library());
+        let system = c.library.settings.default_profile.clone();
+        c.command(Command::SetDefaultProfile { profile: "musica".into() }, 0);
+        assert_eq!(c.library.settings.default_profile, system, "«musica» si attiva con un'app");
+        // dandogli un'app smette di esserlo, anche annullando e rifacendo
+        let other = c.command(Command::NewProfile { name: "Altro".into() }, 10);
+        assert!(!other.is_empty());
+        let out = c.command(Command::SetProfileApp { profile: system.clone(), app: Some("a.exe".into()), name: None }, 20);
+        assert!(out.contains(&Out::SaveSettings), "{out:?}");
+        let now = c.library.settings.default_profile.clone();
+        assert_ne!(now, system);
+        assert!(c.library.profile(&now).is_some_and(|p| p.app.is_none()), "{now}");
+        // se tutti hanno un'app non ce n'è uno
+        let ids: Vec<String> = c.library.profiles.iter().filter(|p| p.app.is_none()).map(|p| p.id.clone()).collect();
+        for (i, id) in ids.into_iter().enumerate() {
+            c.command(Command::SetProfileApp { profile: id, app: Some(format!("{i}.exe")), name: None }, 30 + i as u64);
+        }
+        assert_eq!(c.library.settings.default_profile, "");
+        c.command(Command::Undo, 100);
+        assert!(c.library.profile(&c.library.settings.default_profile).is_some_and(|p| p.app.is_none()));
+    }
+
+    #[test]
+    fn riducendo_o_chiudendo_l_app_si_torna_al_profilo_di_sistema() {
+        let mut c = Controller::new(crate::example::library());
+        let system = c.library.settings.default_profile.clone();
+        let spotify = || Some(Some("musica".to_string()));
+        c.foreground(spotify());
+        // davanti c'è OpenDocky e l'app si vede ancora: non cambia niente
+        c.foreground(None);
+        assert!(c.on_screen(&["musica".into()]).is_empty());
+        assert_eq!(c.nav.profile, "musica");
+        // ridotta o chiusa
+        c.foreground(None);
+        c.on_screen(&[]);
+        assert_eq!(c.nav.profile, system);
+        // scelto poi a mano per modificarlo: resta, anche se l'app non c'è
+        c.command(Command::Goto { profile: "musica".into(), page: 0, folders: vec![] }, 10);
+        assert!(c.on_screen(&[]).is_empty());
+        assert_eq!(c.nav.profile, "musica");
+
+        // all'avvio rimasti sul profilo di un'app che non c'è
+        let mut library = crate::example::library();
+        library.settings.active_profile = "musica".into();
+        let mut c = Controller::new(library);
+        c.foreground(None);
+        c.on_screen(&[]);
+        assert_eq!(c.nav.profile, system);
+    }
+
+    #[test]
+    fn il_tasto_che_apre_l_app_rimette_il_suo_profilo() {
+        let mut c = Controller::new(crate::example::library());
+        let spotify = || Some(Some("musica".to_string()));
+        c.foreground(spotify());
+        c.command(Command::Goto { profile: "windows".into(), page: 0, folders: vec![] }, 10);
+        assert!(c.foreground(spotify()).is_empty(), "restando nell'app la scelta a mano rimane");
+        let at = c.looking_at("windows");
+        let action = Action::OpenApp { path: "spotify.exe".into(), name: "Spotify".into() };
+        c.command(Command::Edit { at, target: Target::Key(5), change: edit::Change::Action { trigger: Gesture::Tap, action } }, 20);
+        c.command(Command::Press { target: Target::Key(5) }, 30);
+        c.foreground(spotify());
+        assert_eq!(c.nav.profile, "musica");
+    }
+
+    #[test]
+    fn senza_app_la_finestra_va_scelta_apposta() {
+        use crate::model::WindowOp;
+        let mut c = Controller::new(crate::example::library());
+        let at = c.looking_at("windows");
+        let window = |front| Action::Window { op: WindowOp::Minimize, path: String::new(), name: String::new(), front };
+        let press = |c: &mut Controller, front| {
+            let change = edit::Change::Action { trigger: Gesture::Tap, action: window(front) };
+            c.command(Command::Edit { at: at.clone(), target: Target::Key(5), change }, 0);
+            c.command(Command::Press { target: Target::Key(5) }, 10)
+        };
+        let out = press(&mut c, false);
+        assert!(!out.iter().any(|o| matches!(o, Out::Run(_) | Out::RunElsewhere(_))), "{out:?}");
+        assert!(out.iter().any(|o| matches!(o, Out::Log(l) if l.contains("primo piano"))), "{out:?}");
+        let out = press(&mut c, true);
+        assert!(out.contains(&Out::Run(window(true))), "{out:?}");
+    }
+
+    #[test]
+    fn spostando_una_pagina_si_resta_su_quella() {
+        let mut c = Controller::new(crate::example::library());
+        let id = c.nav.profile.clone();
+        let count = c.library.profile(&id).unwrap().pages.len();
+        assert!(count >= 3);
+        c.command(Command::Goto { profile: id.clone(), page: 0, folders: vec![] }, 0);
+        c.command(Command::MovePage { profile: id.clone(), from: 0, to: 2 }, 10);
+        assert_eq!(c.nav.page, 2, "chi guardava la pagina spostata la segue");
+        c.command(Command::MovePage { profile: id.clone(), from: 1, to: 0 }, 20);
+        assert_eq!(c.nav.page, 2, "una pagina che non c'entra non cambia");
+        c.command(Command::Undo, 30);
+        c.command(Command::Undo, 40);
+        assert_eq!(c.library.profile(&id).unwrap().pages, crate::example::library().profile(&id).unwrap().pages);
+        let out = c.command(Command::MovePage { profile: id, from: 0, to: 99 }, 50);
+        assert!(out.iter().any(|o| matches!(o, Out::Log(l) if l.contains("ignorata"))), "{out:?}");
+    }
+
+    #[test]
+    fn l_icona_di_un_profilo_si_sceglie_e_si_annulla() {
+        let mut c = Controller::new(crate::example::library());
+        let id = c.nav.profile.clone();
+        let look = |c: &Controller| {
+            let p = c.library.profile(&id).unwrap();
+            (p.icon.clone(), p.image.clone())
+        };
+        let set = |icon: Option<&str>, image: Option<&str>| Command::SetProfileLook {
+            profile: id.clone(),
+            icon: icon.map(Into::into),
+            image: image.map(Into::into),
+        };
+        let out = c.command(set(Some("music"), None), 0);
+        assert!(out.contains(&Out::SaveProfile(id.clone())), "{out:?}");
+        assert_eq!(look(&c), (Some("music".into()), None));
+        // l'immagine prende il posto dell'icona
+        c.command(set(Some("music"), Some("a.png")), 10);
+        assert_eq!(look(&c), (None, Some("a.png".into())));
+        // un valore non valido non cambia niente
+        c.command(set(Some("boh"), None), 20);
+        c.command(set(None, Some("../a.png")), 30);
+        assert_eq!(look(&c), (None, Some("a.png".into())));
+        c.command(Command::Undo, 40);
+        assert_eq!(look(&c), (Some("music".into()), None));
+        c.command(set(None, None), 50);
+        assert_eq!(look(&c), (None, None));
+    }
+
+    #[test]
+    fn gestione_dei_profili_e_cambio_con_l_app() {
+        let mut c = Controller::new(crate::example::library());
+        let first = c.nav.profile.clone();
+        let out = c.command(Command::NewProfile { name: "Giochi".into() }, 0);
+        assert!(out.contains(&Out::SaveProfile("giochi".into())), "{out:?}");
+        assert_eq!(c.nav.profile, "giochi");
+        assert_eq!(c.library.profiles.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), ["windows", "musica", "giochi"]);
+
+        // nome e app si annullano
+        c.command(Command::RenameProfile { profile: "giochi".into(), name: "Giochi PC".into() }, 10);
+        c.command(Command::SetProfileApp { profile: "giochi".into(), app: Some("steam.exe".into()), name: Some("Steam".into()) }, 20);
+        let ours = |c: &Controller| c.auto_profiles().into_iter().filter(|(id, _)| id == "giochi").map(|(_, a)| a).collect::<Vec<_>>();
+        assert_eq!(ours(&c), [AppRef { name: "Steam".into(), path: "steam.exe".into() }]);
+        c.command(Command::Undo, 30);
+        assert!(ours(&c).is_empty());
+        c.command(Command::Undo, 40);
+        assert_eq!(c.library.profile("giochi").unwrap().name, "Giochi");
+        c.command(Command::Redo, 50);
+        c.command(Command::Redo, 60);
+
+        // l'app in primo piano porta al suo profilo, e lasciandola si torna indietro
+        c.command(Command::Goto { profile: first.clone(), page: 0, folders: vec![] }, 70);
+        assert!(c.foreground(Some(Some("giochi".into()))).iter().any(|o| *o == Out::Redraw));
+        assert_eq!(c.nav.profile, "giochi");
+        assert!(c.foreground(Some(Some("giochi".into()))).is_empty(), "solo quando cambia");
+        c.foreground(Some(None));
+        assert_eq!(c.nav.profile, first);
+        // una scelta fatta a mano non viene rimessa a forza
+        c.foreground(Some(Some("giochi".into())));
+        c.command(Command::Goto { profile: "musica".into(), page: 0, folders: vec![] }, 80);
+        assert!(c.foreground(Some(Some("giochi".into()))).is_empty());
+        assert_eq!(c.nav.profile, "musica");
+
+        // eliminando se ne va il file, i passi e si cambia profilo
+        let out = c.command(Command::RemoveProfile { profile: "musica".into() }, 90);
+        assert!(out.contains(&Out::DeleteProfile("musica".into())), "{out:?}");
+        assert_ne!(c.nav.profile, "musica");
+        let last = c.library.profiles.iter().map(|p| p.id.clone()).collect::<Vec<_>>();
+        c.command(Command::RemoveProfile { profile: last[0].clone() }, 100);
+        let out = c.command(Command::RemoveProfile { profile: c.library.profiles[0].id.clone() }, 110);
+        assert!(!out.iter().any(|o| matches!(o, Out::DeleteProfile(_))), "l'ultimo resta: {out:?}");
+        assert_eq!(c.library.profiles.len(), 1);
+    }
+
+    #[test]
+    fn dalla_finestra_si_preme_come_sul_dispositivo() {
+        let mut c = Controller::new(crate::example::library());
+        let out = c.command(Command::Press { target: Target::Button(1) }, 0);
+        assert!(out.contains(&Out::Run(Action::Media { key: "play_pause".into() })), "{out:?}");
+        // una scorciatoia non deve finire nella finestra da cui è partita
+        let keys = Action::Hotkey { keys: vec!["Ctrl".into(), "M".into()] };
+        let at = Location { profile: c.nav.profile.clone(), page: 0, folder: None };
+        let change = Change::Action { trigger: Gesture::Tap, action: keys.clone() };
+        c.command(Command::Edit { at, target: Target::Key(0), change }, 0);
+        let out = c.command(Command::Press { target: Target::Key(0) }, 1);
+        assert!(out.contains(&Out::RunElsewhere(keys)), "{out:?}");
+        // un posto che non esiste non fa niente
+        assert!(c.command(Command::Press { target: Target::Key(9) }, 2).is_empty());
+    }
+
+    #[test]
+    fn col_pc_bloccato_i_display_si_spengono_e_tornano() {
+        let mut c = Controller::new(crate::example::library());
+        assert!(c.locked(true).contains(&Out::Brightness(0)));
+        assert!(c.locked(false).contains(&Out::Brightness(c.library.settings.brightness)));
+        // spenti a mano restano spenti anche dopo lo sblocco
+        c.dark = true;
+        assert!(c.locked(true).is_empty());
+        assert!(c.locked(false).is_empty());
+        assert!(c.dark);
+        c.dark = false;
+        c.command(Command::SetSleepWhenLocked { on: false }, 10);
+        assert!(c.locked(true).is_empty());
+    }
+
+    #[test]
+    fn un_cambio_automatico_spento_non_attiva_il_profilo() {
+        let mut c = Controller::new(crate::example::library());
+        let other = c.library.profiles[1].id.clone();
+        c.command(Command::SetProfileApp { profile: other.clone(), app: Some("a.exe".into()), name: None }, 10);
+        assert_eq!(c.auto_profiles().len(), 1);
+        c.command(Command::SetProfileAuto { profile: other.clone(), on: false }, 20);
+        assert!(c.auto_profiles().is_empty());
+        assert_eq!(c.library.profile(&other).unwrap().app.as_deref(), Some("a.exe"));
+        c.command(Command::SetProfileAuto { profile: other, on: true }, 30);
+        assert_eq!(c.auto_profiles().len(), 1);
+    }
+
+    #[test]
+    fn i_profili_importati_non_prendono_il_posto_di_quelli_che_ci_sono() {
+        let mut c = Controller::new(crate::example::library());
+        let mut copy = c.library.profiles[1].clone();
+        copy.app = Some("a.exe".into());
+        let before = c.library.profiles.len();
+        c.command(Command::ImportProfiles { profiles: vec![copy.clone(), copy], replace: false, default: String::new() }, 10);
+        let added = &c.library.profiles[before..];
+        assert_eq!(added.len(), 2);
+        assert_ne!(added[0].id, added[1].id);
+        assert_ne!(added[0].name, added[1].name);
+        // il primo si attiva con l'app, il secondo la trova già presa
+        assert!(!added[0].auto_off && added[1].auto_off);
+    }
+
+    #[test]
+    fn con_un_immagine_i_display_spenti_restano_accesi_ma_non_a_pc_bloccato() {
+        let mut c = Controller::new(crate::example::library());
+        c.library.profiles[0].pages[0].keys[0] = Some(crate::model::Key { action: Action::ScreenOff, ..Default::default() });
+        c.command(Command::SetScreenOffImage { image: Some("emblem".into()) }, 0);
+        let off = press(&mut c, 0, 0);
+        assert!(c.dark && !off.contains(&Out::Brightness(0)), "{off:?}");
+        assert_eq!(c.dark_picture(), Some("emblem"));
+        let locked = c.locked(true);
+        assert!(locked.contains(&Out::Brightness(0)) && c.dark_picture().is_none(), "{locked:?}");
+        let unlocked = c.locked(false);
+        assert!(c.dark && unlocked.contains(&Out::Brightness(80)), "{unlocked:?}");
+        assert!(press(&mut c, 0, 1000).contains(&Out::Brightness(80)) && !c.dark);
+        // spento dal blocco: neri, e allo sblocco si riaccende
+        assert!(c.locked(true).contains(&Out::Brightness(0)) && c.dark_picture().is_none());
+        c.locked(false);
+        assert!(!c.dark);
+        c.command(Command::SetScreenOffImage { image: None }, 2000);
+        assert!(press(&mut c, 0, 3000).contains(&Out::Brightness(0)));
+    }
+
+    #[test]
+    fn il_popup_segue_solo_le_app_mosse_dal_dispositivo() {
+        let mut c = Controller::new(crate::example::library());
+        let apps = vec![AppRef { name: "Spotify".into(), path: "spotify.exe".into() }];
+        c.library.profiles[0].knobs[1].rotate = Rotate::VolumeApp { apps };
+        let popup = |out: &[Out]| out.iter().find_map(|o| match o {
+            Out::Audio(a) => Some(a.popup),
+            _ => None,
+        });
+        let turn = Input::KnobTurn { index: 1, direction: 1 };
+        assert_eq!(popup(&c.input(turn, 0)), Some(true));
+        // dalla finestra c'è già il suo riquadro
+        assert_eq!(popup(&c.command(Command::Dial { knob: 1, percent: 30 }, 100)), Some(false));
+        assert_eq!(popup(&c.command(Command::Press { target: Target::Knob(1) }, 200)), Some(false));
+        c.library.profiles[0].knobs[1].popup = false;
+        assert_eq!(popup(&c.input(turn, 300)), Some(false));
+    }
+
+    #[test]
+    fn lo_sfondo_unico_si_mette_si_toglie_e_si_annulla() {
+        let mut c = Controller::new(crate::example::library());
+        let at = Location { profile: c.nav.profile.clone(), page: 0, folder: None };
+        let out = c.command(Command::SetWall { at: at.clone(), wall: Some("emblem".into()) }, 0);
+        assert!(out.contains(&Out::SaveProfile(at.profile.clone())) && out.contains(&Out::Redraw));
+        assert_eq!(c.nav.wall(&c.library), Some("emblem"));
+        let out = c.command(Command::SetWall { at: at.clone(), wall: Some("../fuori.png".into()) }, 10);
+        assert!(!out.contains(&Out::Redraw), "{out:?}");
+        c.command(Command::Undo, 20);
+        assert_eq!(c.nav.wall(&c.library), None);
+    }
+
+    #[test]
+    fn sostituendo_restano_solo_i_profili_del_file() {
+        let mut c = Controller::new(crate::example::library());
+        c.command(Command::NewProfile { name: "Da togliere".into() }, 0);
+        let mut incoming = crate::example::library().profiles;
+        // nel file ha un id che qui non avrà
+        incoming[1].id = "da-un-altro-pc".into();
+        incoming[0].pages[0].keys[0] = Some(crate::model::Key { action: Action::SwitchProfile { profile: "da-un-altro-pc".into() }, ..Default::default() });
+        let names: Vec<String> = incoming.iter().map(|p| p.name.clone()).collect();
+        let out = c.command(Command::ImportProfiles { profiles: incoming.clone(), replace: true, default: "windows".into() }, 10);
+        assert_eq!(c.library.profiles.iter().map(|p| p.name.clone()).collect::<Vec<_>>(), names, "senza «2» in fondo");
+        assert_eq!(out.iter().filter(|o| matches!(o, Out::DeleteProfile(_))).count(), 3);
+        assert_eq!(c.library.settings.default_profile, c.library.profiles[0].id);
+        assert_eq!(c.nav.profile, c.library.profiles[0].id);
+        // il «vai al profilo» segue l'id nuovo
+        let target = c.library.profiles[1].id.clone();
+        assert_eq!(c.library.profiles[0].pages[0].keys[0].as_ref().unwrap().action, Action::SwitchProfile { profile: target });
+        c.command(Command::Undo, 20);
+        assert_eq!(c.library.profiles.len(), names.len(), "non si annulla");
+    }
+
+    #[test]
+    fn l_interruttore_alterna_le_due_azioni_e_ricorda_lo_stato() {
+        let mut c = Controller::new(crate::example::library());
+        let toggle = Action::Toggle {
+            turn_on: Box::new(Action::PageNext),
+            turn_off: Box::new(Action::ScreenOff),
+            title: "Acceso".into(),
+            icon: None,
+            color: Some("#112233".into()),
+        };
+        c.library.profiles[0].pages[1].keys[0] = Some(crate::model::Key { action: toggle, ..Default::default() });
+        c.nav.page = 1;
+        assert_eq!(c.lit(), [false; LCD_KEYS]);
+        press(&mut c, 0, 0);
+        assert_eq!(c.nav.page, (1 + 1) % c.library.profiles[0].pages.len());
+        c.nav.page = 1;
+        assert!(c.lit()[0], "acceso, tornando sulla sua pagina");
+        assert!(press(&mut c, 0, 1000).contains(&Out::Brightness(0)), "la seconda pressione esegue l'altra");
+        assert!(!c.lit()[0]);
+    }
+
+    #[test]
+    fn il_flusso_si_manda_intero_e_non_si_annida() {
+        let mut c = Controller::new(crate::example::library());
+        let steps = vec![Action::PageNext, Action::Wait { ms: 500 }, Action::Media { key: "play_pause".into() }];
+        c.library.profiles[0].pages[0].keys[0] =
+            Some(crate::model::Key { action: Action::Flow { steps: steps.clone() }, ..Default::default() });
+        assert!(press(&mut c, 0, 0).contains(&Out::Flow { steps: steps.clone() }));
+        // il passaggio che riguarda OpenDocky torna al controller
+        let page = c.nav.page;
+        assert!(c.step(Action::PageNext).contains(&Out::Redraw));
+        assert_ne!(c.nav.page, page);
+        let profile = c.library.profiles[0].clone();
+        assert!(edit::check_steps(&profile, &steps).is_ok());
+        assert!(edit::check_steps(&profile, &[Action::Flow { steps: vec![] }]).is_err());
+        assert!(edit::check_steps(&profile, &[Action::Wait { ms: 90_000 }]).is_err());
+    }
+
+    #[test]
+    fn a_knob_can_run_one_action_per_notch() {
+        let mut c = Controller::new(crate::example::library());
+        let at = Location { profile: c.nav.profile.clone(), page: 0, folder: None };
+        let wheel = |op| Box::new(Action::Mouse { op, amount: 1, x: 0, y: 0 });
+        let rotate = Rotate::Actions { left: wheel(MouseOp::WheelUp), right: wheel(MouseOp::WheelDown) };
+        c.command(Command::Edit { at, target: Target::Knob(0), change: Change::Rotate(rotate) }, 0);
+        let ran = |out: &[Out]| {
+            out.iter().find_map(|o| match o {
+                Out::Run(Action::Mouse { op, amount, .. }) => Some((*op, *amount)),
+                _ => None,
+            })
+        };
+        let out = c.input(Input::KnobTurn { index: 0, direction: 1 }, 1000);
+        assert_eq!(ran(&out), Some((MouseOp::WheelDown, 1)));
+        let out = c.command(Command::Turn { knob: 0, direction: -1 }, 5000);
+        assert_eq!(ran(&out), Some((MouseOp::WheelUp, 1)));
+        // non ha un valore: niente livelli da leggere né da impostare
+        assert!(c.command(Command::Dial { knob: 0, percent: 50 }, 6000).is_empty());
+        assert!(c.command(Command::Turn { knob: 9, direction: 1 }, 7000).is_empty());
+    }
+}

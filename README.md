@@ -1,0 +1,139 @@
+# OpenDocky
+
+**English** | [Italiano](README.it.md)
+
+An open-source configurator for the **Ajazz AKP03E** (6 LCD keys, 3 round buttons, 3 knobs), built to
+replace the vendor software. Windows only.
+
+> The interface is currently in **Italian**. Labels quoted below are shown with a translation.
+
+![The main window: the device in the middle, profiles on the left, key settings on the right](docs/img/configure.png)
+
+*Screenshots use the built-in example profiles, without a device plugged in.*
+
+## Why
+
+The device is nice, the software that comes with it is heavy and limited. OpenDocky is a small native
+app that does the same things (and some more), keeps your settings in readable files on your PC and
+needs no account. No telemetry, nothing sent anywhere.
+
+## What it does
+
+### Set up by looking at the device
+
+The window mirrors the device in real time: pages, folders, presses and knob turns. Changes are applied
+and saved immediately, with undo and redo. Drag actions onto keys, reorder pages and profiles, swap keys,
+search everything with Ctrl+K.
+
+### Actions
+
+Open apps, files and folders; websites (also in a new window); keyboard shortcuts; type or paste text;
+passwords encrypted with your Windows account; media keys; mouse clicks and scrolling; window controls;
+sounds with volume, output and repeat; mute, microphone and audio output switching; brightness; pages,
+folders and profiles; clock and page indicator.
+
+![The action catalogue](docs/img/actions.png)
+
+Each LCD key and round button can have a different action on tap, double tap and long press.
+
+### Make it yours
+
+Title and its position, any colour, built-in icons or your own image (an app's logo is picked up
+automatically when you choose the app).
+
+![Appearance of a key: title, colour, image and icons](docs/img/appearance.png)
+
+One picture can also be split across the six keys.
+
+![A single wallpaper across the six keys](docs/img/wallpaper.png)
+
+### Knobs that do real work
+
+Master volume, **per-app volume** (with an on-screen popup), display brightness, page scrolling, or any
+action for a turn to the left and one to the right.
+
+![Settings of a knob controlling the volume of an app](docs/img/knobs.png)
+
+### Flows and switches
+
+Chain several actions with pauses in one key, or make a key that alternates between two actions and two
+looks.
+
+![A flow with four steps](docs/img/flow.png)
+
+### Folders, pages and profiles
+
+Folders hold six more keys. Profiles can switch automatically when an app comes to the foreground.
+
+![Inside a folder](docs/img/folder.png)
+
+### Device settings
+
+Brightness, what to show when the displays are off, turning them off when the PC is locked, start with
+Windows, and export/import of your profiles (passwords can be left out or protected).
+
+![The device page](docs/img/device.png)
+
+## Installation
+
+There is no published release yet: the first installer will come together with automatic updates. Until
+then you can build it yourself on Windows 10 or 11.
+
+You need [Rust](https://rustup.rs) (MSVC toolchain), the Visual Studio C++ Build Tools,
+[Node.js](https://nodejs.org) 22 or newer and WebView2 (already part of Windows 11).
+
+```powershell
+git clone https://github.com/TheCorpsDev/opendocky.git
+cd opendocky\app
+npm ci
+npx tauri build
+```
+
+You will find `opendocky-app.exe` in `target\release` and the installer in
+`target\release\bundle\nsis`. The build is not signed, so Windows may show a SmartScreen warning.
+
+Before starting OpenDocky close the Ajazz software (and OpenDeck, if you use it): only one program at a
+time can talk to the device. Your settings live in `%APPDATA%\OpenDocky`.
+
+## Coming next
+
+- Automatic updates and ready-made releases
+- Live information on the keys (what's playing, project and server status)
+- Screensaver
+- Ready-made actions for popular apps (Spotify, Discord, browsers, VS Code)
+- Plugins, later
+
+## Development
+
+Rust + [Tauri 2](https://tauri.app) + React. The documentation is in Italian.
+
+| Path | Content |
+|---|---|
+| `crates/core` | model, storage, navigation, gestures, key rendering (no device needed) |
+| `crates/device`, `crates/engine` | talking to the AKP03E |
+| `crates/actions`, `crates/apps` | what the keys do on Windows, installed apps and their icons |
+| `app/` | the window: React + TypeScript and Tauri |
+| `crates/app` | the same engine without a window |
+| `docs/` | specification, architecture, data format, device notes, decisions |
+| `opendocky.html` | the original interactive design prototype |
+
+```sh
+cargo test -p opendocky-core -p opendocky-apps -p opendocky-actions
+```
+
+`app/src-tauri` accepts `--senza-dispositivo` (don't touch the device) and `--dati <folder>` (use another
+data folder), handy to try changes next to the installed app.
+
+## Credits
+
+- [mirajazz](https://github.com/4ndv/mirajazz) (MPL-2.0), the device protocol
+- [Phosphor Icons](https://phosphoricons.com) (MIT), see `assets/phosphor/LICENSE`
+- [Tauri](https://tauri.app) and [resvg](https://github.com/linebender/resvg)
+
+Related: [ajazz-mixer](https://github.com/TheCorpsDev/ajazz-mixer) and
+[opendeck-mixer](https://github.com/TheCorpsDev/opendeck-mixer), volume plugins for other software.
+
+## License
+
+[MIT](LICENSE). OpenDocky is an independent project, not affiliated with or endorsed by Ajazz or Mirabox.
+Product names and trademarks belong to their owners.

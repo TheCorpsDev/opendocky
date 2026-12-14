@@ -1,0 +1,360 @@
+{
+  "dispositivo": "Ajazz AKP03E",
+  "grezzo": [
+    {
+      "eventi": [
+        {
+          "codice": 1,
+          "hex": "41 43 4B 00 00 4F 4B 00 00 01 01 00 00 00 00 00",
+          "ms": 0,
+          "stato": 1
+        },
+        {
+          "codice": 1,
+          "hex": "41 43 4B 00 00 4F 4B 00 00 01 00 00 00 00 00 00",
+          "ms": 229,
+          "stato": 0
+        }
+      ],
+      "passo": "lcd_alto_sinistra"
+    },
+    {
+      "eventi": [
+        {
+          "codice": 2,
+          "hex": "41 43 4B 00 00 4F 4B 00 00 02 01 00 00 00 00 00",
+          "ms": 0,
+          "stato": 1
+        },
+        {
+          "codice": 2,
+          "hex": "41 43 4B 00 00 4F 4B 00 00 02 00 00 00 00 00 00",
+          "ms": 249,
+          "stato": 0
+        }
+      ],
+      "passo": "lcd_alto_centro"
+    },
+    {
+      "eventi": [
+        {
+          "codice": 3,
+          "hex": "41 43 4B 00 00 4F 4B 00 00 03 01 00 00 00 00 00",
+          "ms": 0,
+          "stato": 1
+        },
+        {
+          "codice": 3,
+          "hex": "41 43 4B 00 00 4F 4B 00 00 03 00 00 00 00 00 00",
+          "ms": 239,
+          "stato": 0
+        }
+      ],
+      "passo": "lcd_alto_destra"
+    },
+    {
+      "eventi": [
+        {
+          "codice": 4,
+          "hex": "41 43 4B 00 00 4F 4B 00 00 04 01 00 00 00 00 00",
+          "ms": 0,
+          "stato": 1
+        },
+        {
+          "codice": 4,
+          "hex": "41 43 4B 00 00 4F 4B 00 00 04 00 00 00 00 00 00",
+          "ms": 209,
+          "stato": 0
+        }
+      ],
+      "passo": "lcd_basso_sinistra"
+    },
+    {
+      "eventi": [
+        {
+          "codice": 5,
+          "hex": "41 43 4B 00 00 4F 4B 00 00 05 01 00 00 00 00 00",
+          "ms": 0,
+          "stato": 1
+        },
+        {
+          "codice": 5,
+          "hex": "41 43 4B 00 00 4F 4B 00 00 05 00 00 00 00 00 00",
+          "ms": 239,
+          "stato": 0
+        }
+      ],
+      "passo": "lcd_basso_centro"
+    },
+    {
+      "eventi": [
+        {
+          "codice": 6,
+          "hex": "41 43 4B 00 00 4F 4B 00 00 06 01 00 00 00 00 00",
+          "ms": 0,
+          "stato": 1
+        },
+        {
+          "codice": 6,
+          "hex": "41 43 4B 00 00 4F 4B 00 00 06 00 00 00 00 00 00",
+          "ms": 219,
+          "stato": 0
+        }
+      ],
+      "passo": "lcd_basso_destra"
+    },
+    {
+      "eventi": [
+        {
+          "codice": 37,
+          "hex": "41 43 4B 00 00 4F 4B 00 00 25 01 00 00 00 00 00",
+          "ms": 0,
+          "stato": 1
+        },
+        {
+          "codice": 37,
+          "hex": "41 43 4B 00 00 4F 4B 00 00 25 00 00 00 00 00 00",
+          "ms": 198,
+          "stato": 0
+        }
+      ],
+      "passo": "tondo_sinistra"
+    },
+    {
+      "eventi": [
+        {
+          "codice": 48,
+          "hex": "41 43 4B 00 00 4F 4B 00 00 30 01 00 00 00 00 00",
+          "ms": 0,
+          "stato": 1
+        },
+        {
+          "codice": 48,
+          "hex": "41 43 4B 00 00 4F 4B 00 00 30 00 00 00 00 00 00",
+          "ms": 164,
+          "stato": 0
+        }
+      ],
+      "passo": "tondo_centro"
+    },
+    {
+      "eventi": [
+        {
+          "codice": 49,
+          "hex": "41 43 4B 00 00 4F 4B 00 00 31 01 00 00 00 00 00",
+          "ms": 0,
+          "stato": 1
+        },
+        {
+          "codice": 49,
+          "hex": "41 43 4B 00 00 4F 4B 00 00 31 00 00 00 00 00 00",
+          "ms": 128,
+          "stato": 0
+        }
+      ],
+      "passo": "tondo_destra"
+    },
+    {
+      "eventi": [
+        {
+          "codice": 81,
+          "hex": "41 43 4B 00 00 4F 4B 00 00 51 00 00 00 00 00 00",
+          "ms": 0,
+          "stato": 0
+        }
+      ],
+      "passo": "grande_orario"
+    },
+    {
+      "eventi": [
+        {
+          "codice": 80,
+          "hex": "41 43 4B 00 00 4F 4B 00 00 50 00 00 00 00 00 00",
+          "ms": 0,
+          "stato": 0
+        }
+      ],
+      "passo": "grande_antiorario"
+    },
+    {
+      "eventi": [
+        {
+          "codice": 53,
+          "hex": "41 43 4B 00 00 4F 4B 00 00 35 01 00 00 00 00 00",
+          "ms": 0,
+          "stato": 1
+        },
+        {
+          "codice": 53,
+          "hex": "41 43 4B 00 00 4F 4B 00 00 35 00 00 00 00 00 00",
+          "ms": 612,
+          "stato": 0
+        }
+      ],
+      "passo": "grande_pressione"
+    },
+    {
+      "eventi": [
+        {
+          "codice": 145,
+          "hex": "41 43 4B 00 00 4F 4B 00 00 91 00 00 00 00 00 00",
+          "ms": 0,
+          "stato": 0
+        }
+      ],
+      "passo": "piccola_sinistra_orario"
+    },
+    {
+      "eventi": [
+        {
+          "codice": 144,
+          "hex": "41 43 4B 00 00 4F 4B 00 00 90 00 00 00 00 00 00",
+          "ms": 0,
+          "stato": 0
+        }
+      ],
+      "passo": "piccola_sinistra_antiorario"
+    },
+    {
+      "eventi": [
+        {
+          "codice": 51,
+          "hex": "41 43 4B 00 00 4F 4B 00 00 33 01 00 00 00 00 00",
+          "ms": 0,
+          "stato": 1
+        },
+        {
+          "codice": 51,
+          "hex": "41 43 4B 00 00 4F 4B 00 00 33 00 00 00 00 00 00",
+          "ms": 380,
+          "stato": 0
+        }
+      ],
+      "passo": "piccola_sinistra_pressione"
+    },
+    {
+      "eventi": [
+        {
+          "codice": 97,
+          "hex": "41 43 4B 00 00 4F 4B 00 00 61 00 00 00 00 00 00",
+          "ms": 0,
+          "stato": 0
+        }
+      ],
+      "passo": "piccola_destra_orario"
+    },
+    {
+      "eventi": [
+        {
+          "codice": 96,
+          "hex": "41 43 4B 00 00 4F 4B 00 00 60 00 00 00 00 00 00",
+          "ms": 0,
+          "stato": 0
+        }
+      ],
+      "passo": "piccola_destra_antiorario"
+    },
+    {
+      "eventi": [
+        {
+          "codice": 52,
+          "hex": "41 43 4B 00 00 4F 4B 00 00 34 01 00 00 00 00 00",
+          "ms": 0,
+          "stato": 1
+        },
+        {
+          "codice": 52,
+          "hex": "41 43 4B 00 00 4F 4B 00 00 34 00 00 00 00 00 00",
+          "ms": 251,
+          "stato": 0
+        }
+      ],
+      "passo": "piccola_destra_pressione"
+    }
+  ],
+  "manopole": {
+    "grande": {
+      "antiorario": {
+        "codice": 80,
+        "stato": 0
+      },
+      "orario": {
+        "codice": 81,
+        "stato": 0
+      },
+      "pressione": {
+        "codice": 53,
+        "stato": 1
+      }
+    },
+    "piccola_destra": {
+      "antiorario": {
+        "codice": 96,
+        "stato": 0
+      },
+      "orario": {
+        "codice": 97,
+        "stato": 0
+      },
+      "pressione": {
+        "codice": 52,
+        "stato": 1
+      }
+    },
+    "piccola_sinistra": {
+      "antiorario": {
+        "codice": 144,
+        "stato": 0
+      },
+      "orario": {
+        "codice": 145,
+        "stato": 0
+      },
+      "pressione": {
+        "codice": 51,
+        "stato": 1
+      }
+    }
+  },
+  "nota": "codice = byte 9 del pacchetto di ingresso, stato = byte 10. Per le manopole il codice distingue il verso.",
+  "tasti_lcd": {
+    "alto_centro": {
+      "codice": 2,
+      "stato": 1
+    },
+    "alto_destra": {
+      "codice": 3,
+      "stato": 1
+    },
+    "alto_sinistra": {
+      "codice": 1,
+      "stato": 1
+    },
+    "basso_centro": {
+      "codice": 5,
+      "stato": 1
+    },
+    "basso_destra": {
+      "codice": 6,
+      "stato": 1
+    },
+    "basso_sinistra": {
+      "codice": 4,
+      "stato": 1
+    }
+  },
+  "tasti_tondi": {
+    "centro": {
+      "codice": 48,
+      "stato": 1
+    },
+    "destra": {
+      "codice": 49,
+      "stato": 1
+    },
+    "sinistra": {
+      "codice": 37,
+      "stato": 1
+    }
+  }
+}

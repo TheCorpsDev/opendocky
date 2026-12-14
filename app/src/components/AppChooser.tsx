@@ -1,0 +1,248 @@
+import { invoke } from "@tauri-apps/api/core";
+import { open } from "@tauri-apps/plugin-dialog";
+import { useEffect, useRef, useState } from "react";
+
+import type { Action, AppRef, Change } from "../types";
+
+/** Prefisso con cui sono salvate le app scelte dall'elenco (vedi opendocky-apps). */
+const PREFIX = "shell:AppsFolder\\";
+
+interface Entry {
+  id: string;
+  name: string;
+}
+
+interface Props {
+  path: string;
+  name: string;
+  onChange: (action: Action) => void;
+  onAssign?: (action: Action, title: string, image: string) => void;
+  /** Si può scegliere anche una cartella da aprire. */
+  folders?: boolean;
+}
+
+export function AppChooser({ path, name, onChange, onAssign, folders }: Props) {
+  const [choosing, setChoosing] = useState(false);
+
+  /** Sul gesto principale l'app porta con sé icona e nome; poi si cambiano da "Aspetto". */
+  const assign = async (path: string, name: string) => {
+    const action: Action = { type: "open_app", path, name };
+    if (!onAssign) return onChange(action);
+    try {
+      onAssign(action, name, await invoke<string>("app_image", { path }));
+    } catch {
+      onChange(action); // senza icona l'app si sceglie lo stesso
+    }
+  };
+
+  const pick = (app: Entry) => {
+    setChoosing(false);
+    assign(PREFIX + app.id, app.name);
+  };
+
+  const file = async () => {
+    const chosen = await open({ multiple: false, title: "Scegli un programma o un file" });
+    if (typeof chosen === "string") assign(chosen, fileName(chosen));
+  };
+
+  const folder = async () => {
+    const chosen = await open({ directory: true, title: "Scegli una cartella da aprire" });
+    if (typeof chosen === "string") assign(chosen, chosen.split(/[\\/]/).filter(Boolean).pop() ?? chosen);
+  };
+
+  return (
+    <>
+      {path && (
+        <div className="chosen" title={path}>
+          {hasIcon(path) && <AppIcon path={path} />}
+          {name || path}
+        </div>
+      )}
+      <div className="row">
+        <button type="button" className="btn" onClick={() => setChoosing(true)}>
+          {path ? "Cambia app…" : "Scegli app…"}
+        </button>
+        <button type="button" className="btn" onClick={file}>
+          Altro file…
+        </button>
+        {folders && (
+          <button type="button" className="btn" onClick={folder}>
+            Cartella…
+          </button>
+        )}
+      </div>
+      {onAssign && <small className="muted">Il controllo prende icona e nome dell'app. Li cambi quando vuoi da "Aspetto".</small>}
+      {choosing && <AppList onPick={pick} onClose={() => setChoosing(false)} />}
+    </>
+  );
+}
+
+const MAX_APPS = 8;
+
+interface VolumeProps {
+  apps: AppRef[];
+  /** Se la manopola ha già un nome o un'immagine suoi: quelli non si toccano. */
+  titled: boolean;
+  pictured: boolean;
+  edit: (change: Change) => void;
+}
+
+/** Le app di cui una manopola regola il volume, in ordine di precedenza. */
+export function VolumeApps({ apps, titled, pictured, edit }: VolumeProps) {
+  const [choosing, setChoosing] = useState(false);
+  const save = (apps: AppRef[]) => edit({ field: "rotate", value: { type: "volume_app", apps } });
+
+  const add = async (app: AppRef) => {
+    const at = apps.findIndex((a) => (a.path ? a.path.toLowerCase() === app.path.toLowerCase() : a.name.toLowerCase() === app.name.toLowerCase()));
+    if (apps[at]?.path) return; // c'è già
+    // una scritta a mano lascia il posto alla stessa scelta dall'elenco
+    const next = at < 0 ? [...apps, app] : apps.map((a, i) => (i === at ? app : a));
+    // la prima app dà alla manopola quello che le manca; poi si cambia da "Aspetto"
+    if (next[0] !== app || (titled && pictured)) return save(next);
+    let image: string | null = null;
+    if (!pictured) {
+      try {
+        image = await invoke<string>("app_image", { path: app.path });
+      } catch {
+        // senza icona l'app si sceglie lo stesso
+      }
+    }
+    edit({ field: "app_volume", value: { apps: next, title: titled ? null : app.name, image } });
+  };
+
+  const file = async () => {
+    const chosen = await open({ multiple: false, title: "Scegli un programma", filters: [{ name: "Programmi", extensions: ["exe", "lnk"] }] });
+    if (typeof chosen === "string") add({ name: fileName(chosen), path: chosen });
+  };
+
+  return (
+    <>
+      {apps.length > 0 && (
+        <ul className="volume-apps">
+          {apps.map((app, index) => (
+            <li key={index} className="chosen" title={app.path || "Scritta a mano: riconosciuta dal nome del programma"}>
+              {hasIcon(app.path) ? <AppIcon path={app.path} /> : <span className="app-icon" />}
+              <span className="name">{app.name}</span>
+              <button type="button" className="remove" aria-label={`Togli ${app.name}`} title="Togli" onClick={() => save(apps.filter((_, i) => i !== index))}>
+                ×
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="row">
+        <button type="button" className="btn" disabled={apps.length >= MAX_APPS} onClick={() => setChoosing(true)}>
+          {apps.length ? "Aggiungi app…" : "Scegli app…"}
+        </button>
+        <button type="button" className="btn" disabled={apps.length >= MAX_APPS} onClick={file}>
+          Altro file…
+        </button>
+      </div>
+      {choosing && (
+        <AppList
+          onPick={(app) => {
+            setChoosing(false);
+            add({ name: app.name, path: PREFIX + app.id });
+          }}
+          onClose={() => setChoosing(false)}
+        />
+      )}
+    </>
+  );
+}
+
+function fileName(path: string) {
+  return (path.split(/[\\/]/).pop() ?? path).replace(/\.(exe|lnk)$/i, "");
+}
+
+/** Percorsi veri e app dell'elenco hanno un'icona; "calc.exe" scritto a mano no. */
+function hasIcon(path: string) {
+  return path.startsWith(PREFIX) || /^[a-z]:\\/i.test(path);
+}
+
+function AppList({ onPick, onClose }: { onPick: (app: Entry) => void; onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const field = useRef<HTMLInputElement>(null);
+  const [apps, setApps] = useState<Entry[] | null>(null);
+  const [error, setError] = useState("");
+  const [search, setSearch] = useState("");
+
+  useEffect(() => {
+    dialog.current?.showModal();
+    // autoFocus agirebbe a finestra ancora chiusa, e il cursore finirebbe su "Chiudi"
+    field.current?.focus();
+    invoke<Entry[]>("app_list").then(setApps, (e) => setError(String(e)));
+  }, []);
+
+  const found = apps?.filter((a) => a.name.toLowerCase().includes(search.trim().toLowerCase()));
+
+  return (
+    <dialog
+      ref={dialog}
+      className="apps"
+      aria-label="Scegli un'app"
+      onClose={onClose}
+      // Esc chiude l'elenco, non il pannello sotto
+      onKeyDown={(e) => e.stopPropagation()}
+      onClick={(e) => e.target === dialog.current && onClose()}
+    >
+      <header>
+        <h3>Scegli un'app</h3>
+        <button type="button" className="btn" onClick={onClose}>
+          Chiudi
+        </button>
+      </header>
+      <input
+        ref={field}
+        placeholder="Cerca…"
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && found?.length) onPick(found[0]);
+        }}
+      />
+      {!found && <p className="muted">{error || "Cerco le app installate…"}</p>}
+      {found && !found.length && <p className="muted">Nessuna app con questo nome. Prova con "Altro file…".</p>}
+      <ul>
+        {found?.map((app) => (
+          <li key={app.id}>
+            <button type="button" onClick={() => onPick(app)}>
+              <AppIcon path={PREFIX + app.id} />
+              {app.name}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </dialog>
+  );
+}
+
+const icons = new Map<string, Promise<string>>();
+
+/** L'icona si legge solo quando la riga arriva a vedersi: tutte insieme richiederebbero secondi. */
+export function AppIcon({ path }: { path: string }) {
+  const image = useRef<HTMLImageElement>(null);
+  const [source, setSource] = useState<string>();
+
+  useEffect(() => {
+    let active = true;
+    setSource(undefined);
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      observer.disconnect();
+      let icon = icons.get(path);
+      if (!icon) icons.set(path, (icon = invoke<string>("app_icon", { path })));
+      icon.then(
+        (uri) => active && setSource(uri),
+        () => icons.delete(path),
+      );
+    });
+    if (image.current) observer.observe(image.current);
+    return () => {
+      active = false;
+      observer.disconnect();
+    };
+  }, [path]);
+
+  return <img ref={image} className="app-icon" src={source} alt="" style={source ? undefined : { visibility: "hidden" }} />;
+}

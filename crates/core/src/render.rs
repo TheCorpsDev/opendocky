@@ -1,0 +1,792 @@
+//! Disegno di un tasto: compone un SVG e lo trasforma in un'immagine quadrata RGB.
+//! La rotazione per il display la applica il driver al momento dell'invio.
+
+use std::{
+    borrow::Cow,
+    collections::HashMap,
+    io::Cursor,
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex},
+};
+
+use base64::Engine;
+use image::RgbImage;
+use resvg::{tiny_skia, usvg};
+
+use crate::{
+    icons, import,
+    model::{Action, ImageFit, Key, TitlePosition, WALL_EMBLEM},
+};
+
+/// Il disegno è su una griglia 64×64, poi scalata alla dimensione richiesta.
+const GRID: f32 = 64.0;
+const MAX_TITLE: usize = 10;
+/// Sfondo di un tasto con icona e senza un colore scelto.
+const DEFAULT_COLOR: &str = "#1E2230";
+
+/// La cartellina nel quadratino in basso a destra: a tratto, si legge anche così piccola.
+const BADGE_FOLDER: &str = r##"<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>"##;
+
+/// Il momento da scrivere sui tasti con l'orologio, preso dal computer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Moment {
+    pub hour: u8,
+    pub minute: u8,
+    /// 0 = domenica.
+    pub weekday: u8,
+    pub day: u8,
+    /// 1-12.
+    pub month: u8,
+}
+
+impl Moment {
+    /// L'ora («09:05») e la data («ven 11 dic»).
+    fn text(&self) -> (String, String) {
+        const DAYS: [&str; 7] = ["dom", "lun", "mar", "mer", "gio", "ven", "sab"];
+        const MONTHS: [&str; 12] = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"];
+        let day = DAYS[usize::from(self.weekday) % 7];
+        let month = MONTHS[usize::from(self.month.clamp(1, 12)) - 1];
+        (format!("{:02}:{:02}", self.hour, self.minute), format!("{day} {} {month}", self.day))
+    }
+}
+
+/// Elementi sopra il contenuto del tasto.
+#[derive(Debug, Clone, Default)]
+pub struct Overlay {
+    /// Simbolo cartella in basso a destra.
+    pub folder_badge: bool,
+    /// Per l'indicatore di pagina: quella mostrata (da 1) e quante sono.
+    pub page: Option<(usize, usize)>,
+    /// L'interruttore del tasto è acceso.
+    pub on: bool,
+    /// Sfondo unico e posto del tasto (0-5): se ne disegna la porzione.
+    pub wall: Option<(String, usize)>,
+}
+
+/// I 6 display stanno su una tela più grande di loro: tra l'uno e l'altro c'è dello spazio, e
+/// l'immagine deve continuare come se passasse dietro. Misure in lati di un display.
+const WALL_GAP: (f32, f32) = (0.2645, 0.21);
+const EMBLEM: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 427 268"><rect width="427" height="268" fill="#030304"/><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF4D3D"/><stop offset="1" stop-color="#FF9F38"/></linearGradient></defs><g fill="none" stroke="url(#g)" stroke-linecap="round"><circle cx="213" cy="134" r="104" stroke-width="22" stroke-dasharray="470 184" transform="rotate(128 213 134)"/><circle cx="213" cy="134" r="62" stroke-width="18" stroke-dasharray="250 140" transform="rotate(310 213 134)"/></g><circle cx="213" cy="134" r="20" fill="#E9EBF1"/><rect x="206" y="12" width="14" height="44" rx="7" fill="#FF9F38"/></svg>"##;
+const MUTED_COLOR: &str = "#A3262A";
+/// Contorno scuro di scritte e icone, per leggerle sopra qualsiasi sfondo.
+const HALO: &str = r##" paint-order="stroke" stroke="#000" stroke-opacity="0.65" stroke-width="2.6" stroke-linejoin="round""##;
+
+/// Lo sfondo intero alla misura di display di lato `size`.
+type Walls = Mutex<HashMap<(String, u32), Arc<image::RgbaImage>>>;
+
+/// Un'immagine dell'utente pronta da mettere nel disegno.
+pub(crate) struct Picture {
+    pub(crate) uri: String,
+    /// I punti, per ridurli alla misura giusta (`None` per un SVG, che si disegna nitido da sé).
+    raster: Option<image::RgbaImage>,
+    /// Riquadro pieno: non ha bisogno di margine.
+    pub(crate) tile: bool,
+}
+
+pub struct Renderer {
+    pub(crate) options: usvg::Options<'static>,
+    images_dir: PathBuf,
+    /// Colore di ogni immagine, calcolato una volta: il nome del file dipende dal contenuto.
+    colors: Mutex<HashMap<String, [u8; 3]>>,
+    /// L'uscita audio in uso: id e icona del suo genere.
+    output: Mutex<Option<(String, String)>>,
+    walls: Walls,
+    /// Il microfono è silenziato.
+    muted: Mutex<bool>,
+    /// Ora e data per i tasti con l'orologio.
+    time: Mutex<Option<(String, String)>>,
+}
+
+impl Renderer {
+    pub fn new(images_dir: impl Into<PathBuf>) -> Self {
+        let mut options = usvg::Options::default();
+        let db = Arc::make_mut(&mut options.fontdb);
+        db.load_system_fonts();
+        // Anteprime da WSL: usa i font di Windows, come sul PC vero.
+        if cfg!(target_os = "linux") && std::path::Path::new("/mnt/c/Windows/Fonts").is_dir() {
+            for file in ["segoeui.ttf", "seguisb.ttf", "segoeuib.ttf"] {
+                let _ = db.load_font_file(format!("/mnt/c/Windows/Fonts/{file}"));
+            }
+        }
+        db.set_sans_serif_family("Segoe UI");
+        Self { options, images_dir: images_dir.into(), colors: Mutex::default(), output: Mutex::default(), walls: Mutex::default(), muted: Mutex::default(), time: Mutex::default() }
+    }
+
+    /// Immagine `size`×`size` del tasto; `None` è un tasto libero (nero).
+    /// Segna l'uscita audio in uso (id e icona). `true` se è cambiata e i tasti vanno ridisegnati.
+    pub fn set_output(&self, output: Option<(String, String)>) -> bool {
+        let mut current = self.output.lock().unwrap_or_else(|e| e.into_inner());
+        let changed = *current != output;
+        *current = output;
+        changed
+    }
+
+    /// Segna se il microfono è silenziato (`None`: non si sa). `true` se cambia.
+    pub fn set_microphone(&self, muted: Option<bool>) -> bool {
+        let muted = muted == Some(true);
+        let mut current = self.muted.lock().unwrap_or_else(|e| e.into_inner());
+        let changed = *current != muted;
+        *current = muted;
+        changed
+    }
+
+    fn silenced(&self, key: Option<&Key>) -> bool {
+        key.is_some_and(|k| k.action == Action::Microphone) && *self.muted.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Segna che ore sono. `true` se sui tasti con l'orologio cambia qualcosa.
+    pub fn set_time(&self, moment: Option<Moment>) -> bool {
+        let text = moment.map(|m| m.text());
+        let mut current = self.time.lock().unwrap_or_else(|e| e.into_inner());
+        let changed = *current != text;
+        *current = text;
+        changed
+    }
+
+    /// Il tasto come si vede: se col tocco cambia uscita audio, porta l'icona di quella in uso
+    /// (un'immagine propria resta).
+    fn face<'a>(&self, key: Option<&'a Key>, on: bool) -> Option<Cow<'a, Key>> {
+        let key = key?;
+        if let (true, Action::Toggle { title, icon, color, .. }) = (on, &key.action) {
+            return Some(Cow::Owned(Key {
+                title: if title.is_empty() { key.title.clone() } else { title.clone() },
+                // un'icona scelta per l'acceso prende il posto dell'immagine
+                image: if icon.is_some() { None } else { key.image.clone() },
+                icon: icon.clone().or_else(|| key.icon.clone()),
+                color: color.clone().or_else(|| key.color.clone()),
+                ..key.clone()
+            }));
+        }
+        if self.silenced(Some(key)) {
+            // lo stato si deve vedere sempre, anche sopra un'immagine propria
+            return Some(Cow::Owned(Key {
+                title: "Muto".into(),
+                image: None,
+                icon: Some("micoff".into()),
+                color: Some(MUTED_COLOR.into()),
+                ..key.clone()
+            }));
+        }
+        let current = self.output.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        match (&key.action, current) {
+            (Action::SwitchAudioOutput { icons, .. }, Some((id, kind))) if key.image.is_none() => {
+                Some(Cow::Owned(Key { icon: Some(icons.get(&id).cloned().unwrap_or(kind)), ..key.clone() }))
+            }
+            _ => Some(Cow::Borrowed(key)),
+        }
+    }
+
+    pub fn key(&self, key: Option<&Key>, overlay: &Overlay, size: u32) -> RgbImage {
+        let face = self.face(key, overlay.on);
+        let mut pixmap = tiny_skia::Pixmap::new(size, size).expect("dimensione non nulla");
+        let tile = overlay.wall.as_ref().and_then(|(wall, slot)| self.wall_tile(wall, *slot, size));
+        // lo sfondo va sotto a tutto; se la sua immagine non c'è più il tasto si disegna come sempre
+        let mut overlay = overlay.clone();
+        // il microfono muto tinge il tasto come un interruttore acceso
+        overlay.on |= self.silenced(key);
+        match &tile {
+            Some(tile) => pixmap.data_mut().copy_from_slice(tile.as_raw()),
+            None => overlay.wall = None,
+        }
+        let svg = self.svg(face.as_deref(), &overlay, size as f32 / GRID);
+        match usvg::Tree::from_str(&svg, &self.options) {
+            Ok(tree) => {
+                let scale = size as f32 / GRID;
+                resvg::render(&tree, tiny_skia::Transform::from_scale(scale, scale), &mut pixmap.as_mut());
+            }
+            Err(e) => eprintln!("disegno del tasto non riuscito: {e}"),
+        }
+        RgbImage::from_fn(size, size, |x, y| {
+            // lo sfondo è sempre opaco: l'alfa si può ignorare
+            let p = pixmap.pixel(x, y).expect("dentro l'immagine");
+            image::Rgb([p.red(), p.green(), p.blue()])
+        })
+    }
+
+    /// `pixels`: quanti punti vale un'unità del disegno.
+    fn svg(&self, key: Option<&Key>, overlay: &Overlay, pixels: f32) -> String {
+        let walled = overlay.wall.is_some();
+        let halo = if walled { HALO } else { "" };
+        let mut s = String::from(r##"<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">"##);
+        if !walled {
+            s.push_str(r##"<rect width="64" height="64" fill="#000"/>"##);
+        }
+        let Some(key) = key else {
+            s.push_str("</svg>");
+            return s;
+        };
+
+        // con l'orologio, al posto del titolo che manca c'è la data
+        let clock = matches!(key.action, Action::Clock)
+            .then(|| self.time.lock().unwrap_or_else(|e| e.into_inner()).clone().unwrap_or_else(|| ("--:--".into(), String::new())));
+        let title = shorten(&key.title);
+        let title = match &clock {
+            Some((_, date)) if title.is_empty() => date.clone(),
+            _ => title,
+        };
+        let position = if title.is_empty() { TitlePosition::Hidden } else { key.title_position };
+        // l'indicatore di pagina e l'orologio scrivono al posto dell'icona
+        let number = clock.map(|(time, _)| time).or_else(|| overlay.page.map(|(page, pages)| format!("{page}/{pages}")));
+
+        if let Some(picture) = key.image.as_deref().and_then(|name| self.picture(name)) {
+            // il colore, se scelto, si vede intorno e dietro le parti trasparenti: pieno, senza
+            // sfumatura, così può essere esattamente quello del logo
+            if let Some(color) = key.color.as_deref().filter(|_| !walled) {
+                s.push_str(&solid(parse_color(color)));
+            }
+            s.push_str(&place(&picture, key, position, pixels));
+        } else {
+            if !walled {
+                s.push_str(&background(key.color.as_deref().unwrap_or(DEFAULT_COLOR)));
+            } else if let Some(color) = key.color.as_deref().filter(|_| overlay.on) {
+                // un interruttore acceso si deve riconoscere anche sopra lo sfondo
+                s.push_str(&format!(r##"<rect width="64" height="64" fill="{}" fill-opacity="0.6"/>"##, hex(parse_color(color))));
+            }
+            if let Some(markup) = key.icon.as_deref().and_then(icons::markup).filter(|_| number.is_none()) {
+                let (size, y) = match position {
+                    TitlePosition::Hidden => (34.0, 15.0),
+                    TitlePosition::Bottom => (28.0, 12.0),
+                    TitlePosition::Top => (28.0, 23.0),
+                };
+                if walled {
+                    s.push_str(&icon_halo(markup, (GRID - size) / 2.0, y, size));
+                }
+                s.push_str(&icon(markup, (GRID - size) / 2.0, y, size, 1.8));
+            }
+        }
+
+        if let Some(number) = number {
+            let middle = match position {
+                TitlePosition::Hidden => 32,
+                TitlePosition::Bottom => 25,
+                TitlePosition::Top => 40,
+            };
+            let size = match number.len() {
+                0..=3 => 24,
+                _ if number.contains(':') => 21,
+                _ => 18,
+            };
+            if key.image.is_some() {
+                s.push_str(&format!(r##"<rect x="4" y="{}" width="56" height="28" rx="8" fill="#000" fill-opacity="0.62"/>"##, middle - 14));
+            }
+            s.push_str(&format!(
+                r##"<text x="32" y="{}" text-anchor="middle" font-family="Segoe UI, sans-serif" font-weight="600" font-size="{size}" fill="#fff"{halo}>{number}</text>"##,
+                middle + size / 3
+            ));
+        }
+
+        if position != TitlePosition::Hidden {
+            let y = if position == TitlePosition::Top { 14 } else { 55 };
+            // con il simbolo cartella il titolo in basso si sposta a sinistra e si stringe
+            let beside_badge = overlay.folder_badge && position == TitlePosition::Bottom;
+            let x = if beside_badge { 23 } else { 32 };
+            let length = title.chars().count();
+            let font = match (beside_badge, length) {
+                (true, 9..) => 8.0,
+                (true, _) => 9.0,
+                (false, 11..) => 8.5,
+                _ => 9.5,
+            };
+            s.push_str(&format!(
+                r##"<text x="{x}" y="{y}" text-anchor="middle" font-family="Segoe UI, sans-serif" font-weight="600" font-size="{font}" fill="#fff"{halo}>{}</text>"##,
+                escape(&title)
+            ));
+        }
+
+        if overlay.folder_badge {
+            s.push_str(r##"<rect x="45" y="45" width="17" height="17" rx="4.5" fill="#08090C" fill-opacity="0.72" stroke="#fff" stroke-opacity="0.22"/>"##);
+            s.push_str(&icon(BADGE_FOLDER, 48.0, 48.0, 11.0, 2.4));
+        }
+        s.push_str("</svg>");
+        s
+    }
+
+    /// La porzione di sfondo del tasto `slot`, opaca; `None` se l'immagine non si legge.
+    fn wall_tile(&self, wall: &str, slot: usize, size: u32) -> Option<image::RgbaImage> {
+        let canvas = self.wall(wall, size)?;
+        let at = |index: usize, gap: f32| (index as f32 * (1.0 + gap) * size as f32).round() as u32;
+        let (x, y) = (at(slot % 3, WALL_GAP.0), at(slot / 3, WALL_GAP.1));
+        let mut tile = image::imageops::crop_imm(&*canvas, x, y, size, size).to_image();
+        // il fondo è nero: dove l'immagine è trasparente resta quello
+        for p in tile.pixels_mut() {
+            let alpha = u16::from(p[3]);
+            for i in 0..3 {
+                p[i] = (u16::from(p[i]) * alpha / 255) as u8;
+            }
+            p[3] = 255;
+        }
+        (tile.dimensions() == (size, size)).then_some(tile)
+    }
+
+    fn wall(&self, wall: &str, size: u32) -> Option<Arc<image::RgbaImage>> {
+        let key = (wall.to_string(), size);
+        if let Some(canvas) = self.walls.lock().ok()?.get(&key) {
+            return Some(canvas.clone());
+        }
+        let width = ((3.0 + 2.0 * WALL_GAP.0) * size as f32).ceil() as u32;
+        let height = ((2.0 + WALL_GAP.1) * size as f32).ceil() as u32;
+        let canvas = if wall == WALL_EMBLEM {
+            let tree = usvg::Tree::from_str(EMBLEM, &self.options).ok()?;
+            let mut pixmap = tiny_skia::Pixmap::new(width, height)?;
+            let scale = (width as f32 / tree.size().width()).max(height as f32 / tree.size().height());
+            resvg::render(&tree, tiny_skia::Transform::from_scale(scale, scale), &mut pixmap.as_mut());
+            image::RgbaImage::from_raw(width, height, pixmap.take())?
+        } else {
+            let picture = image::load_from_memory(&import::read(&self.images_dir, wall)?).ok()?;
+            picture.resize_to_fill(width, height, image::imageops::FilterType::Triangle).into_rgba8()
+        };
+        let canvas = Arc::new(canvas);
+        self.walls.lock().ok()?.insert(key, canvas.clone());
+        Some(canvas)
+    }
+
+    /// Il colore di un tasto libero con lo sfondo unico, per le miniature.
+    pub(crate) fn wall_swatch(&self, wall: &str, slot: usize) -> Option<String> {
+        let tile = self.wall_tile(wall, slot, 16)?;
+        Some(hex(main_color(&tile).unwrap_or([0, 0, 0])))
+    }
+
+    /// Il colore che riassume un tasto, per le miniature delle pagine (`#RRGGBB`).
+    pub(crate) fn swatch(&self, key: Option<&Key>) -> String {
+        let Some(key) = key else { return hex([0, 0, 0]) };
+        let chosen = key.color.as_deref();
+        let image = key.image.as_deref().filter(|_| chosen.is_none() || key.image_fit == ImageFit::Fill);
+        match image.and_then(|name| self.image_color(name)) {
+            Some(color) => hex(color),
+            None => hex(parse_color(chosen.unwrap_or(DEFAULT_COLOR))),
+        }
+    }
+
+    fn image_color(&self, name: &str) -> Option<[u8; 3]> {
+        if let Some(color) = self.colors.lock().ok()?.get(name) {
+            return Some(*color);
+        }
+        let bytes = import::read(&self.images_dir, name)?;
+        let color = main_color(&image::load_from_memory(&bytes).ok()?.thumbnail(32, 32).into_rgba8())?;
+        self.colors.lock().ok()?.insert(name.to_string(), color);
+        Some(color)
+    }
+
+    /// Immagine dell'utente, senza bordi vuoti.
+    pub(crate) fn picture(&self, name: &str) -> Option<Picture> {
+        let bytes = import::read(&self.images_dir, name)?;
+        let relative = Path::new(name);
+        let uri = |mime: &str, bytes: &[u8]| {
+            format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes))
+        };
+        match relative.extension()?.to_str()?.to_ascii_lowercase().as_str() {
+            "png" | "jpg" | "jpeg" => {
+                let trimmed = import::trim(image::load_from_memory(&bytes).ok()?.into_rgba8())?;
+                let mut png = Cursor::new(Vec::new());
+                trimmed.write_to(&mut png, image::ImageFormat::Png).ok()?;
+                Some(Picture { tile: import::is_tile(&trimmed), uri: uri("image/png", png.get_ref()), raster: Some(trimmed) })
+            }
+            "svg" => Some(Picture { uri: uri("image/svg+xml", &bytes), raster: None, tile: false }),
+            _ => None,
+        }
+    }
+}
+
+/// L'immagine nel tasto, secondo l'adattamento scelto.
+fn place(picture: &Picture, key: &Key, position: TitlePosition, pixels: f32) -> String {
+    if key.image_fit == ImageFit::Fill {
+        let mut s = image_tag(picture, (0.0, 0.0, GRID, GRID), pixels, true);
+        if position != TitlePosition::Hidden {
+            // fascia scura per leggere il titolo sopra la foto
+            let y = if position == TitlePosition::Top { 0 } else { 46 };
+            s.push_str(&format!(r##"<rect y="{y}" width="64" height="18" fill="#000" fill-opacity="0.6"/>"##));
+        }
+        return s;
+    }
+    // intera: lo spazio che il titolo lascia libero, con un margine per i loghi sagomati
+    let (top, height) = match position {
+        TitlePosition::Hidden => (0.0, GRID),
+        TitlePosition::Bottom => (0.0, 46.0),
+        TitlePosition::Top => (18.0, 46.0),
+    };
+    let margin = match (position, picture.tile) {
+        (TitlePosition::Hidden, true) => 0.0,
+        (TitlePosition::Hidden, false) => 4.0,
+        _ => 3.0,
+    };
+    let scale = f32::from(key.image_size.unwrap_or(100).min(100)) / 100.0;
+    let (w, h) = ((GRID - 2.0 * margin) * scale, (height - 2.0 * margin) * scale);
+    let (x, y) = ((GRID - w) / 2.0, top + (height - h) / 2.0);
+    image_tag(picture, (x, y, w, h), pixels, false)
+}
+
+/// L'immagine in `rect` (x, y, larghezza, altezza in unità del disegno): `cover` lo riempie e
+/// ritaglia, altrimenti ci sta intera. I punti vengono ridotti qui, con un buon filtro, alla misura
+/// esatta che occuperanno: lasciato a sé il disegno ne salta quasi tutti e un logo viene sgranato.
+pub(crate) fn image_tag(picture: &Picture, rect: (f32, f32, f32, f32), pixels: f32, cover: bool) -> String {
+    let (x, y, w, h) = rect;
+    let Some(raster) = &picture.raster else {
+        let fit = if cover { "slice" } else { "meet" };
+        let uri = &picture.uri;
+        return format!(r##"<image href="{uri}" x="{x}" y="{y}" width="{w}" height="{h}" preserveAspectRatio="xMidYMid {fit}"/>"##);
+    };
+    // il riquadro in punti interi
+    let (left, top) = ((x * pixels).round(), (y * pixels).round());
+    let width = (((x + w) * pixels).round() - left).max(1.0);
+    let height = (((y + h) * pixels).round() - top).max(1.0);
+    let (across, down) = (width / raster.width() as f32, height / raster.height() as f32);
+    let ratio = if cover { across.max(down) } else { across.min(down) };
+    let size = |side: u32| (side as f32 * ratio).round().max(1.0) as u32;
+    let mut small = resized(raster, size(raster.width()), size(raster.height()));
+    if cover {
+        let (w, h) = ((width as u32).min(small.width()), (height as u32).min(small.height()));
+        small = image::imageops::crop_imm(&small, (small.width() - w) / 2, (small.height() - h) / 2, w, h).to_image();
+    }
+    let left = left + ((width - small.width() as f32) / 2.0).floor();
+    let top = top + ((height - small.height() as f32) / 2.0).floor();
+    let mut png = Cursor::new(Vec::new());
+    if small.write_to(&mut png, image::ImageFormat::Png).is_err() {
+        return String::new();
+    }
+    format!(
+        r##"<image href="data:image/png;base64,{}" x="{}" y="{}" width="{}" height="{}" preserveAspectRatio="none"/>"##,
+        base64::engine::general_purpose::STANDARD.encode(png.get_ref()),
+        left / pixels,
+        top / pixels,
+        small.width() as f32 / pixels,
+        small.height() as f32 / pixels,
+    )
+}
+
+/// Ridimensiona tenendo conto della trasparenza: i punti invisibili non devono sporcare i bordi.
+fn resized(picture: &image::RgbaImage, width: u32, height: u32) -> image::RgbaImage {
+    let mut weighted = picture.clone();
+    for p in weighted.pixels_mut() {
+        let alpha = u16::from(p[3]);
+        for i in 0..3 {
+            p[i] = (u16::from(p[i]) * alpha / 255) as u8;
+        }
+    }
+    let mut out = image::imageops::resize(&weighted, width, height, image::imageops::FilterType::Lanczos3);
+    for p in out.pixels_mut().filter(|p| p[3] > 0) {
+        let alpha = u16::from(p[3]);
+        for i in 0..3 {
+            p[i] = (u16::from(p[i]) * 255 / alpha).min(255) as u8;
+        }
+    }
+    out
+}
+
+fn solid(color: [u8; 3]) -> String {
+    format!(r##"<rect width="64" height="64" fill="{}"/>"##, hex(if is_black(color) { [0, 0, 0] } else { color }))
+}
+
+/// Sfondo sfumato a partire da un colore; il nero resta nero puro, senza luce in alto.
+fn background(color: &str) -> String {
+    let base = parse_color(color);
+    solid(if is_black(base) { [0, 0, 0] } else { base })
+}
+
+fn icon(markup: &str, x: f32, y: f32, size: f32, stroke: f32) -> String {
+    format!(
+        r##"<g transform="translate({x} {y}) scale({})" color="#fff" fill="none" stroke="#fff" stroke-width="{stroke}" stroke-linecap="round" stroke-linejoin="round">{markup}</g>"##,
+        size / 24.0
+    )
+}
+
+/// L'ombra scura intorno all'icona, per leggerla sopra lo sfondo unico: vale sia per i disegni a
+/// tratto (il contorno è quello del gruppo) sia per le forme piene, che lo ricevono qui.
+fn icon_halo(markup: &str, x: f32, y: f32, size: f32) -> String {
+    let dark = icon(markup, x, y, size, 3.6)
+        .replace("#fff", "#000")
+        .replace(r##"stroke="none""##, r##"stroke="#000" stroke-width="38""##);
+    format!(r##"<g opacity="0.6">{dark}</g>"##)
+}
+
+fn shorten(title: &str) -> String {
+    let title = title.trim();
+    if title.chars().count() <= MAX_TITLE {
+        title.to_string()
+    } else {
+        format!("{}…", title.chars().take(MAX_TITLE - 1).collect::<String>().trim_end())
+    }
+}
+
+fn escape(text: &str) -> String {
+    text.chars()
+        .filter(|c| !c.is_control())
+        .map(|c| match c {
+            '&' => "&amp;".to_string(),
+            '<' => "&lt;".to_string(),
+            '>' => "&gt;".to_string(),
+            '"' => "&quot;".to_string(),
+            other => other.to_string(),
+        })
+        .collect()
+}
+
+/// Media dei pixel visibili, dove quelli colorati pesano molto più di bianco, grigio e nero:
+/// di un logo resta il suo colore. Troppo scuro diventa grigio, per non sembrare un tasto libero.
+fn main_color(picture: &image::RgbaImage) -> Option<[u8; 3]> {
+    let (mut sum, mut total) = ([0u64; 3], 0u64);
+    for pixel in picture.pixels() {
+        let [r, g, b, a] = pixel.0;
+        let chroma = u64::from(r.max(g).max(b) - r.min(g).min(b));
+        let weight = u64::from(a) * (8 + chroma * chroma / 64);
+        for (s, c) in sum.iter_mut().zip([r, g, b]) {
+            *s += u64::from(c) * weight;
+        }
+        total += weight;
+    }
+    if total == 0 {
+        return None;
+    }
+    let color = sum.map(|s| (s / total) as u8);
+    Some(if color.iter().all(|c| *c < 0x38) { [0x4A, 0x4F, 0x5C] } else { color })
+}
+
+/// Nero o quasi (la tavolozza della finestra salva `#030304`).
+fn is_black(color: [u8; 3]) -> bool {
+    color.iter().all(|c| *c < 0x10)
+}
+
+fn parse_color(text: &str) -> [u8; 3] {
+    let hex = text.trim().trim_start_matches('#');
+    match u32::from_str_radix(hex, 16) {
+        Ok(v) if hex.len() == 6 => [(v >> 16) as u8, (v >> 8) as u8, v as u8],
+        _ => [0x1E, 0x22, 0x30],
+    }
+}
+
+pub(crate) fn hex(c: [u8; 3]) -> String {
+    format!("#{:02X}{:02X}{:02X}", c[0], c[1], c[2])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn un_logo_grande_rimpicciolito_non_viene_sgranato() {
+        let dir = std::env::temp_dir().join(format!("opendocky-test-grana-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // righe bianche e nere di un punto: ridotte bene diventano grigie
+        let stripes = image::RgbaImage::from_fn(256, 256, |x, _| {
+            let v = if x % 2 == 0 { 0 } else { 255 };
+            image::Rgba([v, v, v, 255])
+        });
+        stripes.save(dir.join("righe.png")).unwrap();
+        let r = Renderer::new(&dir);
+        for (fit, size) in [(ImageFit::Contain, 64), (ImageFit::Fill, 64), (ImageFit::Contain, 60)] {
+            let key = Key { image: Some("righe.png".into()), image_fit: fit, title_position: TitlePosition::Hidden, ..Default::default() };
+            let drawn = r.key(Some(&key), &Overlay::default(), size);
+            for x in size / 4..3 * size / 4 {
+                let v = drawn.get_pixel(x, size / 2)[0];
+                assert!((90..170).contains(&v), "{fit:?} {size}: {v} in {x}");
+            }
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn il_tasto_del_microfono_mostra_quando_e_muto() {
+        let r = Renderer::new(std::env::temp_dir());
+        let key = Key { action: Action::Microphone, icon: Some("mic".into()), color: Some("#1E7A4E".into()), ..Default::default() };
+        let draw = || r.key(Some(&key), &Overlay::default(), 64);
+        let open = draw();
+        assert!(!r.set_microphone(None) && !r.set_microphone(Some(false)));
+        assert!(r.set_microphone(Some(true)) && !r.set_microphone(Some(true)), "ridisegna solo se cambia");
+        let muted = draw();
+        assert!(muted != open);
+        assert!(muted.get_pixel(3, 3)[0] > muted.get_pixel(3, 3)[1], "rosso");
+        assert!(r.set_microphone(Some(false)));
+        assert!(draw() == open);
+    }
+
+    #[test]
+    fn lo_sfondo_unico_continua_da_un_tasto_all_altro() {
+        let dir = std::env::temp_dir().join(format!("opendocky-test-sfondo-{}", std::process::id()));
+        // metà sinistra rossa, metà destra blu
+        let half = image::RgbImage::from_fn(300, 190, |x, _| image::Rgb(if x < 150 { [200, 0, 0] } else { [0, 0, 200] }));
+        let mut png = Cursor::new(Vec::new());
+        half.write_to(&mut png, image::ImageFormat::Png).unwrap();
+        let name = crate::import::wall(&dir, png.get_ref()).unwrap();
+        let r = Renderer::new(&dir);
+        let at = |slot, wall: &str| r.key(None, &Overlay { wall: Some((wall.into(), slot)), ..Default::default() }, 64);
+        assert_eq!(at(0, &name).get_pixel(32, 32).0, [200, 0, 0]);
+        assert_eq!(at(2, &name).get_pixel(32, 32).0, [0, 0, 200]);
+        assert!(at(1, WALL_EMBLEM) != at(4, WALL_EMBLEM));
+        // l'immagine che non c'è più lascia il tasto libero nero
+        assert_eq!(at(0, "manca.png").get_pixel(32, 32).0, [0, 0, 0]);
+        // un tasto sopra lo sfondo non copre con il suo colore
+        let key = Key { color: Some("#00ff00".into()), ..Default::default() };
+        let over = r.key(Some(&key), &Overlay { wall: Some((name.clone(), 0)), ..Default::default() }, 64);
+        assert_eq!(over.get_pixel(32, 32).0, [200, 0, 0]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn l_orologio_scrive_ora_e_data() {
+        let r = Renderer::new(std::env::temp_dir());
+        let mut key = Key { action: Action::Clock, icon: Some("clock".into()), ..Default::default() };
+        let at = |minute| Some(Moment { hour: 9, minute, weekday: 5, day: 11, month: 12 });
+        assert!(r.set_time(at(5)));
+        assert!(!r.set_time(at(5)), "lo stesso minuto non ridisegna");
+        let svg = r.svg(Some(&key), &Overlay::default(), 1.0);
+        assert!(svg.contains(">09:05<") && svg.contains(">ven 11 dic<"), "{svg}");
+        let before = r.key(Some(&key), &Overlay::default(), 64);
+        assert!(r.set_time(at(6)));
+        assert!(before != r.key(Some(&key), &Overlay::default(), 64));
+        // un titolo scelto prende il posto della data
+        key.title = "Roma".into();
+        let svg = r.svg(Some(&key), &Overlay::default(), 1.0);
+        assert!(svg.contains(">Roma<") && !svg.contains("ven 11"), "{svg}");
+    }
+
+    #[test]
+    fn il_tasto_dell_uscita_audio_mostra_quella_in_uso() {
+        let renderer = Renderer::new(std::env::temp_dir());
+        let overlay = Overlay::default();
+        let switch = |icons: &[(&str, &str)]| Key {
+            action: Action::SwitchAudioOutput {
+                outputs: vec![],
+                icons: icons.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect(),
+            },
+            ..Default::default()
+        };
+        let shows = |key: &Key, icon: &str| {
+            let same = Key { icon: Some(icon.into()), ..Default::default() };
+            renderer.key(Some(key), &overlay, 64) == Renderer::new(std::env::temp_dir()).key(Some(&same), &overlay, 64)
+        };
+        assert!(renderer.set_output(Some(("a".into(), "headphones".into()))));
+        assert!(!renderer.set_output(Some(("a".into(), "headphones".into()))), "ridisegna solo se cambia");
+        assert!(shows(&switch(&[]), "headphones"));
+        assert!(shows(&switch(&[("a", "monitor")]), "monitor"), "l'icona scelta per quell'uscita");
+        assert!(renderer.set_output(Some(("b".into(), "speaker".into()))));
+        assert!(shows(&switch(&[("a", "monitor")]), "speaker"));
+        // un tasto che fa altro non cambia
+        let other = Key { icon: Some("music".into()), ..Default::default() };
+        assert!(shows(&other, "music"));
+    }
+
+    #[test]
+    fn dietro_un_logo_il_colore_e_pieno_ed_esatto() {
+        let dir = std::env::temp_dir().join(format!("opendocky-test-pieno-{}", std::process::id()));
+        // un disco: agli angoli resta trasparente anche dopo il ritaglio dei bordi
+        let logo = image::RgbaImage::from_fn(32, 32, |x, y| {
+            let (dx, dy) = (x as i32 - 16, y as i32 - 16);
+            image::Rgba([255, 255, 255, if dx * dx + dy * dy < 196 { 255 } else { 0 }])
+        });
+        let mut png = Cursor::new(Vec::new());
+        logo.write_to(&mut png, image::ImageFormat::Png).unwrap();
+        let name = import::import(&dir, png.get_ref()).unwrap();
+        assert!(import::read(&dir, &name).is_some());
+        assert!(import::read(&dir, "../fuori.png").is_none());
+
+        let key = Key { image: Some(name), color: Some("#5865F2".into()), ..Default::default() };
+        let img = Renderer::new(&dir).key(Some(&key), &Overlay::default(), 64);
+        let _ = std::fs::remove_dir_all(&dir);
+        for (x, y) in [(0, 0), (32, 0), (0, 63), (63, 63)] {
+            assert_eq!(img.get_pixel(x, y).0, [0x58, 0x65, 0xF2], "pixel {x},{y}");
+        }
+    }
+
+    #[test]
+    fn lo_sfondo_nero_resta_nero_puro() {
+        let r = Renderer::new("images");
+        let key = Key { icon: Some("folder".into()), color: Some("#030304".into()), ..Default::default() };
+        let img = r.key(Some(&key), &Overlay::default(), 64);
+        for (x, y) in [(0, 0), (3, 3), (32, 2), (63, 63)] {
+            assert_eq!(img.get_pixel(x, y).0, [0, 0, 0], "pixel {x},{y}");
+        }
+    }
+
+    #[test]
+    fn tasto_libero_nero_e_tasto_pieno_colorato() {
+        let r = Renderer::new("images");
+        let empty = r.key(None, &Overlay::default(), 64);
+        assert!(empty.pixels().all(|p| p.0 == [0, 0, 0]));
+        let key = Key { title: "Prova".into(), icon: Some("folder".into()), color: Some("#5865F2".into()), ..Default::default() };
+        let img = r.key(Some(&key), &Overlay { folder_badge: true, ..Default::default() }, 64);
+        assert_eq!(img.dimensions(), (64, 64));
+        assert!(img.get_pixel(3, 3)[2] > 150, "sfondo blu atteso");
+    }
+
+    #[test]
+    fn titoli_lunghi_e_caratteri_speciali() {
+        assert_eq!(shorten("Calcolatrice"), "Calcolatr…");
+        assert_eq!(shorten("  Dev  "), "Dev");
+        assert_eq!(escape("A&B<C>"), "A&amp;B&lt;C&gt;");
+    }
+
+    #[test]
+    fn non_legge_file_fuori_dalla_cartella_immagini() {
+        let r = Renderer::new("images");
+        assert!(r.picture("../Cargo.toml").is_none());
+        assert!(r.picture("/etc/passwd").is_none());
+    }
+
+    #[test]
+    fn un_immagine_larga_si_vede_intera_e_non_finisce_sotto_il_titolo() {
+        let dir = std::env::temp_dir().join(format!("opendocky-test-adatta-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        // logo rosso 200×100 con un largo bordo trasparente intorno
+        let mut logo = image::RgbaImage::new(400, 400);
+        for (x, y, p) in logo.enumerate_pixels_mut() {
+            if (100..300).contains(&x) && (150..250).contains(&y) {
+                *p = image::Rgba([255, 0, 0, 255]);
+            }
+        }
+        logo.save(dir.join("logo.png")).unwrap();
+        let r = Renderer::new(&dir);
+        let mut key = Key { image: Some("logo.png".into()), ..Default::default() };
+        let red = |img: &RgbImage, x, y| img.get_pixel(x, y).0 == [255, 0, 0];
+
+        // intera: il bordo vuoto sparisce, il riquadro va da lato a lato, bande libere sopra e sotto
+        let img = r.key(Some(&key), &Overlay::default(), 64);
+        assert!(red(&img, 1, 32) && red(&img, 62, 32));
+        assert!(!red(&img, 32, 8) && !red(&img, 32, 56));
+
+        // un logo sagomato (un cerchio) tiene invece un margine
+        let circle = image::RgbaImage::from_fn(100, 100, |x, y| {
+            let inside = (x as f32 - 49.5).hypot(y as f32 - 49.5) <= 50.0;
+            image::Rgba([255, 0, 0, if inside { 255 } else { 0 }])
+        });
+        circle.save(dir.join("cerchio.png")).unwrap();
+        let round = Key { image: Some("cerchio.png".into()), ..Default::default() };
+        let img = r.key(Some(&round), &Overlay::default(), 64);
+        assert!(red(&img, 32, 6) && !red(&img, 32, 1) && !red(&img, 1, 32));
+
+        // col titolo in basso sta tutta sopra
+        key.title = "x".into();
+        let img = r.key(Some(&key), &Overlay::default(), 64);
+        assert!((46..64).all(|y| (0..64).all(|x| !red(&img, x, y))));
+
+        // più piccola
+        key.title.clear();
+        key.image_size = Some(50);
+        let img = r.key(Some(&key), &Overlay::default(), 64);
+        assert!(red(&img, 32, 32) && !red(&img, 10, 32));
+
+        // riempi: arriva ai bordi
+        key.image_fit = ImageFit::Fill;
+        let img = r.key(Some(&key), &Overlay::default(), 64);
+        assert!(red(&img, 0, 0) && red(&img, 63, 63));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn tutte_le_icone_sono_svg_valido() {
+        let r = Renderer::new("images");
+        for name in icons::NAMES {
+            let key = Key { icon: Some((*name).into()), ..Default::default() };
+            let svg = r.svg(Some(&key), &Overlay::default(), 1.0);
+            usvg::Tree::from_str(&svg, &r.options).unwrap_or_else(|e| panic!("{name}: {e}"));
+        }
+    }
+
+    #[test]
+    fn l_indicatore_di_pagina_cambia_con_la_pagina() {
+        let r = Renderer::new("images");
+        let key = Key { action: Action::PageIndicator, ..Default::default() };
+        let at = |page| r.key(Some(&key), &Overlay { page: Some((page, 3)), ..Default::default() }, 64);
+        assert!(at(1) != at(2));
+        assert!(at(1) != r.key(Some(&key), &Overlay::default(), 64));
+    }
+}

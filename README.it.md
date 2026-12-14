@@ -1,0 +1,137 @@
+# OpenDocky
+
+[English](README.md) | **Italiano**
+
+Un configuratore open source per l'**Ajazz AKP03E** (6 tasti LCD, 3 tasti tondi, 3 manopole), pensato per
+sostituire il software del produttore. Solo Windows.
+
+![La finestra principale: il dispositivo al centro, i profili a sinistra, le impostazioni del tasto a destra](docs/img/configure.png)
+
+*Le immagini mostrano i profili di esempio inclusi nell'app, senza dispositivo collegato.*
+
+## Perché
+
+Il dispositivo è bello, il software che lo accompagna è pesante e limitato. OpenDocky è una piccola app
+nativa che fa le stesse cose (e qualcuna in più), tiene le impostazioni in file leggibili sul tuo PC e non
+chiede account. Nessuna telemetria, non invia niente a nessuno.
+
+## Cosa fa
+
+### Si configura guardando il dispositivo
+
+La finestra rispecchia il dispositivo in tempo reale: pagine, cartelle, pressioni e rotazioni. Le
+modifiche valgono e si salvano subito, con annulla e ripristina. Le azioni si trascinano sui tasti, pagine
+e profili si riordinano, i tasti si scambiano, e con Ctrl+K si cerca tutto.
+
+### Azioni
+
+Aprire app, file e cartelle; siti (anche in una finestra nuova); scorciatoie da tastiera; scrivere o
+incollare un testo; password cifrate col tuo account Windows; tasti multimediali; clic e rotella del mouse;
+comandi sulle finestre; suoni con volume, uscita e ripetizione; muto, microfono e cambio dell'uscita audio;
+luminosità; pagine, cartelle e profili; orologio e indicatore di pagina.
+
+![Il catalogo delle azioni](docs/img/actions.png)
+
+Ogni tasto LCD e tasto tondo può avere un'azione diversa per tocco, doppio tocco e pressione lunga.
+
+### Aspetto a piacere
+
+Titolo e posizione, colore, icone incluse o un'immagine tua (scegliendo un'app, il suo logo arriva da
+solo).
+
+![Aspetto di un tasto: titolo, colore, immagine e icone](docs/img/appearance.png)
+
+Si può anche dividere un'immagine sola sui sei tasti.
+
+![Uno sfondo unico sui sei tasti](docs/img/wallpaper.png)
+
+### Manopole che servono davvero
+
+Volume generale, **volume delle singole app** (con un popup sullo schermo), luminosità dei display,
+scorrimento della pagina, oppure un'azione girando a sinistra e una girando a destra.
+
+![Le impostazioni di una manopola che regola il volume di un'app](docs/img/knobs.png)
+
+### Flussi e interruttori
+
+Più azioni in fila, anche con pause, in un tasto solo; oppure un tasto che alterna due azioni e due
+aspetti.
+
+![Un flusso di quattro passaggi](docs/img/flow.png)
+
+### Cartelle, pagine e profili
+
+Una cartella contiene altri sei tasti. I profili possono cambiare da soli quando un'app passa davanti.
+
+![Dentro una cartella](docs/img/folder.png)
+
+### Impostazioni del dispositivo
+
+Luminosità, cosa mostrare a display spenti, spegnimento a PC bloccato, avvio con Windows, esporta e importa
+dei profili (le password si possono togliere o proteggere).
+
+![La pagina del dispositivo](docs/img/device.png)
+
+## Installazione
+
+Non c'è ancora una versione pubblicata: il primo installer arriverà insieme agli aggiornamenti automatici.
+Nel frattempo si può compilare su Windows 10 o 11.
+
+Servono [Rust](https://rustup.rs) (toolchain MSVC), i Build Tools C++ di Visual Studio,
+[Node.js](https://nodejs.org) 22 o successivo e WebView2 (già presente in Windows 11).
+
+```powershell
+git clone https://github.com/TheCorpsDev/opendocky.git
+cd opendocky\app
+npm ci
+npx tauri build
+```
+
+`opendocky-app.exe` finisce in `target\release`, l'installer in `target\release\bundle\nsis`. Non è
+firmato, quindi Windows può mostrare l'avviso SmartScreen.
+
+Prima di avviare OpenDocky chiudi il software Ajazz (e OpenDeck, se lo usi): il dispositivo parla con un
+programma alla volta. Le impostazioni stanno in `%APPDATA%\OpenDocky`.
+
+## In arrivo
+
+- Aggiornamenti automatici e versioni pronte da installare
+- Informazioni dal vivo sui tasti (brano in ascolto, stato di progetti e server)
+- Salvaschermo
+- Azioni pronte per le app più usate (Spotify, Discord, browser, VS Code)
+- Plugin, più avanti
+
+## Sviluppo
+
+Rust + [Tauri 2](https://tauri.app) + React.
+
+| Percorso | Contenuto |
+|---|---|
+| `crates/core` | modello, salvataggio, navigazione, gesti, disegno dei tasti (senza dispositivo) |
+| `crates/device`, `crates/engine` | comunicazione con l'AKP03E |
+| `crates/actions`, `crates/apps` | cosa fanno i tasti su Windows, app installate e loro icone |
+| `app/` | la finestra: React + TypeScript e Tauri |
+| `crates/app` | lo stesso motore senza finestra |
+| `docs/` | specifica, architettura, formato dei dati, note sul dispositivo, decisioni |
+| `opendocky.html` | il prototipo interattivo da cui è nata l'interfaccia |
+
+```sh
+cargo test -p opendocky-core -p opendocky-apps -p opendocky-actions
+```
+
+L'app accetta `--senza-dispositivo` (non tocca l'AKP03E) e `--dati <cartella>` (usa un'altra cartella dei
+dati), utili per provare modifiche accanto a quella installata.
+
+## Riconoscimenti
+
+- [mirajazz](https://github.com/4ndv/mirajazz) (MPL-2.0), il protocollo del dispositivo
+- [Phosphor Icons](https://phosphoricons.com) (MIT), vedi `assets/phosphor/LICENSE`
+- [Tauri](https://tauri.app) e [resvg](https://github.com/linebender/resvg)
+
+Progetti collegati: [ajazz-mixer](https://github.com/TheCorpsDev/ajazz-mixer) e
+[opendeck-mixer](https://github.com/TheCorpsDev/opendeck-mixer), plugin del volume per altri software.
+
+## Licenza
+
+[MIT](LICENSE). OpenDocky è un progetto indipendente, non affiliato ad Ajazz o Mirabox né approvato da
+loro. Nomi e marchi dei prodotti appartengono ai rispettivi proprietari.

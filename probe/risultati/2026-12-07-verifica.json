@@ -1,0 +1,56 @@
+{
+  "connessione": {
+    "firmware": null,
+    "manopole": 3,
+    "pid": "3002",
+    "protocollo_usato": 3,
+    "tasti": 9,
+    "vid": "0300"
+  },
+  "doppio_tocco": {
+    "eventi": [
+      {
+        "codice": 1,
+        "hex": "41 43 4B 00 00 4F 4B 00 00 01 01 00 00 00 00 00",
+        "ms": 0,
+        "stato": 1
+      },
+      {
+        "codice": 1,
+        "hex": "41 43 4B 00 00 4F 4B 00 00 01 00 00 00 00 00 00",
+        "ms": 99,
+        "stato": 0
+      },
+      {
+        "codice": 1,
+        "hex": "41 43 4B 00 00 4F 4B 00 00 01 01 00 00 00 00 00",
+        "ms": 200,
+        "stato": 1
+      },
+      {
+        "codice": 1,
+        "hex": "41 43 4B 00 00 4F 4B 00 00 01 00 00 00 00 00 00",
+        "ms": 319,
+        "stato": 0
+      }
+    ],
+    "intervallo_ms": 200,
+    "pressioni": 2
+  },
+  "luminosita": {
+    "passi": [
+      {
+        "cambiata": true,
+        "percento": 10
+      },
+      {
+        "cambiata": true,
+        "percento": 100
+      },
+      {
+        "cambiata": true,
+        "percento": 40
+      }
+    ]
+  }
+}

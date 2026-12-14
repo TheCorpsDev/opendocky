@@ -1,0 +1,524 @@
+//! Le chiamate a Windows: apertura con la shell e tasti simulati.
+
+use std::{path::Path, thread, time::Duration};
+
+use windows::{
+    Win32::{
+        Foundation::POINT,
+        System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx},
+        UI::{
+            Input::KeyboardAndMouse::{
+                INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY,
+                KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, MAPVK_VK_TO_VSC, MOUSE_EVENT_FLAGS, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP, MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP, MOUSEEVENTF_WHEEL, MOUSEINPUT, MapVirtualKeyW, SendInput, VIRTUAL_KEY, VkKeyScanW,
+                GetKeyState, GetKeyboardLayout, HKL, MapVirtualKeyExW, ToUnicodeEx, VK_CAPITAL, VK_CONTROL, VK_LCONTROL, VK_LSHIFT,
+                VK_MENU, VK_RETURN, VK_RMENU, VK_SHIFT, VK_TAB, VkKeyScanExW,
+            },
+            Shell::{
+                ASSOCF_IS_PROTOCOL, ASSOCSTR_EXECUTABLE, AssocQueryStringW, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW,
+                ShellExecuteExW,
+            },
+            WindowsAndMessaging::{GetCursorPos, GetForegroundWindow, GetWindowThreadProcessId, SW_SHOWNORMAL, SetCursorPos},
+        },
+    },
+    core::{HSTRING, PCWSTR, PWSTR},
+};
+
+use opendocky_core::{
+    controller::{Audio, AudioChange, Level},
+    model::{AppRef, MouseOp, WindowOp},
+};
+
+use crate::{
+    audio,
+    keys::{self, Stroke},
+    window,
+};
+
+/// Un codice che nessun programma usa.
+const UNUSED_KEY: u16 = 0xE8;
+
+fn event(code: u16, extended: bool, up: bool) -> INPUT {
+    let mut flags = KEYBD_EVENT_FLAGS(0);
+    if extended {
+        flags |= KEYEVENTF_EXTENDEDKEY;
+    }
+    if up {
+        flags |= KEYEVENTF_KEYUP;
+    }
+    INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 {
+            ki: KEYBDINPUT {
+                wVk: VIRTUAL_KEY(code),
+                wScan: unsafe { MapVirtualKeyW(u32::from(code), MAPVK_VK_TO_VSC) } as u16,
+                dwFlags: flags,
+                time: 0,
+                dwExtraInfo: 0,
+            },
+        },
+    }
+}
+
+fn send(events: &[INPUT]) -> Result<(), String> {
+    let sent = unsafe { SendInput(events, size_of::<INPUT>() as i32) };
+    if sent as usize == events.len() {
+        Ok(())
+    } else {
+        Err("Windows ha rifiutato i tasti (la finestra attiva è di un programma da amministratore?)".into())
+    }
+}
+
+/// I tasti che compongono un carattere sulla tastiera in uso (per esempio AltGr + ò per "@").
+fn of_char(c: char) -> Result<Vec<(u16, bool)>, String> {
+    let mut units = [0u16; 2];
+    let scan = match c.encode_utf16(&mut units).len() {
+        1 => unsafe { VkKeyScanW(units[0]) },
+        _ => -1,
+    };
+    if scan == -1 {
+        return Err(format!("la tastiera in uso non ha il tasto «{c}»"));
+    }
+    let (code, state) = ((scan & 0xFF) as u16, (scan >> 8) as u8);
+    let mut keys: Vec<(u16, bool)> =
+        [(1, 0x10), (2, 0x11), (4, 0x12)].iter().filter(|(bit, _)| state & bit != 0).map(|(_, k)| (*k, false)).collect();
+    keys.push((code, false));
+    Ok(keys)
+}
+
+/// Preme la combinazione e la rilascia in ordine inverso.
+pub fn press(strokes: &[Stroke]) -> Result<(), String> {
+    let mut keys: Vec<(u16, bool)> = Vec::new();
+    for stroke in strokes {
+        let add = match *stroke {
+            Stroke::Key { code, extended } => vec![(code, extended)],
+            Stroke::Char(c) => of_char(c)?,
+        };
+        for key in add {
+            if !keys.contains(&key) {
+                keys.push(key);
+            }
+        }
+    }
+    let down = keys.iter().map(|&(code, extended)| event(code, extended, false));
+    let up = keys.iter().rev().map(|&(code, extended)| event(code, extended, true));
+    send(&down.chain(up).collect::<Vec<_>>())
+}
+
+/// Un clic, uno scatto di rotella o uno spostamento, dove si trova il puntatore.
+pub fn mouse(op: MouseOp, amount: i32, x: i32, y: i32) -> Result<(), String> {
+    let event = |flags: MOUSE_EVENT_FLAGS, data: i32| INPUT {
+        r#type: INPUT_MOUSE,
+        Anonymous: INPUT_0 { mi: MOUSEINPUT { dx: 0, dy: 0, mouseData: data as u32, dwFlags: flags, time: 0, dwExtraInfo: 0 } },
+    };
+    let click = |down, up| [event(down, 0), event(up, 0)];
+    let events: Vec<INPUT> = match op {
+        MouseOp::Click => click(MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP).to_vec(),
+        MouseOp::RightClick => click(MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP).to_vec(),
+        MouseOp::MiddleClick => click(MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP).to_vec(),
+        MouseOp::DoubleClick => {
+            let one = click(MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP);
+            one.into_iter().chain(click(MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP)).collect()
+        }
+        // un scatto sono 120 unità; verso l'alto è positivo
+        MouseOp::WheelUp => vec![event(MOUSEEVENTF_WHEEL, 120 * amount.clamp(1, 100))],
+        MouseOp::WheelDown => vec![event(MOUSEEVENTF_WHEEL, -120 * amount.clamp(1, 100))],
+        // posizione esatta: un movimento simulato passerebbe dall'accelerazione di Windows
+        MouseOp::Move => return move_by(x, y),
+    };
+    send(&events)
+}
+
+fn move_by(x: i32, y: i32) -> Result<(), String> {
+    let mut at = POINT::default();
+    unsafe { GetCursorPos(&mut at).and_then(|()| SetCursorPos(at.x + x, at.y + y)) }
+        .map_err(|e| format!("non riesco a spostare il puntatore: {}", e.message()))
+}
+
+/// La disposizione di tastiera della finestra che riceverà i tasti.
+fn front_layout() -> HKL {
+    let layout = unsafe { GetKeyboardLayout(GetWindowThreadProcessId(GetForegroundWindow(), None)) };
+    if layout.is_invalid() { unsafe { GetKeyboardLayout(0) } } else { layout }
+}
+
+fn caps_lock() -> bool {
+    // la prima chiamata aggiorna lo stato visto da questo thread, che non riceve messaggi
+    unsafe {
+        GetKeyState(0);
+        GetKeyState(i32::from(VK_CAPITAL.0)) & 1 != 0
+    }
+}
+
+/// I tasti che scrivono proprio quel carattere su quella tastiera (codice ed "esteso"), prima i
+/// modificatori. `None` se non ce li ha: emoji, altri alfabeti, tasti morti.
+fn typed_keys(c: char, layout: HKL, caps: bool) -> Option<Vec<(u16, bool)>> {
+    let mut units = [0u16; 2];
+    let [unit] = *c.encode_utf16(&mut units) else { return None };
+    let scan = unsafe { VkKeyScanExW(unit, layout) };
+    if scan == -1 {
+        return None;
+    }
+    let (code, mods) = ((scan & 0xFF) as u16, (scan >> 8) as u8);
+    // solo Maiusc e AltGr (Ctrl+Alt insieme): il resto sarebbe una scorciatoia
+    if mods & !7 != 0 || !matches!(mods & 6, 0 | 6) {
+        return None;
+    }
+    let altgr = mods & 6 == 6;
+    let position = unsafe { MapVirtualKeyExW(u32::from(code), MAPVK_VK_TO_VSC, Some(layout)) };
+    // col blocco maiuscole le lettere vogliono Maiusc al contrario: si controlla cosa uscirebbe
+    [mods & 1 != 0, mods & 1 == 0].into_iter().find_map(|shift| {
+        let mut state = [0u8; 256];
+        state[usize::from(VK_SHIFT.0)] = if shift { 0x80 } else { 0 };
+        state[usize::from(VK_CONTROL.0)] = if altgr { 0x80 } else { 0 };
+        state[usize::from(VK_MENU.0)] = if altgr { 0x80 } else { 0 };
+        state[usize::from(VK_CAPITAL.0)] = u8::from(caps);
+        let mut out = [0u16; 4];
+        // il 4 chiede di non toccare lo stato della tastiera
+        let written = unsafe { ToUnicodeEx(u32::from(code), position, &state, &mut out, 4, Some(layout)) };
+        (written == 1 && out[0] == unit).then(|| {
+            let mut keys = Vec::new();
+            if shift {
+                keys.push((VK_LSHIFT.0, false));
+            }
+            if altgr {
+                keys.extend([(VK_LCONTROL.0, false), (VK_RMENU.0, true)]);
+            }
+            keys.push((code, false));
+            keys
+        })
+    })
+}
+
+/// Per la prova: quali caratteri del testo si scrivono con i tasti della tastiera in uso.
+pub fn typing_plan(text: &str) -> Vec<(char, bool)> {
+    let (layout, caps) = (front_layout(), caps_lock());
+    text.chars().map(|c| (c, typed_keys(c, layout, caps).is_some())).collect()
+}
+
+/// Un carattere alla volta, con i tasti della tastiera in uso come scrivendo a mano; quelli che non
+/// ha si mandano come carattere "nudo". A capo e tabulazioni diventano Invio e Tab.
+///
+/// Non si mandano mai tanti caratteri nudi insieme: alcuni programmi (il Blocco note di Windows 11)
+/// leggendoli in ritardo li fanno diventare tutti uguali all'ultimo.
+pub fn type_text(text: &str, enter: bool) -> Result<(), String> {
+    let unicode = |unit: u16, up: bool| INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 {
+            ki: KEYBDINPUT {
+                wVk: VIRTUAL_KEY(0),
+                wScan: unit,
+                dwFlags: KEYEVENTF_UNICODE | if up { KEYEVENTF_KEYUP } else { KEYBD_EVENT_FLAGS(0) },
+                time: 0,
+                dwExtraInfo: 0,
+            },
+        },
+    };
+    let stroke = |keys: &[(u16, bool)]| -> Vec<INPUT> {
+        let down = keys.iter().map(|&(code, extended)| event(code, extended, false));
+        let up = keys.iter().rev().map(|&(code, extended)| event(code, extended, true));
+        down.chain(up).collect()
+    };
+    let (layout, caps) = (front_layout(), caps_lock());
+    let enter = enter.then_some('\n');
+    for c in text.chars().chain(enter) {
+        let (events, pause) = match c {
+            '\r' => continue,
+            '\n' => (stroke(&[(VK_RETURN.0, false)]), 5),
+            '\t' => (stroke(&[(VK_TAB.0, false)]), 5),
+            c => match typed_keys(c, layout, caps) {
+                Some(keys) => (stroke(&keys), 5),
+                None => {
+                    let mut units = [0u16; 2];
+                    let events = c.encode_utf16(&mut units).iter().flat_map(|u| [unicode(*u, false), unicode(*u, true)]).collect();
+                    (events, 30)
+                }
+            },
+        };
+        send(&events)?;
+        thread::sleep(Duration::from_millis(pause));
+    }
+    Ok(())
+}
+
+/// Il testo passa dagli appunti (e poi tornano com'erano) e si incolla con Ctrl+V.
+pub fn paste_text(text: &str, enter: bool) -> Result<(), String> {
+    crate::clipboard::lend(text, || press(&keys::parse(&["Ctrl".to_string(), "V".to_string()])?))?;
+    if enter {
+        press(&keys::parse(&["Enter".to_string()])?)?;
+    }
+    Ok(())
+}
+
+pub use crate::secret::open as unseal;
+pub use crate::sound::{play as play_sound, stop_all as stop_sounds};
+
+/// Se davanti c'è una finestra di questo programma, passa a quella usata prima.
+pub fn step_aside() {
+    if window::step_aside() {
+        // il tempo di passare davanti, prima che arrivino i tasti
+        thread::sleep(Duration::from_millis(200));
+    }
+}
+
+/// Il volume generale al valore voluto, con il riquadro di Windows: compare solo premendo un tasto
+/// del volume, quindi se ne preme uno e subito dopo si rimette il valore esatto.
+fn master_to(percent: u8) -> Result<(), String> {
+    let before = audio::master()?;
+    let rising = percent > before.percent || percent == 100;
+    let muted = before.muted && !rising;
+    // da muto, abbassando, il tasto farebbe sentire l'audio per un istante
+    if !muted && press(&[keys::media(if rising { "volume_up" } else { "volume_down" })?]).is_ok() {
+        thread::sleep(Duration::from_millis(30));
+    }
+    audio::set_master(audio::State { percent, muted })
+}
+
+/// Il mixer di Windows. Il volume generale passa sempre da un tasto del volume, per far comparire il
+/// riquadro di Windows. La ghiera girata nella finestra non riceve risposta: il valore lo mostra già.
+pub fn audio(request: &Audio) -> Result<Option<Level>, String> {
+    prepare();
+    let level = |name: String, state: audio::State| Level {
+        knob: request.knob,
+        name,
+        percent: state.percent,
+        muted: state.muted,
+        missing: false,
+        min: 0,
+        popup: request.popup,
+    };
+    let Some(apps) = &request.apps else {
+        match request.change {
+            AudioChange::To(percent) => {
+                master_to(percent)?;
+                return Ok(None);
+            }
+            AudioChange::By(delta) => {
+                let presses = request.points().unwrap_or(delta).unsigned_abs() / 2;
+                let key = keys::media(if delta > 0 { "volume_up" } else { "volume_down" })?;
+                if (0..presses).any(|_| press(&[key]).is_err()) {
+                    audio::change_master(delta)?;
+                }
+            }
+            AudioChange::ToggleMute => {
+                if press(&[keys::media("mute")?]).is_err() {
+                    audio::toggle_master()?;
+                }
+            }
+        }
+        // Windows applica i tasti un attimo dopo
+        thread::sleep(Duration::from_millis(30));
+        return Ok(Some(level("Volume generale".into(), audio::master()?)));
+    };
+    if apps.is_empty() {
+        return Err("per questa manopola non è stata scelta nessuna app".into());
+    }
+    Ok(match audio::change_app(apps, request.change)? {
+        Some((_, _)) if matches!(request.change, AudioChange::To(_)) => None,
+        Some((name, state)) => Some(level(name, state)),
+        None => {
+            Some(Level { knob: request.knob, name: either(apps), percent: 0, muted: false, missing: true, min: 0, popup: request.popup })
+        }
+    })
+}
+
+fn either(apps: &[AppRef]) -> String {
+    apps.iter().map(|a| a.name.as_str()).collect::<Vec<_>>().join(" o ")
+}
+
+/// Il livello attuale di una manopola del volume.
+pub fn peek(knob: usize, apps: Option<&[AppRef]>) -> Result<Level, String> {
+    let (name, state) = match apps {
+        None => ("Volume generale".into(), Some(audio::master()?)),
+        Some(apps) => match audio::app(apps)? {
+            Some((name, state)) => (name, Some(state)),
+            None => (either(apps), None),
+        },
+    };
+    Ok(Level {
+        knob: Some(knob),
+        name,
+        percent: state.map_or(0, |s| s.percent),
+        muted: state.is_some_and(|s| s.muted),
+        missing: state.is_none(),
+        min: 0,
+        popup: false,
+    })
+}
+
+/// `None` se non c'è un microfono da leggere.
+pub fn microphone_muted() -> Option<bool> {
+    audio::microphone_muted().ok()
+}
+
+pub fn toggle_microphone() -> Result<bool, String> {
+    audio::toggle_microphone()
+}
+
+/// La shell ha bisogno di COM; ripeterlo sullo stesso thread non fa danni.
+pub fn prepare() {
+    let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+}
+
+/// Windows lascia portare avanti una finestra solo a chi ha appena "usato la tastiera": senza questo
+/// tocco a vuoto l'app resterebbe dietro, perché il dispositivo non conta.
+fn claim_foreground() {
+    let _ = send(&[event(UNUSED_KEY, false, false), event(UNUSED_KEY, false, true)]);
+}
+
+/// Se l'app è già aperta in una finestra la porta avanti, altrimenti la avvia. Quelle chiuse vicino
+/// all'orologio non hanno finestre: riavviandole si mostrano da sole.
+pub fn open_app(target: &str) -> Result<(), String> {
+    prepare();
+    claim_foreground();
+    match window::find(target) {
+        Some(found) => {
+            window::bring_forward(found);
+            Ok(())
+        }
+        None => {
+            window::watch_launch(target);
+            launch(target)
+        }
+    }
+}
+
+fn no_window(target: &str, name: &str) -> String {
+    if target.is_empty() {
+        "non c'è nessuna finestra su cui agire".into()
+    } else {
+        format!("«{}» non ha finestre aperte", if name.is_empty() { target } else { name })
+    }
+}
+
+/// Riduce, ingrandisce, ripristina o chiude la finestra dell'app, o quella in primo piano se `target` è vuoto.
+/// Un'app senza finestre non viene avviata: qui non c'è niente da mostrare.
+pub fn window(op: WindowOp, target: &str, name: &str) -> Result<(), String> {
+    prepare();
+    if op == WindowOp::CloseApp {
+        let all = window::find_all(target);
+        if all.is_empty() {
+            return Err(no_window(target, name));
+        }
+        all.into_iter().for_each(window::close);
+        return Ok(());
+    }
+    let found = if target.is_empty() { window::in_front() } else { window::find(target) };
+    let Some(found) = found else {
+        return Err(no_window(target, name));
+    };
+    if !matches!(op, WindowOp::Minimize | WindowOp::Close) {
+        claim_foreground();
+    }
+    window::set_state(found, op);
+    Ok(())
+}
+
+/// Quale profilo riguarda l'app in primo piano e, quando non si sa, quali app dei profili si vedono.
+///
+/// Il primo valore è `None` se davanti c'è OpenDocky, la barra o niente, `Some(None)` se è il desktop o
+/// un'app senza profilo.
+pub fn front(candidates: &[(String, AppRef)]) -> (Option<Option<String>>, Option<Vec<String>>) {
+    prepare();
+    let plays = |app: &AppRef, seen: &_| crate::matching::plays(app, window::known(&app.path).as_ref(), seen);
+    if window::desktop_in_front() {
+        return (Some(None), None);
+    }
+    if let Some(seen) = window::front_description() {
+        let found = candidates.iter().find(|(_, app)| plays(app, &seen));
+        return (Some(found.map(|(id, _)| id.clone())), None);
+    }
+    let windows = window::visible();
+    let shown = candidates.iter().filter(|(_, app)| windows.iter().any(|seen| plays(app, seen)));
+    (None, Some(shown.map(|(id, _)| id.clone()).collect()))
+}
+
+/// Apre un indirizzo.
+pub fn open(target: &str) -> Result<(), String> {
+    prepare();
+    claim_foreground();
+    launch(target)
+}
+
+/// Il programma del browser predefinito.
+fn browser() -> Option<String> {
+    let mut path = [0u16; 520];
+    let mut length = path.len() as u32;
+    unsafe {
+        AssocQueryStringW(
+            ASSOCF_IS_PROTOCOL,
+            ASSOCSTR_EXECUTABLE,
+            &HSTRING::from("https"),
+            &HSTRING::from("open"),
+            Some(PWSTR(path.as_mut_ptr())),
+            &mut length,
+        )
+    }
+    .ok()
+    .ok()?;
+    let end = path.iter().position(|c| *c == 0)?;
+    Some(String::from_utf16_lossy(&path[..end]))
+}
+
+/// Apre un sito in una finestra nuova. Con un browser di cui non si sa come chiederla, lo apre nel
+/// modo solito e lo dice.
+pub fn open_window(url: &str) -> Result<(), String> {
+    prepare();
+    claim_foreground();
+    match browser().and_then(|program| Some((crate::window_arguments(&program, url)?, program))) {
+        Some((arguments, program)) => start(&program, &arguments),
+        None => {
+            launch(url)?;
+            if url.starts_with("http") {
+                return Err("sito aperto nel modo solito: con questo browser non so chiedere una finestra nuova".into());
+            }
+            Ok(())
+        }
+    }
+}
+
+/// Come un doppio clic.
+fn launch(target: &str) -> Result<(), String> {
+    start(target, "")
+}
+
+fn start(target: &str, arguments: &str) -> Result<(), String> {
+    // un programma si aspetta di partire dalla sua cartella
+    let folder = Path::new(target).parent().filter(|p| p.is_absolute() && p.is_dir());
+    let folder = folder.map(|p| HSTRING::from(p.as_os_str()));
+    let file = HSTRING::from(target);
+    let parameters = HSTRING::from(arguments);
+    let mut info = SHELLEXECUTEINFOW {
+        cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
+        // niente finestre di errore, che bloccherebbero le azioni successive: finisce negli eventi
+        fMask: SEE_MASK_FLAG_NO_UI | SEE_MASK_NOASYNC,
+        lpFile: PCWSTR(file.as_ptr()),
+        lpParameters: if arguments.is_empty() { PCWSTR::null() } else { PCWSTR(parameters.as_ptr()) },
+        lpDirectory: folder.as_ref().map_or(PCWSTR::null(), |f| PCWSTR(f.as_ptr())),
+        nShow: SW_SHOWNORMAL.0,
+        ..Default::default()
+    };
+    unsafe { ShellExecuteExW(&mut info) }
+        .map_err(|e| format!("Windows non riesce ad aprire «{target}»: {}", e.message()))
+}
+
+pub fn local_time() -> Option<opendocky_core::render::Moment> {
+    let now = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
+    Some(opendocky_core::render::Moment {
+        hour: now.wHour as u8,
+        minute: now.wMinute as u8,
+        weekday: now.wDayOfWeek as u8,
+        day: now.wDay as u8,
+        month: now.wMonth as u8,
+    })
+}
+
+#[cfg(test)]
+mod browser_tests {
+    /// Solo lettura: non apre niente.
+    #[test]
+    fn finds_the_default_browser() {
+        let program = super::browser().unwrap();
+        assert!(program.to_lowercase().ends_with(".exe"), "{program}");
+        let flag = crate::window_arguments(&program, "https://a.it");
+        eprintln!("{program} -> {flag:?}");
+    }
+}

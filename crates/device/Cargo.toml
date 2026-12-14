@@ -1,0 +1,13 @@
+[package]
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+name = "opendocky-device"
+version = "0.2.0"
+edition = "2024"
+
+[dependencies]
+image = { version = "0.25", default-features = false }
+mirajazz = "0.16.3"
+opendocky-core = { path = "../core" }
+tokio = { version = "1.54.1", features = ["full"] }

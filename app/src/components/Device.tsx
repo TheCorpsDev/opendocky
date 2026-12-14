@@ -1,0 +1,261 @@
+import { useEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type DragEvent, type PointerEvent } from "react";
+
+import type { Control, Level, Screen, Target } from "../types";
+import { useDrag } from "../useDrag";
+import type { Motion } from "../useEngine";
+
+/* Geometria misurata sulla foto frontale dell'AKP03E (unità = % della larghezza). */
+const KEYS = [0, 1, 2, 3, 4, 5].map((i) => ({ x: 11.1 + (i % 3) * 15.3, y: 10.1 + Math.floor(i / 3) * 14.65, s: 12.1 }));
+const BUTTONS = [12.4, 27.5, 43.2].map((x) => ({ x, y: 45.7, s: 10.6 }));
+const KNOBS = [
+  { x: 64.2, y: 9.9, s: 23.2, size: "big" },
+  { x: 60.65, y: 43.65, s: 11.1, size: "small" },
+  { x: 80.35, y: 43.65, s: 11.1, size: "small" },
+];
+
+const place = (g: { x: number; y: number; s: number }) =>
+  ({ "--x": g.x, "--y": g.y, "--s": g.s }) as CSSProperties;
+
+function Center({ control }: { control: Control | undefined }) {
+  // un tondo senza icona né immagine resta nero, a meno che abbia un suo sfondo
+  if (!control?.icon && !control?.image && !control?.color_name) return null;
+  const color = control.color;
+  return (
+    <span
+      className="kicon"
+      // dietro un'immagine il colore è pieno, come sui tasti: così coincide con quello preso dal logo
+      style={{
+        background: control.image ? color : `radial-gradient(circle at 50% 38%, color-mix(in srgb, ${color} 82%, #fff), ${color} 60%, color-mix(in srgb, ${color} 70%, #000))`,
+      }}
+    >
+      {control.image ? (
+        <img src={control.image} alt="" draggable={false} className={control.image_tile ? "tile" : "logo"} />
+      ) : (
+        /* icone integrate nell'app, non provengono dall'esterno */
+        <svg viewBox="0 0 24 24" dangerouslySetInnerHTML={{ __html: control.icon ?? "" }} />
+      )}
+    </span>
+  );
+}
+
+/* Il livello va da -135° a +135° (0° = in alto): l'arco e il pallino della ghiera lo seguono. */
+const SWEEP_START = -135;
+const SWEEP = 270;
+/** Arco con lo stesso centro della ghiera e gli estremi agli angoli qui sopra. */
+const ARC = "M 21.72 78.28 A 40 40 0 1 1 78.28 78.28";
+
+interface KnobProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  /** Trascinata di tanti gradi, in senso orario se positivi. */
+  onDragged: (degrees: number) => void;
+  /** Scatti di rotella o di freccia; frazioni con i touchpad. */
+  onNotches: (notches: number) => void;
+  /** Presa dal centro si sposta, per scambiarla con un'altra. */
+  move: ReturnType<ReturnType<typeof useDrag>["item"]>;
+}
+
+/** Una ghiera che si gira trascinandola in cerchio, con la rotella del mouse o con le frecce; presa
+ * dal centro, si trascina su un'altra per scambiarle. */
+function Knob({ onDragged, onNotches, onDoubleClick, move, className, style, children, ...button }: KnobProps) {
+  const [dragging, setDragging] = useState(false);
+  const element = useRef<HTMLButtonElement>(null);
+  const drag = useRef<{ cx: number; cy: number; x: number; y: number; angle: number; rest: number; moved: boolean } | null>(null);
+  const draggedAt = useRef(-Infinity);
+  const notches = useRef(onNotches);
+  notches.current = onNotches;
+
+  // React ascolta la rotella senza poterla fermare: per non far scorrere la pagina serve farlo a mano
+  useEffect(() => {
+    const knob = element.current;
+    if (!knob) return;
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault();
+      // uno scatto di rotella vale 100
+      notches.current(-e.deltaY / 100);
+    };
+    knob.addEventListener("wheel", wheel, { passive: false });
+    return () => knob.removeEventListener("wheel", wheel);
+  }, []);
+
+  const angle = (e: PointerEvent, cx: number, cy: number) => (Math.atan2(e.clientY - cy, e.clientX - cx) * 180) / Math.PI;
+  const release = () => {
+    if (drag.current?.moved) draggedAt.current = performance.now();
+    drag.current = null;
+    setDragging(false);
+  };
+
+  return (
+    <button
+      {...button}
+      // mentre si trascina niente animazioni: il pallino sta sotto il mouse
+      className={`${className}${dragging ? " dragging" : ""}`}
+      style={{ ...style, ...move.style }}
+      data-lifted={move["data-lifted"]}
+      onClickCapture={move.onClickCapture}
+      onDoubleClickCapture={move.onDoubleClickCapture}
+      ref={(node) => {
+        element.current = node;
+        move.ref(node);
+      }}
+      onPointerDown={(e) => {
+        if (e.button !== 0) return;
+        if ((e.target as Element).closest(".grip")) return move.onPointerDown(e);
+        const box = e.currentTarget.getBoundingClientRect();
+        const cx = box.left + box.width / 2;
+        const cy = box.top + box.height / 2;
+        drag.current = { cx, cy, x: e.clientX, y: e.clientY, angle: angle(e, cx, cy), rest: 0, moved: false };
+        e.currentTarget.setPointerCapture(e.pointerId);
+      }}
+      onPointerMove={(e) => {
+        const d = drag.current;
+        if (!d) return;
+        const now = angle(e, d.cx, d.cy);
+        const step = ((now - d.angle + 540) % 360) - 180;
+        d.angle = now;
+        // un clic tremolante vicino al centro non deve contare come rotazione
+        d.moved ||= Math.hypot(e.clientX - d.x, e.clientY - d.y) >= 5;
+        d.rest += step;
+        if (!d.moved) return;
+        setDragging(true);
+        onDragged(d.rest);
+        d.rest = 0;
+      }}
+      onPointerUp={release}
+      onPointerCancel={release}
+      onDoubleClick={(e) => {
+        // due trascinate di fila non sono un doppio clic
+        if (performance.now() - draggedAt.current > 600) onDoubleClick?.(e);
+      }}
+      onKeyDown={(e) => {
+        const direction = e.key === "ArrowRight" || e.key === "ArrowUp" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowDown" ? -1 : 0;
+        if (!direction) return;
+        e.preventDefault();
+        onNotches(direction);
+      }}
+    >
+      {children}
+      <span className="grip" title="Trascina il centro su un'altra manopola per scambiarle; girala dalla ghiera" />
+    </button>
+  );
+}
+
+interface Props {
+  screen: Screen;
+  motion: Motion;
+  selected: Target | null;
+  onSelect: (target: Target) => void;
+  /** Eseguire il controllo, come toccandolo sul dispositivo. */
+  onRun: (target: Target) => void;
+  /** Ghiera girata: di quanti punti cambia il valore e di quanti gradi gira. */
+  onTurn: (knob: number, points: number, degrees: number) => void;
+  /** Il livello appena cambiato, per mostrare l'arco di quella ghiera. */
+  level: Level | null;
+  dials: (Level | null)[];
+  onDropImage: (target: Target, file: File) => void;
+  /** Un controllo trascinato su un altro dello stesso genere. */
+  onSwap: (a: Target, b: Target) => void;
+}
+
+export function Device({ screen, motion, selected, onSelect, onRun, onTurn, level, dials, onDropImage, onSwap }: Props) {
+  const pressed = (id: string) => (motion.pressed.has(id) ? " down" : "");
+  const lcd = screen.dark && !screen.picture ? 0 : 0.25 + (screen.brightness / 100) * 0.85;
+  // cambiando pagina, cartella o profilo i tasti si ribaltano: la faccia è un elemento nuovo
+  const where = `${screen.profile}/${screen.page}/${screen.folder_ids.join("/")}`;
+  // le manopole si spostano prendendole dal centro: dalla ghiera girano
+  const knobs = useDrag({ mode: "swap", version: screen, onDrop: (a, b) => onSwap({ kind: "knob", index: a }, { kind: "knob", index: b }) });
+  const keys = useDrag({ mode: "swap", version: screen, onDrop: (a, b) => onSwap({ kind: "key", index: a }, { kind: "key", index: b }) });
+  const buttons = useDrag({ mode: "swap", version: screen, onDrop: (a, b) => onSwap({ kind: "button", index: a }, { kind: "button", index: b }) });
+
+  /** Quello che hanno in comune tutti i controlli: si scelgono, si eseguono con un doppio clic e
+   * ricevono immagini trascinate. */
+  const control = (kind: Target["kind"], index: number, name: string, title: string) => {
+    const on = selected?.kind === kind && selected.index === index;
+    return {
+      type: "button" as const,
+      "aria-label": `${name}${title ? `: ${title}` : ""}`,
+      "aria-pressed": on,
+      "data-selected": on || undefined,
+      // le azioni trascinate dal catalogo riconoscono il controllo da qui
+      "data-control": `${kind}:${index}`,
+      onClick: () => onSelect({ kind, index }),
+      onDoubleClick: () => onRun({ kind, index }),
+      onDragOver: (e: DragEvent) => e.preventDefault(),
+      onDrop: (e: DragEvent) => {
+        e.preventDefault();
+        const file = e.dataTransfer.files[0];
+        if (file) onDropImage({ kind, index }, file);
+      },
+    };
+  };
+
+  return (
+    <div className="device" style={{ "--lcd": lcd } as CSSProperties}>
+      <div className="shell" />
+      <span className="mark">AKP03E</span>
+
+      {KEYS.map((g, i) => {
+        const { style, ...drag } = keys.item(i);
+        return (
+          <button key={i} className={`ctl key movable${pressed(`key-${i}`)}`} style={{ ...place(g), ...style }} {...control("key", i, `Tasto ${i + 1}`, screen.keys[i]?.title ?? "")} {...drag}>
+            <span className="glass">
+              <span className="lcd">
+                {/* sfalsati, per colonna e poi per riga */}
+                <span key={where} className="face" style={{ animationDelay: `${(i % 3) * 55 + Math.floor(i / 3) * 90}ms` }}>
+                  {screen.keys[i] && <img src={screen.keys[i].image} alt="" draggable={false} />}
+                </span>
+              </span>
+            </span>
+          </button>
+        );
+      })}
+
+      {BUTTONS.map((g, i) => {
+        const { style, ...drag } = buttons.item(i);
+        return (
+          <button key={i} className={`ctl rbtn movable${pressed(`button-${i}`)}`} style={{ ...place(g), ...style }} {...control("button", i, `Tasto tondo ${i + 1}`, screen.buttons[i]?.title ?? "")} {...drag}>
+            <span className="cap" />
+            <Center control={screen.buttons[i]} />
+            <span className="label">{screen.buttons[i]?.title}</span>
+          </button>
+        );
+      })}
+
+      {KNOBS.map((g, i) => {
+        const dial = dials[i];
+        const percent = dial && !dial.missing ? dial.percent : 0;
+        const shown = dial && (level?.knob === i || (selected?.kind === "knob" && selected.index === i));
+        // senza un valore da mostrare la ghiera gira libera
+        const angle = dial ? SWEEP_START + (percent * SWEEP) / 100 : motion.rotation[i];
+        const turn = (points: number, degrees: number) => {
+          onSelect({ kind: "knob", index: i });
+          onTurn(i, points, degrees);
+        };
+        return (
+          <Knob
+            key={i}
+            // trascinando, il pallino resta sotto il mouse; la rotella va di un passo alla volta
+            onDragged={(degrees) => turn((degrees * 100) / SWEEP, degrees)}
+            onNotches={(notches) => turn(notches * (screen.knobs[i]?.step ?? 2), notches * 15)}
+            className={`ctl knob ${g.size} movable${pressed(`knob-${i}`)}${motion.turning.has(i) ? " turning" : ""}`}
+            style={place(g)}
+            move={knobs.item(i)}
+            {...control("knob", i, `Manopola ${i + 1}`, screen.knobs[i]?.title ?? "")}
+          >
+            <svg className={`halo${shown ? " show" : ""}${dial?.muted || dial?.missing ? " off" : ""}`} viewBox="0 0 100 100" aria-hidden="true">
+              <path className="track" d={ARC} />
+              {/* a zero il trattino avrebbe comunque le punte arrotondate: si nasconde */}
+              {percent > 0 && <path className="val" d={ARC} pathLength={100} strokeDasharray={100} strokeDashoffset={100 - percent} />}
+            </svg>
+            <span className="base" />
+            <span className="rotor" style={{ transform: `rotate(${angle}deg)` }}>
+              <span className="skirt" />
+              <span className="ktop" />
+              <span className="tick" />
+            </span>
+            <Center control={screen.knobs[i]} />
+            <span className="label">{screen.knobs[i]?.title}</span>
+          </Knob>
+        );
+      })}
+    </div>
+  );
+}
