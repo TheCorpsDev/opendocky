@@ -89,6 +89,8 @@ main { display: flex; flex-direction: column; align-items: stretch; min-height: 
 .pages .add { place-content: center; grid-template-columns: none; align-self: stretch; width: 44px; padding: 0; color: var(--muted); }
 .pages .page { position: relative; display: flex; }
 .pages .leave { animation: pane-in 0.18s ease; }
+/* un tasto trascinato ci sta passando sopra */
+.pages .thumb[data-over] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); scale: 1.2; }
 /* la × sta sulla pagina aperta; sulle altre compare passandoci sopra */
 .pages .del { position: absolute; top: -7px; right: -7px; display: grid; place-items: center; width: 17px; height: 17px; padding: 0; border-radius: 50%; border: 1px solid var(--line-2); background: var(--bg); color: var(--muted); opacity: 0; transition: opacity 120ms; }
 .pages .page:hover .del, .pages .page:focus-within .del, .pages [aria-current] + .del { opacity: 1; }

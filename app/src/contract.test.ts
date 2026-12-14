@@ -90,6 +90,7 @@ const COMMANDS: { [K in Command["type"]]: Command & { type: K } } = {
   set_default_profile: { type: "set_default_profile", profile: "a" },
   move_profile: { type: "move_profile", profile: "a", to: 1 },
   swap: { type: "swap", at, a: target, b: { kind: "key", index: 1 } },
+  move_key: { type: "move_key", at, key: 0, to: null },
   set_wall: { type: "set_wall", at, wall: "w.png" },
   set_popup_over_games: { type: "set_popup_over_games", on: true },
   set_check_updates: { type: "set_check_updates", on: true },

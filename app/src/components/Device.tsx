@@ -153,16 +153,32 @@ interface Props {
   onDropImage: (target: Target, file: File) => void;
   /** Un controllo trascinato su un altro dello stesso genere. */
   onSwap: (a: Target, b: Target) => void;
+  /** Un tasto lasciato su un'altra pagina; `null` = una nuova. */
+  onMoveKey?: (key: number, page: number | null) => void;
 }
 
-export function Device({ screen, motion, selected, onSelect, onRun, onTurn, level, dials, onDropImage, onSwap }: Props) {
+export function Device({ screen, motion, selected, onSelect, onRun, onTurn, level, dials, onDropImage, onSwap, onMoveKey }: Props) {
   const pressed = (id: string) => (motion.pressed.has(id) ? " down" : "");
   const lcd = screen.dark && !screen.picture ? 0 : 0.25 + (screen.brightness / 100) * 0.85;
   // cambiando pagina, cartella o profilo i tasti si ribaltano: la faccia è un elemento nuovo
   const where = `${screen.profile}/${screen.page}/${screen.folder_ids.join("/")}`;
   // le manopole si spostano prendendole dal centro: dalla ghiera girano
   const knobs = useDrag({ mode: "swap", version: screen, onDrop: (a, b) => onSwap({ kind: "knob", index: a }, { kind: "knob", index: b }) });
-  const keys = useDrag({ mode: "swap", version: screen, onDrop: (a, b) => onSwap({ kind: "key", index: a }, { kind: "key", index: b }) });
+  const keys = useDrag({
+    mode: "swap",
+    version: screen,
+    onDrop: (a, b) => onSwap({ kind: "key", index: a }, { kind: "key", index: b }),
+    // un tasto si può lasciare anche sulla miniatura di un'altra pagina, o sul «+»
+    outside: onMoveKey && {
+      selector: "[data-page-drop]:not(:disabled)",
+      // un tasto vuoto non ha niente da portare
+      can: (i) => {
+        const k = screen.keys[i];
+        return screen.folders.length === 0 && !!k && !!(k.title || k.icon || k.color || k.has_image || k.double || k.hold || k.press.type !== "none");
+      },
+      onDrop: (i, place) => onMoveKey(i, place.dataset.pageDrop === "new" ? null : Number(place.dataset.pageDrop)),
+    },
+  });
   const buttons = useDrag({ mode: "swap", version: screen, onDrop: (a, b) => onSwap({ kind: "button", index: a }, { kind: "button", index: b }) });
 
   /** Quello che hanno in comune tutti i controlli: si scelgono, si eseguono con un doppio clic e

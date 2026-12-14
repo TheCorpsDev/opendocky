@@ -694,6 +694,16 @@
    }
   },
   {
+   "type": "move_key",
+   "at": {
+    "profile": "a",
+    "page": 1,
+    "folder": "dev"
+   },
+   "key": 0,
+   "to": null
+  },
+  {
    "type": "set_wall",
    "at": {
     "profile": "a",

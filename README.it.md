@@ -22,7 +22,8 @@ versione nuova, e si può spegnere.
 
 La finestra rispecchia il dispositivo in tempo reale: pagine, cartelle, pressioni e rotazioni. Le
 modifiche valgono e si salvano subito, con annulla e ripristina. Le azioni si trascinano sui tasti, pagine
-e profili si riordinano, i tasti si scambiano, e con Ctrl+K si cerca tutto.
+e profili si riordinano, i tasti si scambiano e si portano su un'altra
+pagina lasciandoli sulla sua miniatura (o sul «+», che ne crea una), e con Ctrl+K si cerca tutto.
 
 ### Azioni
 

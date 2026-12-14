@@ -24,7 +24,7 @@ version, and you can turn that off.
 
 The window mirrors the device in real time: pages, folders, presses and knob turns. Changes are applied
 and saved immediately, with undo and redo. Drag actions onto keys, reorder pages and profiles, swap keys,
-search everything with Ctrl+K.
+drop a key on another page's thumbnail (or on + for a new page), search everything with Ctrl+K.
 
 ### Actions
 
