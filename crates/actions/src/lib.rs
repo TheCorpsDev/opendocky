@@ -74,19 +74,18 @@ pub fn secret_readable(secret: &str) -> bool {
 pub use window::find as window_of;
 #[cfg(windows)]
 mod media;
-#[cfg(windows)]
-pub use media::Player;
 #[cfg(not(windows))]
 mod media {
-    #[derive(Default)]
-    pub struct Player;
-    impl Player {
-        pub fn now(&mut self) -> Option<opendocky_core::render::NowPlaying> {
-            None
-        }
-        pub fn play_pause(&mut self) -> Result<(), String> {
-            Err("si può solo su Windows".into())
-        }
+    use std::sync::mpsc::{Sender, channel};
+
+    pub enum Request {
+        Read,
+        PlayPause,
+    }
+
+    /// Fuori da Windows non c'è niente da leggere: le richieste si perdono.
+    pub fn spawn(_report: Sender<super::Report>) -> Sender<Request> {
+        channel().0
     }
 }
 #[cfg(windows)]
@@ -293,8 +292,6 @@ enum Job {
     Output,
     /// Il microfono è silenziato?
     Microphone,
-    /// Cosa si sta ascoltando.
-    NowPlaying,
 }
 
 /// Quello che il motore deve sapere a lavoro fatto.
@@ -318,6 +315,7 @@ pub enum Report {
 /// Mette in coda le richieste e le esegue una alla volta, nell'ordine.
 pub struct Runner {
     queue: Sender<Job>,
+    media: Sender<media::Request>,
     reports: Receiver<Report>,
     report: Sender<Report>,
 }
@@ -353,9 +351,9 @@ impl Default for Runner {
         let (queue, waiting) = channel::<Job>();
         let (report, reports) = channel();
         let to_flows = report.clone();
+        let media = media::spawn(report.clone());
         thread::spawn(move || {
             let mut jobs = VecDeque::new();
-            let mut player = media::Player::default();
             loop {
                 if jobs.is_empty() {
                     let Ok(job) = waiting.recv() else { break };
@@ -370,9 +368,6 @@ impl Default for Runner {
                         system::toggle_microphone().map(|muted| Some(Report::Microphone { muted: Some(muted), toggled: true }))
                     }
                     Job::Microphone => Ok(Some(Report::Microphone { muted: system::microphone_muted(), toggled: false })),
-                    Job::NowPlaying => Ok(Some(Report::NowPlaying(player.now()))),
-                    // il tasto deve mostrare subito la pausa o la ripresa
-                    Job::Action(Action::NowPlaying { .. }) => player.play_pause().map(|()| Some(Report::NowPlaying(player.now()))),
                     // cambiata l'uscita, il tasto deve mostrarlo subito
                     Job::Action(action) => execute(&action).map(|()| {
                         matches!(action, Action::SwitchAudioOutput { .. }).then(|| Report::Output(current_output()))
@@ -400,12 +395,16 @@ impl Default for Runner {
                 }
             }
         });
-        Self { queue, reports, report: to_flows }
+        Self { queue, media, reports, report: to_flows }
     }
 }
 
 impl Runner {
     pub fn run(&self, action: Action) {
+        if matches!(action, Action::NowPlaying { .. }) {
+            let _ = self.media.send(media::Request::PlayPause);
+            return;
+        }
         let _ = self.queue.send(Job::Action(action));
     }
 
@@ -468,7 +467,7 @@ impl Runner {
 
     /// Chiede cosa si sta ascoltando.
     pub fn now_playing(&self) {
-        let _ = self.queue.send(Job::NowPlaying);
+        let _ = self.media.send(media::Request::Read);
     }
 
     /// Chiede se il microfono è muto.
@@ -490,6 +489,32 @@ impl Runner {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Il thread delle azioni, dopo una lettura dell'audio, è a «appartamento singolo»: lì le attese
+    /// di Windows sui contenuti multimediali non tornano mai, e si fermava ogni altra azione.
+    #[cfg(windows)]
+    #[test]
+    fn reading_the_media_never_stops_the_other_actions() {
+        use std::time::{Duration, Instant};
+
+        let runner = Runner::default();
+        runner.microphone();
+        runner.now_playing();
+        runner.microphone();
+        let (mut microphone, mut media) = (0, 0);
+        let started = Instant::now();
+        while (microphone < 2 || media < 1) && started.elapsed() < Duration::from_secs(10) {
+            for report in runner.reports() {
+                match report {
+                    Report::Microphone { .. } => microphone += 1,
+                    Report::NowPlaying(_) => media += 1,
+                    _ => {}
+                }
+            }
+            thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!((microphone, media), (2, 1));
+    }
 
     #[test]
     fn completa_gli_indirizzi() {
