@@ -19,7 +19,7 @@ use std::{
 };
 
 use base64::Engine as _;
-use opendocky_core::{bundle, edit::Command, icons, import, model::Profile, store::Store, view::Screen};
+use opendocky_core::{bundle, claude, edit::Command, icons, import, model::Profile, store::Store, view::Screen};
 use opendocky_engine::{default_data_dir, Event, Options, Status};
 use serde::Serialize;
 use tauri::{
@@ -70,6 +70,27 @@ fn command(shared: tauri::State<Shared>, command: Command) -> Result<(), String>
 fn orbital_check() -> Result<(), String> {
     let settings = Store::new(options().data_dir).load()?.settings;
     opendocky_actions::orbital_check(&settings.orbital_url, &settings.orbital_key)
+}
+
+#[derive(Serialize)]
+struct ClaudeStatus {
+    /// Dove scrive il comando di Claude Code.
+    folder: String,
+    /// Da quanti secondi è arrivato l'ultimo segnale.
+    seconds: Option<u64>,
+}
+
+#[tauri::command]
+fn claude_status() -> ClaudeStatus {
+    let folder = options().data_dir.join("claude");
+    let seconds = claude::last_signal(&folder, std::time::SystemTime::now()).map(|age| age.as_secs());
+    ClaudeStatus { folder: folder.display().to_string().replace('\\', "/"), seconds }
+}
+
+/// Come si collega Claude Code: la sua parte del README.
+#[tauri::command]
+fn claude_guide() -> Result<(), String> {
+    opendocky_actions::open_page("https://github.com/TheCorpsDev/opendocky/blob/main/README.it.md#claude-code")
 }
 
 #[tauri::command]
@@ -454,7 +475,7 @@ fn main() {
                 let _ = window.hide();
             }
         })
-        .invoke_handler(tauri::generate_handler![snapshot, command, icon_list, output_list, seal_secret, orbital_check, import_image, image_bytes, app_list, app_icon, app_image, spotify_look, autostart, set_autostart, export_profiles, import_profiles, export_secrets, bundle_locked, preview_profiles, import_wall, update::update_check, update::update_install, update::update_page])
+        .invoke_handler(tauri::generate_handler![snapshot, command, icon_list, output_list, seal_secret, orbital_check, claude_status, claude_guide, import_image, image_bytes, app_list, app_icon, app_image, spotify_look, autostart, set_autostart, export_profiles, import_profiles, export_secrets, bundle_locked, preview_profiles, import_wall, update::update_check, update::update_install, update::update_page])
         .build(tauri::generate_context!())
         .expect("avvio di OpenDocky")
         .run(|app, event| {

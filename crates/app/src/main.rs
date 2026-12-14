@@ -31,7 +31,7 @@ fn preview(store: &Store, out: &str) -> Result<(), String> {
     let size = library.settings.display_size;
     let mut sheet = image::RgbImage::new(3 * size + 16, 2 * size + 12);
     for (i, key) in nav.keys(&library).iter().enumerate() {
-        let mut overlay = view::overlay_for(*key, 0, 1, false);
+        let mut overlay = view::overlay_for(*key, 0, 1, false, &Default::default());
         overlay.wall = nav.wall(&library).map(|wall| (wall.to_string(), i));
         let img = renderer.key(*key, &overlay, size);
         let (col, row) = (i as u32 % 3, i as u32 / 3);

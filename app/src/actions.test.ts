@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 
-import { CATALOGUE, choice, entryOf, entryValue, fresh, SCROLL, TURNABLE } from "./actions";
+import { CATALOGUE, choice, entryOf, entryValue, fresh, SCROLL, TURNABLE, catalogue, pluginOf } from "./actions";
+import type { PluginId } from "./types";
 import { canPut, cardId, natural, plain, search } from "./components/Library";
 import type { Screen, Target } from "./types";
 
@@ -72,4 +73,15 @@ describe("ricerca", () => {
     expect(search("parolacheNonEsiste")).toEqual([]);
     expect(search("")).toHaveLength(CATALOGUE.length);
   });
+});
+
+test("le azioni di un plugin spento escono dal catalogo, tranne quella già scelta", () => {
+  const groups = (off: PluginId[], keep?: string) => catalogue(off, keep).map((g) => g.group);
+  expect(groups([])).toHaveLength(CATALOGUE.length);
+  expect(groups(["orbital", "discord"])).not.toContain("Orbital");
+  expect(groups(["orbital"], "orbital")).toContain("Orbital");
+  expect(search("casuale", ["spotify"])).toEqual([]);
+  expect(pluginOf({ type: "discord", op: "mute" })).toBe("discord");
+  expect(pluginOf({ type: "mute" })).toBeUndefined();
+  expect(choice({ type: "discord", op: "deafen" })).toBe("discord:deafen");
 });

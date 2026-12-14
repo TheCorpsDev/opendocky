@@ -1,8 +1,8 @@
 import { useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { flushSync } from "react-dom";
 
-import { CATALOGUE, entryValue, type Entry } from "../actions";
-import type { Gesture, Screen, Target } from "../types";
+import { catalogue, entryValue, type Entry } from "../actions";
+import type { Gesture, Screen, Target, PluginId } from "../types";
 import { BUTTON_NAMES, KNOB_NAMES, RoundPreview } from "./Editor";
 
 /** Pixel oltre i quali un clic diventa un trascinamento. */
@@ -43,9 +43,9 @@ export const plain = (text: string) =>
 
 const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-export function search(query: string) {
+export function search(query: string, off: PluginId[] = []) {
   const words = plain(query).split(/\s+/).filter(Boolean);
-  return CATALOGUE.map((g) => ({
+  return catalogue(off).map((g) => ({
     group: g.group,
     entries: g.entries.filter((e) => {
       const text = plain(`${e.name ?? e.label} ${e.label} ${e.desc ?? ""} ${g.group}`);
@@ -91,7 +91,7 @@ export function Library({ screen, selected, icons, onPut, onClear }: Props) {
   }
 
   const knob = selected?.kind === "knob";
-  const groups = search(query);
+  const groups = search(query, screen.plugins_off);
 
   const filter = (next: string) => {
     // si misura adesso, comprese le animazioni a metà: si riparte da dove le cose si vedono

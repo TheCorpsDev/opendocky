@@ -1,12 +1,14 @@
 //! Quello che la finestra deve mostrare: le stesse immagini dei tasti inviate al dispositivo
 //! (solo più grandi) e i nomi di tasti tondi e manopole.
 
+use std::collections::BTreeSet;
 use std::io::Cursor;
 
 use base64::Engine;
 use serde::Serialize;
 
 use crate::{
+    plugins::{self, DiscordOp},
     edit::Location,
     icons,
     model::{Action, ImageFit, Key, Profile, Rotate, Screensaver, TitlePosition, WindowOp, MouseOp, BUTTONS, KNOBS, LCD_KEYS},
@@ -34,6 +36,10 @@ pub struct Screen {
     pub orbital_url: String,
     /// Indirizzo e chiave ci sono; la chiave non arriva mai alla finestra.
     pub orbital_connected: bool,
+    /// I plugin spenti.
+    pub plugins_off: Vec<String>,
+    pub discord_mute: Vec<String>,
+    pub discord_deafen: Vec<String>,
     pub page: usize,
     pub pages: usize,
     /// Per ogni pagina i colori dei suoi 6 tasti, in ordine di lettura.
@@ -142,12 +148,13 @@ pub struct FolderEntry {
 }
 
 /// Quello che sul tasto non dipende dal suo aspetto: `page` (da zero) e `pages` per l'indicatore.
-pub fn overlay_for(key: Option<&Key>, page: usize, pages: usize, on: bool) -> Overlay {
+pub fn overlay_for(key: Option<&Key>, page: usize, pages: usize, on: bool, plugins_off: &BTreeSet<String>) -> Overlay {
     let action = key.map(|k| &k.action);
     Overlay {
         folder_badge: matches!(action, Some(Action::OpenFolder { .. })) && !key.is_some_and(|k| k.hide_badge),
         page: matches!(action, Some(Action::PageIndicator)).then_some((page + 1, pages)),
         on,
+        off: action.is_some_and(|a| plugins::switched_off(a, plugins_off).is_some()),
         wall: None,
     }
 }
@@ -185,7 +192,7 @@ pub fn screen(library: &Library, nav: &Nav, renderer: &Renderer, dark: bool, lit
         .iter()
         .enumerate()
         .map(|(i, key)| {
-            let mut overlay = overlay_for(*key, nav.page, profile.pages.len(), lit[i]);
+            let mut overlay = overlay_for(*key, nav.page, profile.pages.len(), lit[i], &library.settings.plugins_off);
             overlay.wall = nav.wall(library).map(|wall| (wall.to_string(), i));
             let image = renderer.key(*key, &overlay, PREVIEW_SIZE);
             key_view(profile, *key, data_uri(&image))
@@ -263,6 +270,9 @@ pub fn screen(library: &Library, nav: &Nav, renderer: &Renderer, dark: bool, lit
         screensaver_minutes: library.settings.screensaver_minutes,
         orbital_url: library.settings.orbital_url.clone(),
         orbital_connected: !library.settings.orbital_url.is_empty() && !library.settings.orbital_key.is_empty(),
+        plugins_off: library.settings.plugins_off.iter().cloned().collect(),
+        discord_mute: library.settings.discord_mute.clone(),
+        discord_deafen: library.settings.discord_deafen.clone(),
         profiles: library
             .profiles
             .iter()
@@ -352,6 +362,8 @@ fn describe(profile: &Profile, action: &Action) -> String {
         Action::Clock => "Mostra l'ora e la data".into(),
         Action::NowPlaying { .. } => "Mostra il brano in ascolto; play/pausa".into(),
         Action::Claude => "Mostra le sessioni di Claude Code".into(),
+        Action::Discord { op: DiscordOp::Mute } => "Discord: muto".into(),
+        Action::Discord { op: DiscordOp::Deafen } => "Discord: audio".into(),
         Action::Spotify { op, .. } => match op {
             spotify::Op::Shuffle => "Spotify: casuale",
             spotify::Op::Repeat => "Spotify: ripeti",
@@ -512,9 +524,9 @@ mod tests {
     #[test]
     fn the_folder_symbol_can_be_hidden() {
         let mut key = Key { action: Action::OpenFolder { folder: "a".into() }, ..Default::default() };
-        assert!(overlay_for(Some(&key), 0, 1, false).folder_badge);
+        assert!(overlay_for(Some(&key), 0, 1, false, &Default::default()).folder_badge);
         key.hide_badge = true;
-        assert!(!overlay_for(Some(&key), 0, 1, false).folder_badge);
+        assert!(!overlay_for(Some(&key), 0, 1, false, &Default::default()).folder_badge);
     }
 
     #[test]

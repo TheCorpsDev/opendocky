@@ -1,12 +1,12 @@
-import type { Action, MouseOp, Rotate, Screen, SettingsPage, SpotifyOp, WindowOp } from "./types";
+import type { Action, DiscordOp, MouseOp, PluginId, Rotate, Screen, SettingsPage, SpotifyOp, WindowOp } from "./types";
 
 export type ActionType = Action["type"];
 
 export interface Entry {
   /** Assente per le voci che si possono solo girare (volume sulle manopole). */
   type?: ActionType;
-  /** Per le azioni sulle finestre, sul mouse e di Spotify: ognuna ha la sua voce. */
-  op?: WindowOp | MouseOp | SpotifyOp;
+  /** Per le azioni sulle finestre, sul mouse, di Spotify e di Discord: ognuna ha la sua voce. */
+  op?: WindowOp | MouseOp | SpotifyOp | DiscordOp;
   /** La finestra in primo piano invece di quella dell'app del controllo. */
   front?: boolean;
   /** Per le Impostazioni di Windows: ogni pagina ha la sua voce. */
@@ -46,7 +46,14 @@ export const TURNABLE: ActionType[] = ["mouse", "hotkey", "media", "page_next", 
 /** Di Spotify, su una manopola ha senso solo saltare nel brano. */
 export const turnable = (e: Entry) => e.type !== "spotify" || e.op === "forward" || e.op === "back";
 
-export const CATALOGUE: { group: string; entries: Entry[] }[] = [
+export interface Group {
+  group: string;
+  /** Il plugin che porta queste azioni: spento, escono dal catalogo. */
+  plugin?: PluginId;
+  entries: Entry[];
+}
+
+export const CATALOGUE: Group[] = [
   {
     group: "Sistema",
     entries: [
@@ -83,6 +90,7 @@ export const CATALOGUE: { group: string; entries: Entry[] }[] = [
   },
   {
     group: "Spotify",
+    plugin: "spotify",
     entries: [
       { type: "spotify", op: "shuffle", label: "Casuale di Spotify", name: "Casuale", desc: "La riproduzione casuale, con lo stato sul tasto", icon: "shuffle", color: "#14502A" },
       { type: "spotify", op: "repeat", label: "Ripeti di Spotify", name: "Ripeti", desc: "Spento, tutto o questo brano, con lo stato sul tasto", icon: "rotate", color: "#14502A" },
@@ -94,11 +102,21 @@ export const CATALOGUE: { group: string; entries: Entry[] }[] = [
     ],
   },
   {
+    group: "Discord",
+    plugin: "discord",
+    entries: [
+      { type: "discord", op: "mute", label: "Muto di Discord", name: "Muto", desc: "Preme la scorciatoia scelta nel plugin", icon: "mic", color: "#4752C4" },
+      { type: "discord", op: "deafen", label: "Audio di Discord", name: "Audio", desc: "Non senti più nessuno, e viceversa", icon: "headphones", color: "#4752C4" },
+    ],
+  },
+  {
     group: "Claude Code",
+    plugin: "claude",
     entries: [{ type: "claude", label: "Sessioni di Claude", desc: "Quante lavorano e quante ti aspettano; premendolo le segni come viste", icon: "spark", color: "#B4532A", lcd: true }],
   },
   {
     group: "Orbital",
+    plugin: "orbital",
     entries: [{ type: "orbital", label: "Orbital", desc: "PR aperte, controlli falliti, Dependabot o task; premendolo apre Orbital", icon: "orbit", color: "#2346D6", lcd: true }],
   },
   {
@@ -169,6 +187,16 @@ export const CATALOGUE: { group: string; entries: Entry[] }[] = [
   },
 ];
 
+/** Il catalogo senza i plugin spenti; `keep` tiene il gruppo della voce già scelta. */
+export function catalogue(off: PluginId[], keep?: string): Group[] {
+  return CATALOGUE.filter((g) => !g.plugin || !off.includes(g.plugin) || g.entries.some((e) => entryValue(e) === keep));
+}
+
+/** Il plugin di un'azione, se ne ha uno. */
+export function pluginOf(action: Action): PluginId | undefined {
+  return CATALOGUE.find((g) => g.plugin && g.entries.some((e) => e.type === action.type))?.plugin;
+}
+
 /** La voce del catalogo di un'azione già messa. */
 export function entryOf(action: Action): Entry | undefined {
   const entries = CATALOGUE.flatMap((g) => g.entries).filter((e) => e.type && entryValue(e) === choice(action));
@@ -185,7 +213,7 @@ export function entryValue(e: { type?: string; op?: string; front?: boolean; pag
 /** Il valore della voce dell'elenco che corrisponde a un'azione. */
 export function choice(action: Action): string {
   if (action.type === "window") return entryValue(action);
-  return action.type === "mouse" || action.type === "open_settings" || action.type === "spotify" ? entryValue(action) : action.type;
+  return action.type === "mouse" || action.type === "open_settings" || action.type === "spotify" || action.type === "discord" ? entryValue(action) : action.type;
 }
 
 export const MEDIA: [string, string][] = [
@@ -203,12 +231,15 @@ export function fresh(value: string, screen: Screen): Action {
   if (value.startsWith("mouse:")) return { type: "mouse", op: value.slice(6) as MouseOp, amount: 1, x: 0, y: 0 };
   const [kind, op] = value.split(":");
   if (kind === "spotify") return { type: "spotify", op: op as SpotifyOp };
+  if (kind === "discord") return { type: "discord", op: op as DiscordOp };
   if (kind === "open_settings") return { type: "open_settings", page: op as SettingsPage };
   if (kind === "window" || kind === "front") return { type: "window", op: op as WindowOp, path: "", name: "", front: kind === "front" };
   const type = value as ActionType;
   switch (type) {
     case "spotify":
       return { type, op: "shuffle" };
+    case "discord":
+      return { type, op: "mute" };
     case "orbital":
       return { type, show: "pull_requests" };
     case "now_playing":

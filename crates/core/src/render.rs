@@ -72,6 +72,8 @@ pub struct Overlay {
     pub page: Option<(usize, usize)>,
     /// L'interruttore del tasto è acceso.
     pub on: bool,
+    /// L'azione del tasto è di un plugin spento.
+    pub off: bool,
     /// Sfondo unico e posto del tasto (0-5): se ne disegna la porzione.
     pub wall: Option<(String, usize)>,
 }
@@ -81,6 +83,8 @@ pub struct Overlay {
 const WALL_GAP: (f32, f32) = (0.2645, 0.21);
 const EMBLEM: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 427 268"><rect width="427" height="268" fill="#030304"/><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF4D3D"/><stop offset="1" stop-color="#FF9F38"/></linearGradient></defs><g fill="none" stroke="url(#g)" stroke-linecap="round"><circle cx="213" cy="134" r="104" stroke-width="22" stroke-dasharray="470 184" transform="rotate(128 213 134)"/><circle cx="213" cy="134" r="62" stroke-width="18" stroke-dasharray="250 140" transform="rotate(310 213 134)"/></g><circle cx="213" cy="134" r="20" fill="#E9EBF1"/><rect x="206" y="12" width="14" height="44" rx="7" fill="#FF9F38"/></svg>"##;
 const MUTED_COLOR: &str = "#A3262A";
+/// Sopra un tasto di un plugin spento: scurito, con scritto perché non fa niente.
+const OFF_VEIL: &str = r##"<rect width="64" height="64" fill="#000" fill-opacity="0.66"/><rect x="11" y="24" width="42" height="16" rx="8" fill="#000" fill-opacity="0.8"/><text x="32" y="35.5" text-anchor="middle" font-family="Segoe UI, sans-serif" font-weight="600" font-size="9.5" fill="#c9cfdd">Spento</text>"##;
 /// Contorno scuro di scritte e icone, per leggerle sopra qualsiasi sfondo.
 const HALO: &str = r##" paint-order="stroke" stroke="#000" stroke-opacity="0.65" stroke-width="2.6" stroke-linejoin="round""##;
 
@@ -309,6 +313,7 @@ impl Renderer {
 
         if let Action::Spotify { op, .. } = key.action
             && op.shows_state()
+            && !overlay.off
         {
             let state = *self.spotify.lock().unwrap_or_else(|e| e.into_inner());
             s.push_str(&spotify_face(op, state, walled));
@@ -319,7 +324,7 @@ impl Renderer {
             return s;
         }
 
-        if key.action == Action::Claude {
+        if key.action == Action::Claude && !overlay.off {
             let sessions = *self.claude.lock().unwrap_or_else(|e| e.into_inner());
             s.push_str(&claude_face(sessions, walled));
             if overlay.folder_badge {
@@ -329,7 +334,9 @@ impl Renderer {
             return s;
         }
 
-        if let Action::Orbital { show } = key.action {
+        if let Action::Orbital { show } = key.action
+            && !overlay.off
+        {
             let status = self.orbital.lock().unwrap_or_else(|e| e.into_inner()).clone();
             s.push_str(&orbital_face(status.as_ref(), show, walled));
             if overlay.folder_badge {
@@ -424,6 +431,9 @@ impl Renderer {
 
         if overlay.folder_badge {
             s.push_str(&folder_badge());
+        }
+        if overlay.off {
+            s.push_str(OFF_VEIL);
         }
         s.push_str("</svg>");
         s
@@ -1197,5 +1207,13 @@ mod tests {
         assert!(shuffle.get_pixel(2, 30)[1] > shuffle.get_pixel(2, 30)[2]);
         assert!(repeat.get_pixel(2, 30)[2] > repeat.get_pixel(2, 30)[1]);
         assert_ne!(shuffle, unknown);
+    }
+
+    #[test]
+    fn a_key_of_a_switched_off_plugin_looks_off() {
+        let r = Renderer::new(std::env::temp_dir());
+        let key = Key { action: Action::Claude, title: "Claude".into(), ..Default::default() };
+        let at = |off| r.key(Some(&key), &Overlay { off, ..Default::default() }, 64);
+        assert_ne!(at(false), at(true));
     }
 }

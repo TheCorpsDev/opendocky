@@ -72,6 +72,13 @@ Folders hold six more keys. Profiles can switch automatically when an app comes 
 
 ![Inside a folder](docs/img/folder.png)
 
+Spotify, Discord, Orbital and Claude Code are **plugins**: the Plugin section turns them on and off and holds
+their settings. When a plugin is off its actions leave the catalogue and its keys stay, marked as off. They are
+built into the app, so there is nothing to download.
+
+**Discord** has two keys, mute and deafen, that press a shortcut you choose: add it in Discord (Keybinds) and
+enter the same one in the plugin. The key does not show whether you are muted.
+
 Keys can also show **counts from Orbital** (a personal GitHub dashboard): open pull requests, failing
 checks, Dependabot updates or tasks. It needs your Orbital address and a read-only key.
 
@@ -151,8 +158,8 @@ Interrupting Claude sends no signal, so that session shows as working for up to 
 ## Coming next
 
 - More live information on the keys (server status)
-- Ready-made actions for popular apps (Spotify, Discord, browsers, VS Code)
-- Plugins, later
+- Ready-made actions for more apps (browsers, VS Code)
+- Third-party plugins, later
 
 ## Development
 
