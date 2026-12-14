@@ -322,10 +322,11 @@ dialog.apps li button:hover, dialog.apps li button:focus-visible { background: v
 /* a riposo è sottile, per leggere il livello con un colpo d'occhio; usandola si ingrandisce */
 .halo.on { opacity: 1; }
 .halo path { fill: none; stroke-linecap: round; }
-.halo .track { stroke: rgba(255,255,255,0.1); stroke-width: 0.7; transition: stroke-width 0.25s; }
+/* a riposo il grigio è più chiaro: su un'app che non usa l'audio è l'unica cosa che si vede */
+.halo .track { stroke: rgba(255,255,255,0.24); stroke-width: 0.7; transition: stroke 0.25s, stroke-width 0.25s; }
 /* stessa durata e curva del pallino, così non si separano mentre si muovono */
 .halo .val { stroke: var(--accent); stroke-width: 0.7; transition: stroke-dashoffset 0.12s cubic-bezier(0.2, 0.8, 0.2, 1), stroke 0.3s, stroke-width 0.25s; }
-.halo.show .track { stroke-width: 2.4; }
+.halo.show .track { stroke: rgba(255,255,255,0.1); stroke-width: 2.4; }
 .halo.show .val { stroke-width: 2.8; }
 .knob.dragging .rotor { transition: none; }
 .knob.dragging .halo .val { transition: stroke-width 0.25s; }
