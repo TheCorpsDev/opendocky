@@ -9,6 +9,8 @@ const SHIFT_MS = 220;
 const DROP_MS = 200;
 /** Se la schermata nuova non arriva, dopo questo tempo si torna a com'era. */
 const GIVE_UP_MS = 800;
+/** Fermandosi così tanto su una miniatura si apre quella pagina (come in `styles.css`). */
+const DWELL_MS = 700;
 const EASE = "cubic-bezier(0.2, 0.8, 0.2, 1)";
 
 /**
@@ -39,6 +41,15 @@ interface Options {
     /** `true` se quell'elemento si può portare fuori. */
     can: (from: number) => boolean;
     onDrop: (from: number, place: HTMLElement) => void;
+    /** Fermandosi su certi posti si apre un'altra schermata: da lì si porta una copia. */
+    carry?: {
+      opens: (place: HTMLElement) => boolean;
+      open: (place: HTMLElement) => void;
+      /** Dove si può lasciare la copia. */
+      selector: string;
+      /** `null`: lasciata nel vuoto o annullata. */
+      onDrop: (from: number, place: HTMLElement | null) => void;
+    };
   };
 }
 
@@ -106,13 +117,56 @@ export function useDrag({ mode, onDrop, version, disabled, outside }: Options) {
     const startX = e.clientX;
     const startY = e.clientY;
     let current: Drag | null = null;
+    const picture = nodes.current[index]?.querySelector("img")?.src;
+    /** La copia che segue il puntatore dopo aver aperto un'altra schermata. */
+    let copy: HTMLImageElement | null = null;
+    let dwelling: HTMLElement | null = null;
+    let dwell = 0;
 
+    const find = (x: number, y: number, selector: string) =>
+      document.elementsFromPoint(x, y).map((e) => e.closest<HTMLElement>(selector)).find(Boolean) ?? null;
+    const follow = (x: number, y: number) => {
+      if (copy) copy.style.translate = `${x - origin.width / 2}px ${y - origin.height / 2}px`;
+    };
+    const wait = (next: HTMLElement | null, x: number, y: number) => {
+      if (next === dwelling) return;
+      window.clearTimeout(dwell);
+      dwelling?.removeAttribute("data-wait");
+      dwelling = next;
+      if (!next || !away.current?.carry?.opens(next)) return;
+      next.setAttribute("data-wait", "");
+      dwell = window.setTimeout(() => {
+        next.removeAttribute("data-wait");
+        const carry = away.current?.carry;
+        if (!carry?.opens(next)) return;
+        if (!copy) {
+          // l'elemento vero torna al suo posto e mostra la schermata nuova
+          copy = document.createElement("img");
+          copy.className = "carried";
+          copy.alt = "";
+          if (picture) copy.src = picture;
+          copy.style.width = `${origin.width}px`;
+          copy.style.height = `${origin.height}px`;
+          document.body.appendChild(copy);
+          follow(x, y);
+          setDrag(null);
+        }
+        carry.open(next);
+      }, DWELL_MS);
+    };
     const over = (next: HTMLElement | null) => {
       place.current?.removeAttribute("data-over");
       next?.setAttribute("data-over", "");
       place.current = next;
     };
     const move = (event: PointerEvent) => {
+      if (copy) {
+        follow(event.clientX, event.clientY);
+        const zone = find(event.clientX, event.clientY, away.current?.carry?.selector ?? "");
+        over(zone);
+        wait(zone, event.clientX, event.clientY);
+        return;
+      }
       const x = mode === "list" ? 0 : event.clientX - startX;
       const y = event.clientY - startY;
       if (!current && Math.hypot(event.clientX - startX, y) < THRESHOLD) return;
@@ -123,10 +177,9 @@ export function useDrag({ mode, onDrop, version, disabled, outside }: Options) {
       // nello scambio, lasciare lontano da tutti non fa niente
       if (mode === "swap" && distance[to] > slots.current[to].width * 0.75) to = index;
       // l'elemento trascinato sta sotto il puntatore: si guarda tutto quello che c'è in quel punto
-      const zone = away.current?.can(index)
-        ? document.elementsFromPoint(event.clientX, event.clientY).map((e) => e.closest<HTMLElement>(away.current!.selector)).find(Boolean)
-        : null;
-      over(zone ?? null);
+      const zone = away.current?.can(index) ? find(event.clientX, event.clientY, away.current.selector) : null;
+      over(zone);
+      wait(zone, event.clientX, event.clientY);
       if (zone) to = index;
       current = { from: index, to, x, y, phase: "drag" };
       setDrag(current);
@@ -137,6 +190,10 @@ export function useDrag({ mode, onDrop, version, disabled, outside }: Options) {
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", cancel);
       window.removeEventListener("blur", cancel);
+      window.removeEventListener("keydown", escape);
+      window.clearTimeout(dwell);
+      dwelling?.removeAttribute("data-wait");
+      copy?.remove();
       document.body.style.cursor = "";
       document.body.style.userSelect = "";
     };
@@ -144,6 +201,10 @@ export function useDrag({ mode, onDrop, version, disabled, outside }: Options) {
       end();
       over(null);
       setDrag(null);
+      if (copy) away.current?.carry?.onDrop(index, null);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") cancel();
     };
     const up = () => {
       end();
@@ -154,6 +215,7 @@ export function useDrag({ mode, onDrop, version, disabled, outside }: Options) {
       const { from, to } = current;
       const zone = place.current;
       over(null);
+      if (copy) return away.current?.carry?.onDrop(from, zone);
       if (zone && away.current) {
         // resta dov'è finché arriva la schermata nuova
         setDrag({ ...current, to: from, phase: "settled" });
@@ -178,6 +240,7 @@ export function useDrag({ mode, onDrop, version, disabled, outside }: Options) {
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", cancel);
     window.addEventListener("blur", cancel);
+    window.addEventListener("keydown", escape);
   };
 
   const style = (index: number): CSSProperties | undefined => {

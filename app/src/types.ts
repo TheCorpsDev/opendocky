@@ -169,8 +169,8 @@ export type Command =
   | { type: "set_default_profile"; profile: string }
   | { type: "move_profile"; profile: string; to: number }
   | { type: "swap"; at: Location; a: Target; b: Target }
-  /** Un tasto in un'altra pagina (da 0); `to: null` = in una nuova. */
-  | { type: "move_key"; at: Location; key: number; to: number | null }
+  /** Un tasto in un'altra pagina (da 0); `to: null` = in una nuova; con `slot` i due si scambiano. */
+  | { type: "move_key"; at: Location; key: number; to: number | null; slot: number | null }
   | { type: "set_wall"; at: Location; wall: string | null }
   | { type: "set_popup_over_games"; on: boolean }
   | { type: "set_check_updates"; on: boolean }

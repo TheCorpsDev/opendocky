@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type DragEvent, type PointerEvent } from "react";
 
-import type { Control, Level, Screen, Target } from "../types";
+import type { Control, Level, Location, Screen, Target } from "../types";
 import { useDrag } from "../useDrag";
 import type { Motion } from "../useEngine";
 
@@ -154,29 +154,60 @@ interface Props {
   /** Un controllo trascinato su un altro dello stesso genere. */
   onSwap: (a: Target, b: Target) => void;
   /** Un tasto lasciato su un'altra pagina; `null` = una nuova. */
-  onMoveKey?: (key: number, page: number | null) => void;
+  onMoveKey?: (at: Location, key: number, page: number | null, slot: number | null) => void;
+  /** Apre una pagina mentre si trascina un tasto. */
+  onOpenPage?: (page: number) => void;
 }
 
-export function Device({ screen, motion, selected, onSelect, onRun, onTurn, level, dials, onDropImage, onSwap, onMoveKey }: Props) {
+/** La pagina di una miniatura; `null` = il «+». */
+const pageOf = (place: HTMLElement) => (place.dataset.pageDrop === "new" ? null : Number(place.dataset.pageDrop));
+
+export function Device({ screen, motion, selected, onSelect, onRun, onTurn, level, dials, onDropImage, onSwap, onMoveKey, onOpenPage }: Props) {
   const pressed = (id: string) => (motion.pressed.has(id) ? " down" : "");
   const lcd = screen.dark && !screen.picture ? 0 : 0.25 + (screen.brightness / 100) * 0.85;
   // cambiando pagina, cartella o profilo i tasti si ribaltano: la faccia è un elemento nuovo
   const where = `${screen.profile}/${screen.page}/${screen.folder_ids.join("/")}`;
   // le manopole si spostano prendendole dal centro: dalla ghiera girano
   const knobs = useDrag({ mode: "swap", version: screen, onDrop: (a, b) => onSwap({ kind: "knob", index: a }, { kind: "knob", index: b }) });
+  /** Da dove viene il tasto portato su un'altra pagina. */
+  const carried = useRef<Location | null>(null);
   const keys = useDrag({
     mode: "swap",
     version: screen,
     onDrop: (a, b) => onSwap({ kind: "key", index: a }, { kind: "key", index: b }),
     // un tasto si può lasciare anche sulla miniatura di un'altra pagina, o sul «+»
     outside: onMoveKey && {
-      selector: "[data-page-drop]:not(:disabled)",
+      selector: "[data-page-drop]:not(:disabled):not([aria-current])",
       // un tasto vuoto non ha niente da portare
       can: (i) => {
         const k = screen.keys[i];
         return screen.folders.length === 0 && !!k && !!(k.title || k.icon || k.color || k.has_image || k.double || k.hold || k.press.type !== "none");
       },
-      onDrop: (i, place) => onMoveKey(i, place.dataset.pageDrop === "new" ? null : Number(place.dataset.pageDrop)),
+      onDrop: (i, place) => onMoveKey(screen.location, i, pageOf(place), null),
+      carry: onOpenPage && {
+        opens: (place) => {
+          const page = place.dataset.pageDrop;
+          return page !== undefined && page !== "new" && Number(page) !== screen.page;
+        },
+        open: (place) => {
+          carried.current ??= screen.location;
+          onOpenPage(Number(place.dataset.pageDrop));
+        },
+        selector: "[data-page-drop]:not(:disabled), [data-control^='key:']",
+        onDrop: (i, place) => {
+          const from = carried.current;
+          carried.current = null;
+          // nel frattempo può essere cambiato il profilo
+          if (!from || from.profile !== screen.profile) return;
+          if (!place) return onOpenPage(from.page);
+          const slot = place.dataset.control ? Number(place.dataset.control.split(":")[1]) : null;
+          const page = slot !== null ? screen.page : pageOf(place);
+          if (page !== from.page) return onMoveKey(from, i, page, slot);
+          // di nuovo sulla pagina di partenza: è uno scambio come gli altri
+          if (slot === null) return onOpenPage(from.page);
+          if (slot !== i) onSwap({ kind: "key", index: i }, { kind: "key", index: slot });
+        },
+      },
     },
   });
   const buttons = useDrag({ mode: "swap", version: screen, onDrop: (a, b) => onSwap({ kind: "button", index: a }, { kind: "button", index: b }) });

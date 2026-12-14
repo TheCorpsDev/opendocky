@@ -289,7 +289,7 @@ impl Controller {
             }
             Command::AddPage { profile } => self.add_page(profile, &mut out),
             Command::Swap { at, a, b } => self.swap(at, a, b, &mut out),
-            Command::MoveKey { at, key, to } => self.move_key(at, key, to, &mut out),
+            Command::MoveKey { at, key, to, slot } => self.move_key(at, key, to, slot, &mut out),
             Command::MovePage { profile, from, to } => self.move_page(profile, from, to, &mut out),
             Command::RemovePage { profile, page } => self.remove_page(profile, page, &mut out),
             Command::NewFolder { at, target, trigger } => self.new_folder(at, target, trigger, &mut out),
@@ -565,10 +565,11 @@ impl Controller {
         out.push(Out::Redraw);
     }
 
-    /// Si resta sulla pagina di partenza, per spostare anche gli altri.
-    fn move_key(&mut self, at: Location, key: usize, to: Option<usize>, out: &mut Vec<Out>) {
-        let place = |_: &usize| at.clone();
-        let Some(page) = self.change_profile(&at.profile, |p| edit::move_key(p, &at, key, to), place, out) else { return };
+    /// Non cambia pagina: ci pensa la finestra. Annullando si torna dove si stava guardando: con un
+    /// posto scelto è la pagina di arrivo, altrimenti quella di partenza.
+    fn move_key(&mut self, at: Location, key: usize, to: Option<usize>, slot: Option<usize>, out: &mut Vec<Out>) {
+        let place = |page: &usize| Location { page: if slot.is_some() { *page } else { at.page }, ..at.clone() };
+        let Some(page) = self.change_profile(&at.profile, |p| edit::move_key(p, &at, key, to, slot), place, out) else { return };
         out.push(Out::Log(format!("«Tasto {}» spostato nella pagina «{}»\tCtrl+Z per annullare", key + 1, page + 1)));
         self.wake_for_window(out);
         out.push(Out::Redraw);
@@ -2080,11 +2081,18 @@ mod tests {
         let pages = |c: &Controller| c.library.profiles.iter().find(|p| p.id == id).unwrap().pages.clone();
         let before = pages(&c);
         let at = Location { profile: id.clone(), page: 0, folder: None };
-        let out = c.command(Command::MoveKey { at, key: 0, to: None }, 0);
+        let out = c.command(Command::MoveKey { at, key: 0, to: None, slot: None }, 0);
         assert!(out.contains(&Out::Redraw) && out.contains(&Out::SaveProfile(id.clone())));
         assert_eq!(pages(&c).len(), before.len() + 1);
         assert_eq!((c.nav.page, &pages(&c)[before.len()].keys[0]), (0, &before[0].keys[0]));
         c.command(Command::Undo, 0);
+        assert_eq!(pages(&c), before);
+
+        // lo scambio tra due pagine si annulla anch'esso in un colpo
+        let at = Location { profile: id.clone(), page: 0, folder: None };
+        c.command(Command::MoveKey { at, key: 0, to: Some(1), slot: Some(0) }, 5000);
+        assert_eq!((&pages(&c)[1].keys[0], &pages(&c)[0].keys[0]), (&before[0].keys[0], &before[1].keys[0]));
+        c.command(Command::Undo, 5000);
         assert_eq!(pages(&c), before);
     }
 }

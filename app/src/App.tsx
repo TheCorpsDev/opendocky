@@ -295,10 +295,14 @@ export function App() {
                     window.setTimeout(() => (swapped.current = null), 800);
                     send({ type: "swap", at: screen.location, a, b }).catch((e) => setError(String(e)));
                   }}
-                  onMoveKey={(key, to) => {
-                    // il posto resta vuoto: non c'è più niente da modificare lì
-                    if (selected?.kind === "key" && selected.index === key) setSelected(null);
-                    send({ type: "move_key", at: screen.location, key, to }).catch((e) => setError(String(e)));
+                  onMoveKey={(at, key, to, slot) => {
+                    // lì non c'è più quello che si stava modificando
+                    setSelected((s) => (s?.kind === "key" ? null : s));
+                    send({ type: "move_key", at, key, to, slot }).catch((e) => setError(String(e)));
+                  }}
+                  onOpenPage={(page) => {
+                    setSelected((s) => (s?.kind === "key" ? null : s));
+                    go(page, []);
                   }}
                   onDropImage={(target, file) => {
                     setSelected(target);
@@ -323,8 +327,8 @@ export function App() {
                     className="thumb"
                     aria-label={`Pagina ${i + 1}`}
                     aria-current={i === screen.page ? "page" : undefined}
-                    title={i === screen.page ? "Trascina per spostare la pagina" : "Trascina per spostare la pagina; portaci un tasto per metterlo qui"}
-                    data-page-drop={i === screen.page ? undefined : i}
+                    title={i === screen.page ? "Trascina per spostare la pagina" : "Trascina per spostare la pagina; portaci un tasto per metterlo qui, o fermati per aprirla e scegliere dove"}
+                    data-page-drop={i}
                     onClick={() => go(i, [])}
                   >
                     {colors.map((color, k) => (

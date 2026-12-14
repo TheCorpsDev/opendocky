@@ -104,7 +104,14 @@ pub enum Command {
     /// Scambia di posto due tasti della pagina (o cartella) in vista, o due tasti tondi.
     Swap { at: Location, a: Target, b: Target },
     /// Sposta un tasto in un'altra pagina (contate da 0); `to: None` = in una pagina nuova.
-    MoveKey { at: Location, key: usize, to: Option<usize> },
+    MoveKey {
+        at: Location,
+        key: usize,
+        to: Option<usize>,
+        /// Il posto scelto nella pagina di arrivo: quello che c'è si scambia.
+        #[serde(default)]
+        slot: Option<usize>,
+    },
     /// Il profilo che si usa quando davanti non c'è un'app con un suo profilo.
     SetDefaultProfile { profile: String },
     /// Sposta un profilo nella posizione `to` dell'elenco (contata da 0).
@@ -248,11 +255,15 @@ pub fn swap(profile: &mut Profile, at: &Location, a: Target, b: Target) -> Resul
     Ok(*profile != before)
 }
 
-/// Sposta un tasto in un'altra pagina, `None` = una nuova in fondo. Va nello stesso posto se è libero,
-/// altrimenti nel primo libero: un tasto che non si vede non viene mai toccato. Restituisce la pagina.
-pub fn move_key(profile: &mut Profile, at: &Location, key: usize, to: Option<usize>) -> Result<usize, String> {
+/// Sposta un tasto in un'altra pagina, `None` = una nuova in fondo. Con `slot` (il posto scelto) i due
+/// tasti si scambiano; senza, va nello stesso posto se è libero, altrimenti nel primo libero: un tasto
+/// che non si è visto non viene mai toccato. Restituisce la pagina.
+pub fn move_key(profile: &mut Profile, at: &Location, key: usize, to: Option<usize>, slot: Option<usize>) -> Result<usize, String> {
     if at.folder.is_some() {
         return Err("dalle cartelle i tasti non si spostano tra le pagine".into());
+    }
+    if slot.is_some_and(|slot| slot >= LCD_KEYS || to.is_none()) {
+        return Err("quel posto non esiste".into());
     }
     let free = |keys: &[Option<Key>; LCD_KEYS]| if keys.get(key)?.is_none() { Some(key) } else { keys.iter().position(Option::is_none) };
     if profile.pages.get(at.page).and_then(|p| p.keys.get(key)?.as_ref()).is_none() {
@@ -263,11 +274,12 @@ pub fn move_key(profile: &mut Profile, at: &Location, key: usize, to: Option<usi
         Some(to) if to == at.page => return Err("il tasto è già in quella pagina".into()),
         Some(to) => {
             let keys = &profile.pages.get(to).ok_or("la pagina non esiste più")?.keys;
-            (to, free(keys).ok_or_else(|| format!("la pagina {} è piena", to + 1))?)
+            let full = || format!("la pagina {} è piena: fermati sulla miniatura per aprirla e scegli il tasto da scambiare", to + 1);
+            (to, slot.or_else(|| free(keys)).ok_or_else(full)?)
         }
     };
     let moved = profile.pages[at.page].keys[key].take();
-    profile.pages[page].keys[slot] = moved;
+    profile.pages[at.page].keys[key] = std::mem::replace(&mut profile.pages[page].keys[slot], moved);
     Ok(page)
 }
 
@@ -1500,26 +1512,35 @@ mod tests {
         let (first, second) = (at(0), at(1));
 
         // stesso posto se libero, altrimenti il primo libero
-        assert_eq!(move_key(&mut profile, &first, 1, Some(1)), Ok(1));
-        assert_eq!(move_key(&mut profile, &first, 2, Some(1)), Ok(1));
+        assert_eq!(move_key(&mut profile, &first, 1, Some(1), None), Ok(1));
+        assert_eq!(move_key(&mut profile, &first, 2, Some(1), None), Ok(1));
         let titles = |p: &Profile, page: usize| p.pages[page].keys.each_ref().map(|k| k.as_ref().map(|k| k.title.clone()).unwrap_or_default());
         assert_eq!(titles(&profile, 1), ["due", "uno", "occupato", "", "", ""]);
         assert_eq!(titles(&profile, 0), ["", "", "", "", "", ""]);
 
         // in una pagina nuova
-        assert_eq!(move_key(&mut profile, &second, 2, None), Ok(2));
+        assert_eq!(move_key(&mut profile, &second, 2, None, None), Ok(2));
         assert_eq!(titles(&profile, 2)[2], "occupato");
 
         // una pagina piena non si tocca
         profile.pages[0].keys = std::array::from_fn(|_| key("pieno"));
         let before = profile.clone();
-        assert_eq!(move_key(&mut profile, &second, 0, Some(0)), Err("la pagina 1 è piena".into()));
-        assert!(move_key(&mut profile, &second, 0, Some(1)).is_err());
-        assert!(move_key(&mut profile, &second, 3, Some(2)).is_err());
-        assert!(move_key(&mut profile, &second, 0, Some(9)).is_err());
-        assert!(move_key(&mut profile, &second, 9, None).is_err());
+        assert_eq!(move_key(&mut profile, &second, 0, Some(0), None), Err("la pagina 1 è piena: fermati sulla miniatura per aprirla e scegli il tasto da scambiare".into()));
+        assert!(move_key(&mut profile, &second, 0, Some(1), None).is_err());
+        assert!(move_key(&mut profile, &second, 3, Some(2), None).is_err());
+        assert!(move_key(&mut profile, &second, 0, Some(9), None).is_err());
+        assert!(move_key(&mut profile, &second, 9, None, None).is_err());
         let inside = Location { folder: Some("x".into()), ..second.clone() };
-        assert!(move_key(&mut profile, &inside, 0, None).is_err());
+        assert!(move_key(&mut profile, &inside, 0, None, None).is_err());
+        assert!(move_key(&mut profile, &second, 0, Some(0), Some(6)).is_err());
+        assert!(move_key(&mut profile, &second, 0, None, Some(1)).is_err());
         assert_eq!(profile, before);
+
+        // con il posto scelto i due si scambiano, anche se la pagina è piena
+        assert_eq!(move_key(&mut profile, &second, 0, Some(0), Some(4)), Ok(0));
+        assert_eq!((titles(&profile, 0)[4].as_str(), titles(&profile, 1)[0].as_str()), ("due", "pieno"));
+        // e su un posto libero è un semplice spostamento
+        assert_eq!(move_key(&mut profile, &second, 0, Some(2), Some(5)), Ok(2));
+        assert_eq!((titles(&profile, 2)[5].as_str(), titles(&profile, 1)[0].as_str()), ("pieno", ""));
     }
 }

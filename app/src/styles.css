@@ -91,6 +91,11 @@ main { display: flex; flex-direction: column; align-items: stretch; min-height: 
 .pages .leave { animation: pane-in 0.18s ease; }
 /* un tasto trascinato ci sta passando sopra */
 .pages .thumb[data-over] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); scale: 1.2; }
+/* fermandosi, una barretta si riempie e poi la pagina si apre (la durata è in useDrag.ts) */
+.pages .thumb[data-wait]::after { content: ""; position: absolute; left: 4px; right: 4px; bottom: 2px; height: 3px; border-radius: 2px; background: var(--accent); transform-origin: left; animation: dwell 700ms linear forwards; }
+@keyframes dwell { from { scale: 0 1; } to { scale: 1 1; } }
+.carried { position: fixed; left: 0; top: 0; z-index: 100; pointer-events: none; border-radius: 10px; object-fit: cover; box-shadow: 0 12px 28px rgba(0,0,0,0.65), 0 0 0 2px var(--accent); opacity: 0.92; }
+.key[data-over] .glass { box-shadow: 0 0 0 0.14cqw #0a0a0c, 0 0 0 0.55cqw var(--accent), 0 0 2cqw var(--accent); }
 /* la × sta sulla pagina aperta; sulle altre compare passandoci sopra */
 .pages .del { position: absolute; top: -7px; right: -7px; display: grid; place-items: center; width: 17px; height: 17px; padding: 0; border-radius: 50%; border: 1px solid var(--line-2); background: var(--bg); color: var(--muted); opacity: 0; transition: opacity 120ms; }
 .pages .page:hover .del, .pages .page:focus-within .del, .pages [aria-current] + .del { opacity: 1; }
