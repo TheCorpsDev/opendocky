@@ -1,12 +1,12 @@
-import type { Action, MouseOp, Rotate, Screen, SettingsPage, WindowOp } from "./types";
+import type { Action, MouseOp, Rotate, Screen, SettingsPage, SpotifyOp, WindowOp } from "./types";
 
 export type ActionType = Action["type"];
 
 export interface Entry {
   /** Assente per le voci che si possono solo girare (volume sulle manopole). */
   type?: ActionType;
-  /** Per le azioni sulle finestre e sul mouse: ognuna ha la sua voce. */
-  op?: WindowOp | MouseOp;
+  /** Per le azioni sulle finestre, sul mouse e di Spotify: ognuna ha la sua voce. */
+  op?: WindowOp | MouseOp | SpotifyOp;
   /** La finestra in primo piano invece di quella dell'app del controllo. */
   front?: boolean;
   /** Per le Impostazioni di Windows: ogni pagina ha la sua voce. */
@@ -41,7 +41,10 @@ export const SCROLL: Rotate = {
 };
 
 /** Le azioni che ha senso ripetere a ogni scatto di una manopola. */
-export const TURNABLE: ActionType[] = ["mouse", "hotkey", "media", "page_next", "page_previous", "page_goto", "back", "switch_profile", "brightness"];
+export const TURNABLE: ActionType[] = ["mouse", "hotkey", "media", "page_next", "page_previous", "page_goto", "back", "switch_profile", "brightness", "spotify"];
+
+/** Di Spotify, su una manopola ha senso solo saltare nel brano. */
+export const turnable = (e: Entry) => e.type !== "spotify" || e.op === "forward" || e.op === "back";
 
 export const CATALOGUE: { group: string; entries: Entry[] }[] = [
   {
@@ -76,6 +79,18 @@ export const CATALOGUE: { group: string; entries: Entry[] }[] = [
       { type: "media", key: "next", cardOnly: true, label: "Successivo", desc: "Il brano dopo", icon: "next", color: GREY },
       { type: "media", key: "previous", cardOnly: true, label: "Precedente", desc: "Il brano prima", icon: "prev", color: GREY },
       { type: "media", label: "Tasto multimediale", desc: "Volume su e giù, stop, muto", icon: "mediakey", color: GREY },
+    ],
+  },
+  {
+    group: "Spotify",
+    entries: [
+      { type: "spotify", op: "shuffle", label: "Casuale di Spotify", name: "Casuale", desc: "La riproduzione casuale, con lo stato sul tasto", icon: "shuffle", color: "#14502A" },
+      { type: "spotify", op: "repeat", label: "Ripeti di Spotify", name: "Ripeti", desc: "Spento, tutto o questo brano, con lo stato sul tasto", icon: "rotate", color: "#14502A" },
+      { type: "spotify", op: "like", label: "Mi piace su Spotify", name: "Mi piace", desc: "Salva il brano in ascolto (o lo toglie, se c'era già)", icon: "heart", color: "#14502A" },
+      { type: "spotify", op: "back", label: "Indietro 15 secondi", name: "-15 s", desc: "Nel brano di Spotify; anche su una manopola", icon: "undo", color: "#14502A" },
+      { type: "spotify", op: "forward", label: "Avanti 15 secondi", name: "+15 s", desc: "Nel brano di Spotify; anche su una manopola", icon: "redo", color: "#14502A" },
+      { type: "spotify", op: "playlists", label: "Le mie playlist", name: "Mie playlist", desc: "Apre Spotify sulla tua sezione playlist", icon: "music", color: "#14502A" },
+      { type: "spotify", op: "open", label: "Playlist di Spotify", name: "Playlist", desc: "Apre una playlist, un album o un artista", icon: "list", color: "#14502A" },
     ],
   },
   {
@@ -170,7 +185,7 @@ export function entryValue(e: { type?: string; op?: string; front?: boolean; pag
 /** Il valore della voce dell'elenco che corrisponde a un'azione. */
 export function choice(action: Action): string {
   if (action.type === "window") return entryValue(action);
-  return action.type === "mouse" || action.type === "open_settings" ? entryValue(action) : action.type;
+  return action.type === "mouse" || action.type === "open_settings" || action.type === "spotify" ? entryValue(action) : action.type;
 }
 
 export const MEDIA: [string, string][] = [
@@ -187,10 +202,13 @@ export const MEDIA: [string, string][] = [
 export function fresh(value: string, screen: Screen): Action {
   if (value.startsWith("mouse:")) return { type: "mouse", op: value.slice(6) as MouseOp, amount: 1, x: 0, y: 0 };
   const [kind, op] = value.split(":");
+  if (kind === "spotify") return { type: "spotify", op: op as SpotifyOp };
   if (kind === "open_settings") return { type: "open_settings", page: op as SettingsPage };
   if (kind === "window" || kind === "front") return { type: "window", op: op as WindowOp, path: "", name: "", front: kind === "front" };
   const type = value as ActionType;
   switch (type) {
+    case "spotify":
+      return { type, op: "shuffle" };
     case "orbital":
       return { type, show: "pull_requests" };
     case "now_playing":

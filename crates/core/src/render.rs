@@ -19,6 +19,7 @@ use crate::{
 };
 use crate::claude::Sessions;
 use crate::orbital::{self, Count, Problem};
+use crate::spotify;
 
 /// Il disegno è su una griglia 64×64, poi scalata alla dimensione richiesta.
 const GRID: f32 = 64.0;
@@ -113,6 +114,8 @@ pub struct Renderer {
     orbital: Mutex<Option<orbital::Status>>,
     /// Le sessioni di Claude; `None`: Claude Code non è collegato.
     claude: Mutex<Option<Sessions>>,
+    /// Casuale e ripeti di Spotify; `None`: Spotify non c'è.
+    spotify: Mutex<Option<spotify::State>>,
 }
 
 impl Renderer {
@@ -127,7 +130,7 @@ impl Renderer {
             }
         }
         db.set_sans_serif_family("Segoe UI");
-        Self { options, images_dir: images_dir.into(), colors: Mutex::default(), output: Mutex::default(), walls: Mutex::default(), muted: Mutex::default(), time: Mutex::default(), playing: Mutex::default(), orbital: Mutex::default(), claude: Mutex::default() }
+        Self { options, images_dir: images_dir.into(), colors: Mutex::default(), output: Mutex::default(), walls: Mutex::default(), muted: Mutex::default(), time: Mutex::default(), playing: Mutex::default(), orbital: Mutex::default(), claude: Mutex::default(), spotify: Mutex::default() }
     }
 
     /// Immagine `size`×`size` del tasto; `None` è un tasto libero (nero).
@@ -182,6 +185,14 @@ impl Renderer {
         let mut current = self.claude.lock().unwrap_or_else(|e| e.into_inner());
         let changed = *current != sessions;
         *current = sessions;
+        changed
+    }
+
+    /// Segna cosa dice Spotify. `true` se cambia.
+    pub fn set_spotify(&self, state: Option<spotify::State>) -> bool {
+        let mut current = self.spotify.lock().unwrap_or_else(|e| e.into_inner());
+        let changed = *current != state;
+        *current = state;
         changed
     }
 
@@ -296,6 +307,18 @@ impl Renderer {
             }
         }
 
+        if let Action::Spotify { op, .. } = key.action
+            && op.shows_state()
+        {
+            let state = *self.spotify.lock().unwrap_or_else(|e| e.into_inner());
+            s.push_str(&spotify_face(op, state, walled));
+            if overlay.folder_badge {
+                s.push_str(&folder_badge());
+            }
+            s.push_str("</svg>");
+            return s;
+        }
+
         if key.action == Action::Claude {
             let sessions = *self.claude.lock().unwrap_or_else(|e| e.into_inner());
             s.push_str(&claude_face(sessions, walled));
@@ -322,6 +345,12 @@ impl Renderer {
         let title = shorten(&key.title);
         let title = match &clock {
             Some((_, date)) if title.is_empty() => date.clone(),
+            // le due frecce da sole non dicono di quanto si salta
+            _ if title.is_empty() => match key.action {
+                Action::Spotify { op: spotify::Op::Back, .. } => format!("-{} s", spotify::SEEK_SECONDS),
+                Action::Spotify { op: spotify::Op::Forward, .. } => format!("+{} s", spotify::SEEK_SECONDS),
+                _ => title,
+            },
             _ => title,
         };
         let position = if title.is_empty() { TitlePosition::Hidden } else { key.title_position };
@@ -639,6 +668,42 @@ fn now_playing(found: Option<&NowPlaying>, cover_only: bool, walled: bool, pixel
         }
     }
     s
+}
+
+/// Casuale o ripeti: verde se attivo, grigio se spento.
+fn spotify_face(op: spotify::Op, state: Option<spotify::State>, walled: bool) -> String {
+    let halo = if walled { HALO } else { "" };
+    let text = |y: u32, size: f32, color: &str, weight: u32, value: &str| {
+        format!(r##"<text x="32" y="{y}" text-anchor="middle" font-family="Segoe UI, sans-serif" font-weight="{weight}" font-size="{size}" fill="{color}"{halo}>{}</text>"##, escape(value))
+    };
+    let shuffle = op == spotify::Op::Shuffle;
+    let name = if shuffle { "Casuale" } else { "Ripeti" };
+    let (on, detail) = match state {
+        None => (false, "apri Spotify"),
+        Some(state) if shuffle => match state.shuffle {
+            spotify::Shuffle::Off => (false, "spenta"),
+            spotify::Shuffle::On => (true, "attiva"),
+            spotify::Shuffle::Smart => (true, "intelligente"),
+        },
+        Some(state) => match state.repeat {
+            spotify::Repeat::Off => (false, "spento"),
+            spotify::Repeat::All => (true, "tutto"),
+            spotify::Repeat::One => (true, "questo brano"),
+        },
+    };
+    let picture = icons::markup(if shuffle { "shuffle" } else { "rotate" }).map(|markup| icon(markup, 18.0, 7.0, 28.0, 1.8)).unwrap_or_default();
+    // la casuale intelligente si distingue a colpo d'occhio: viola, con la scintilla
+    let smart = shuffle && state.is_some_and(|s| s.shuffle == spotify::Shuffle::Smart);
+    let spark = smart.then(|| icons::markup("spark")).flatten().map(|markup| format!(r##"<g color="#c4a7ff">{}</g>"##, icon(markup, 46.0, 3.0, 15.0, 1.8))).unwrap_or_default();
+    let back = if walled { String::new() } else { background(if smart { "#2b1d4f" } else if on { "#10301d" } else { "#1E2230" }) };
+    let (picture, title, small) = if smart {
+        (format!(r##"<g color="#c4a7ff">{picture}</g>{spark}"##), "#fff", "#c4a7ff")
+    } else if on {
+        (format!(r##"<g color="#1ED760">{picture}</g>"##), "#fff", "#8fe0ae")
+    } else {
+        (format!(r##"<g opacity="0.5">{picture}</g>"##), "#c9cfdd", "#8b93a7")
+    };
+    format!("{back}{picture}{}{}", text(47, 10.0, title, 600, name), text(58, 8.0, small, 400, detail))
 }
 
 /// Il tasto di Claude: prima chi aspetta te, poi chi lavora.
@@ -1117,5 +1182,20 @@ mod tests {
         // blu se lavora, ambra se aspetta
         assert!(working.get_pixel(2, 30)[2] > working.get_pixel(2, 30)[0]);
         assert!(waiting.get_pixel(2, 30)[0] > waiting.get_pixel(2, 30)[2]);
+    }
+
+    #[test]
+    fn the_spotify_keys_turn_green_when_active() {
+        let renderer = Renderer::new("images");
+        let draw = |op| renderer.key(Some(&Key { action: Action::Spotify { op, link: String::new() }, ..Default::default() }), &Overlay::default(), 64);
+        let unknown = draw(spotify::Op::Shuffle);
+        renderer.set_spotify(Some(spotify::State { shuffle: spotify::Shuffle::Smart, repeat: spotify::Repeat::Off }));
+        let smart = draw(spotify::Op::Shuffle);
+        assert!(smart.get_pixel(2, 30)[2] > smart.get_pixel(2, 30)[1]);
+        renderer.set_spotify(Some(spotify::State { shuffle: spotify::Shuffle::On, repeat: spotify::Repeat::Off }));
+        let (shuffle, repeat) = (draw(spotify::Op::Shuffle), draw(spotify::Op::Repeat));
+        assert!(shuffle.get_pixel(2, 30)[1] > shuffle.get_pixel(2, 30)[2]);
+        assert!(repeat.get_pixel(2, 30)[2] > repeat.get_pixel(2, 30)[1]);
+        assert_ne!(shuffle, unknown);
     }
 }

@@ -3,7 +3,6 @@
 
 use std::{
     sync::{
-        Once,
         mpsc::{Sender, channel},
     },
     thread,
@@ -18,7 +17,7 @@ use windows::{
         Filters::{HttpBaseProtocolFilter, HttpCacheReadBehavior, HttpCookieUsageBehavior},
         HttpClient, HttpMethod, HttpRequestMessage, HttpStringContent,
     },
-    Win32::System::Com::{COINIT_MULTITHREADED, CoIncrementMTAUsage, CoInitializeEx},
+    Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx},
     core::HSTRING,
 };
 
@@ -56,12 +55,7 @@ pub fn check(url: &str, key: &str) -> Result<(), String> {
         return Err("salva prima l'indirizzo e la chiave".into());
     }
     let (url, key) = (url.to_string(), key.to_string());
-    // il thread della prova finisce subito: senza questo, con lui sparirebbe quello che Windows ha
-    // preparato (e che il programma tiene da parte), e la volta dopo si chiuderebbe di colpo
-    static KEEP: Once = Once::new();
-    KEEP.call_once(|| {
-        let _ = unsafe { CoIncrementMTAUsage() };
-    });
+    super::keep_com();
     let answer = thread::spawn(move || {
         let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
         ask(&url, &key, &[Count::Tasks])

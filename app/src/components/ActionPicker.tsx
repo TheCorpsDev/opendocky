@@ -3,7 +3,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useState } from "react";
 import { fill } from "../fill";
 
-import { CATALOGUE, choice, entryValue, fresh, MEDIA } from "../actions";
+import { CATALOGUE, choice, entryValue, fresh, MEDIA, turnable } from "../actions";
 import type { Action, Screen } from "../types";
 import { send } from "../commands";
 import { AppChooser } from "./AppChooser";
@@ -11,6 +11,7 @@ import { COLORS } from "./Appearance";
 import { PasswordInput } from "./PasswordInput";
 import { ColorPicker } from "./ColorPicker";
 import { Draft } from "./Draft";
+import { SpotifyLink } from "./SpotifyLink";
 import { Segments } from "./Appearance";
 
 interface Props {
@@ -19,7 +20,9 @@ interface Props {
   screen: Screen;
   onChange: (action: Action) => void;
   /** Azione insieme a nome e logo: solo per il gesto principale. */
-  onAssign?: (action: Action, title: string, image: string) => void;
+  onAssign?: (action: Action, title: string, image: string | null) => void;
+  /** Il tasto non ha un nome né un'immagine suoi: si possono riempire da soli. */
+  bare?: boolean;
   folders: FolderControls;
   /** L'app che questo controllo apre, se ne apre una: su quella agiscono le azioni sulla finestra. */
   app?: string;
@@ -41,7 +44,7 @@ export interface FolderControls {
   remove: (folder: string) => void;
 }
 
-export function ActionPicker({ label, action, screen, onChange, onAssign, folders, app, lcd, nested, step, only }: Props) {
+export function ActionPicker({ label, action, screen, onChange, onAssign, bare, folders, app, lcd, nested, step, only }: Props) {
   const soon = CATALOGUE.flatMap((g) => g.entries).find((e) => e.type === action.type)?.soon;
   return (
     <div className="field block">
@@ -59,7 +62,7 @@ export function ActionPicker({ label, action, screen, onChange, onAssign, folder
         <option value="none">Niente</option>
         {CATALOGUE.filter((g) => !only || g.entries.some((e) => e.type && only.includes(e.type))).map((g) => (
           <optgroup key={g.group} label={g.group}>
-            {g.entries.filter((e) => !e.cardOnly && (!only || (!!e.type && only.includes(e.type))) && !(nested && e.type === "open_folder") && !(step && e.type === "flow") && (lcd || !e.lcd || e.type === action.type)).map((e) => (
+            {g.entries.filter((e) => !e.cardOnly && (!only || (!!e.type && only.includes(e.type) && turnable(e))) && !(nested && e.type === "open_folder") && !(step && e.type === "flow") && (lcd || !e.lcd || e.type === action.type)).map((e) => (
               <option key={entryValue(e)} value={entryValue(e)} className={e.soon ? "soon" : undefined}>
                 {e.label}
                 {e.soon ? " (presto)" : ""}
@@ -68,19 +71,36 @@ export function ActionPicker({ label, action, screen, onChange, onAssign, folder
           </optgroup>
         ))}
       </select>
-      <Settings key={choice(action)} action={action} screen={screen} onChange={onChange} onAssign={onAssign} folders={folders} app={app} only={only} />
+      <Settings key={choice(action)} action={action} screen={screen} onChange={onChange} onAssign={onAssign} bare={bare} folders={folders} app={app} only={only} />
       {soon && <small className="muted">Si salva già, ma verrà eseguita in una fase successiva.</small>}
     </div>
   );
 }
 
 /** I valori propri di ogni azione. */
-function Settings({ action, screen, onChange, onAssign, folders, app, only }: Omit<Props, "label">) {
+function Settings({ action, screen, onChange, onAssign, bare, folders, app, only }: Omit<Props, "label">) {
   switch (action.type) {
     case "flow":
       return <Flow action={action} screen={screen} onChange={onChange} folders={folders} app={app} />;
     case "toggle":
       return <Toggle action={action} screen={screen} onChange={onChange} folders={folders} app={app} />;
+    case "spotify": {
+      const note = {
+        shuffle: "Come il pulsante di Spotify: spenta, casuale, casuale intelligente. Senza aprirlo; se è chiuso vicino all'orologio va solo su sì o no.",
+        repeat: "A ogni pressione: spento, tutto, questo brano. Senza aprire Spotify.",
+        like: "Spotify passa davanti un istante e poi torni dov'eri. Se il brano era già tra quelli che ti piacciono, lo toglie.",
+        back: "Senza aprire Spotify.",
+        forward: "Senza aprire Spotify.",
+        open: "Incolla il link preso con «Condividi»: playlist, album, artista o podcast. Spotify si apre lì.",
+        playlists: "Porta davanti Spotify (lo apre se è chiuso) sulla tua sezione playlist.",
+      }[action.op];
+      return (
+        <>
+          {action.op === "open" && <SpotifyLink action={action} bare={bare} onChange={onChange} onAssign={onAssign} />}
+          <p className="note">{note}</p>
+        </>
+      );
+    }
     case "claude":
       return (
         <p className="note">

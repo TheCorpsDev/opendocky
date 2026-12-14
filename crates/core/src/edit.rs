@@ -161,6 +161,10 @@ pub fn apply(profile: &mut Profile, at: &Location, target: Target, change: &Chan
         }
         if let Some(image) = image {
             changed |= apply(&mut next, at, target, &Change::Image(Some(image.clone())))?;
+            // la copertina di una playlist riempie il tasto: piccola sopra il nome non si vede
+            if matches!(action, Action::Spotify { .. }) {
+                changed |= apply(&mut next, at, target, &Change::ImageFit(ImageFit::Fill))?;
+            }
             // il colore di prima stava bene con l'icona di prima: si riparte da quello di base
             changed |= apply(&mut next, at, target, &Change::Color(None))?;
         }

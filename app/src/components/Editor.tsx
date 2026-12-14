@@ -33,7 +33,7 @@ export function Editor({ screen, at, target, tab, onTab, icons, onError }: Props
     [at.profile, at.page, at.folder, target.kind, target.index],
   );
   const action = (trigger: Gesture) => (value: Action) => edit({ field: "action", value: { trigger, action: value } });
-  const assign = (value: Action, title: string, image: string) => edit({ field: "assign", value: { trigger: "tap", action: value, title, image } });
+  const assign = (value: Action, title: string, image: string | null) => edit({ field: "assign", value: { trigger: "tap", action: value, title, image } });
 
   const run = (command: Command) => {
     send(command).catch((e) => onError(String(e)));
@@ -101,7 +101,7 @@ export function Editor({ screen, at, target, tab, onTab, icons, onError }: Props
       ) : (
         <>
           {target.kind === "knob" && <Rotation control={control!} edit={edit} screen={screen} folders={folders("tap")} />}
-          <ActionPicker label={target.kind === "knob" ? "Pressione" : "Tocco"} action={data.press} screen={screen} app={appName} onChange={action("tap")} onAssign={assign} folders={folders("tap")} lcd={target.kind === "key"} />
+          <ActionPicker label={target.kind === "knob" ? "Pressione" : "Tocco"} action={data.press} screen={screen} app={appName} onChange={action("tap")} onAssign={assign} bare={!!key && !key.title && !key.has_image} folders={folders("tap")} lcd={target.kind === "key"} />
           {target.kind !== "knob" && <ActionPicker label="Doppio tocco" action={data.double ?? NONE} screen={screen} app={appName} onChange={action("double")} folders={folders("double")} />}
           <ActionPicker label="Pressione lunga" action={data.hold ?? NONE} screen={screen} app={appName} onChange={action("hold")} folders={folders("hold")} />
           {data.double && <small className="muted">Con un doppio tocco impostato, il tocco singolo aspetta un attimo prima di partire.</small>}

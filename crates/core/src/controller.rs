@@ -471,6 +471,11 @@ impl Controller {
         self.execute(bound.tap.clone(), &bound, out);
     }
 
+    /// C'è in vista un tasto che mostra lo stato di Spotify.
+    pub fn shows_spotify(&self) -> bool {
+        self.nav.keys(&self.library).into_iter().flatten().any(|key| matches!(key.action, Action::Spotify { op, .. } if op.shows_state()))
+    }
+
     pub fn shows_claude(&self) -> bool {
         self.nav.keys(&self.library).into_iter().flatten().any(|key| key.action == Action::Claude)
     }
@@ -1190,6 +1195,7 @@ impl Controller {
                 | Action::NowPlaying { .. }
                 | Action::OpenMixer
                 | Action::OpenSettings { .. }
+                | Action::Spotify { .. }
                 | Action::Media { .. } => {
                     out.push(Out::Run(action))
                 }
@@ -1988,6 +1994,13 @@ mod tests {
         assert!(press(&mut c, 0, 0).contains(&Out::ClaudeSeen));
         c.command(Command::SetOrbital { url: "https://orbital.esempio.it".into(), key: None }, 0);
         assert!(press(&mut c, 1, 1000).contains(&Out::Run(Action::OpenUrl { url: "https://orbital.esempio.it/actions".into(), new_window: false })));
+
+        // i comandi di Spotify escono così come sono, anche come passaggi di un flusso
+        let shuffle = Action::Spotify { op: crate::spotify::Op::Shuffle, link: String::new() };
+        c.library.profiles[index].pages[0].keys[2] = Some(crate::model::Key { action: shuffle.clone(), ..Default::default() });
+        assert!(c.shows_spotify());
+        assert!(press(&mut c, 2, 2000).contains(&Out::Run(shuffle.clone())));
+        assert!(edit::check_steps(&c.library.profiles[index], &[shuffle]).is_ok());
     }
 
     #[test]

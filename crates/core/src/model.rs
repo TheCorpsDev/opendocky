@@ -444,6 +444,14 @@ pub enum Action {
         #[serde(default)]
         name: String,
     },
+    /// Un comando di Spotify.
+    Spotify {
+        #[serde(default)]
+        op: crate::spotify::Op,
+        /// La playlist (o album, artista) da aprire.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        link: String,
+    },
     /// Il tasto mostra quante sessioni di Claude Code lavorano o aspettano; premendolo, quelle in
     /// attesa risultano viste.
     Claude,

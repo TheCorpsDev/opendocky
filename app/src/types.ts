@@ -12,6 +12,8 @@ export interface ProfileEntry {
   image: string | null;
 }
 
+export type SpotifyOp = "shuffle" | "repeat" | "like" | "forward" | "back" | "open" | "playlists";
+
 /** Cosa conta un tasto di Orbital. */
 export type OrbitalCount = "pull_requests" | "checks" | "dependabot" | "tasks";
 
@@ -92,6 +94,8 @@ export type Action =
   | { type: "page_goto"; page: number }
   | { type: "page_indicator" }
   | { type: "clock" }
+  /** Un comando di Spotify; `link` è la playlist da aprire. */
+  | { type: "spotify"; op: SpotifyOp; link?: string }
   /** Le sessioni di Claude Code: chi lavora e chi aspetta. */
   | { type: "claude" }
   /** Un conteggio di Orbital; premendolo si apre la sua pagina. */

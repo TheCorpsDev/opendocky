@@ -618,6 +618,9 @@ pub async fn run(
             if shown.iter().any(|key| key.is_some_and(|k| matches!(k.action, Action::NowPlaying { .. }))) {
                 engine.runner.now_playing();
             }
+            if engine.controller.shows_spotify() {
+                engine.runner.spotify();
+            }
         }
 
         // Orbital si interroga solo se un suo tasto è in vista, e di rado: i suoi dati cambiano piano
@@ -649,6 +652,11 @@ pub async fn run(
                         if !engine.controller.dark {
                             engine.redraw().await;
                         }
+                    }
+                }
+                Report::Spotify(state) => {
+                    if engine.renderer.set_spotify(state) && !engine.controller.dark {
+                        engine.redraw().await;
                     }
                 }
                 Report::NowPlaying(found) => {

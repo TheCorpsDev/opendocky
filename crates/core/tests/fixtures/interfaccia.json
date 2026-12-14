@@ -50,6 +50,11 @@
    "type": "claude"
   },
   {
+   "type": "spotify",
+   "op": "open",
+   "link": "spotify:collection:tracks"
+  },
+  {
    "type": "flow",
    "steps": [
     {
@@ -238,6 +243,34 @@
   {
    "type": "media",
    "key": "play_pause"
+  },
+  {
+   "type": "spotify",
+   "op": "shuffle"
+  },
+  {
+   "type": "spotify",
+   "op": "repeat"
+  },
+  {
+   "type": "spotify",
+   "op": "like"
+  },
+  {
+   "type": "spotify",
+   "op": "back"
+  },
+  {
+   "type": "spotify",
+   "op": "forward"
+  },
+  {
+   "type": "spotify",
+   "op": "playlists"
+  },
+  {
+   "type": "spotify",
+   "op": "open"
   },
   {
    "type": "claude"
@@ -803,7 +836,9 @@
   "gear",
   "globe",
   "goto",
+  "heart",
   "laptop",
+  "list",
   "mclick",
   "mediakey",
   "mic",
@@ -826,10 +861,13 @@
   "prev",
   "profiles",
   "rclick",
+  "redo",
   "refresh",
+  "rotate",
   "scroll",
   "shield",
   "shortcut",
+  "shuffle",
   "sliders",
   "spark",
   "speaker",
@@ -837,6 +875,7 @@
   "stopall",
   "sun",
   "switch",
+  "undo",
   "user",
   "wave",
   "wclose",

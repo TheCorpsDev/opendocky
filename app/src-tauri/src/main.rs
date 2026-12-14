@@ -134,6 +134,20 @@ fn image_bytes(shared: tauri::State<Shared>, name: String) -> Result<tauri::ipc:
     import::read(&shared.images_dir, &name).map(tauri::ipc::Response::new).ok_or_else(|| "immagine non trovata".into())
 }
 
+/// Nome e copertina di una playlist di Spotify, per il tasto che la apre.
+#[derive(Serialize)]
+struct SpotifyLook {
+    title: String,
+    image: Option<String>,
+}
+
+#[tauri::command(async)]
+fn spotify_look(shared: tauri::State<Shared>, link: String) -> Result<SpotifyLook, String> {
+    let (title, picture) = opendocky_actions::spotify_cover(&link)?;
+    let image = picture.and_then(|bytes| import::import(&shared.images_dir, &bytes).ok());
+    Ok(SpotifyLook { title, image })
+}
+
 /// Salva l'icona di un'app o di un file tra le immagini, per metterla su un controllo.
 #[tauri::command(async)]
 fn app_image(shared: tauri::State<Shared>, path: String) -> Result<String, String> {
@@ -440,7 +454,7 @@ fn main() {
                 let _ = window.hide();
             }
         })
-        .invoke_handler(tauri::generate_handler![snapshot, command, icon_list, output_list, seal_secret, orbital_check, import_image, image_bytes, app_list, app_icon, app_image, autostart, set_autostart, export_profiles, import_profiles, export_secrets, bundle_locked, preview_profiles, import_wall, update::update_check, update::update_install, update::update_page])
+        .invoke_handler(tauri::generate_handler![snapshot, command, icon_list, output_list, seal_secret, orbital_check, import_image, image_bytes, app_list, app_icon, app_image, spotify_look, autostart, set_autostart, export_profiles, import_profiles, export_secrets, bundle_locked, preview_profiles, import_wall, update::update_check, update::update_install, update::update_page])
         .build(tauri::generate_context!())
         .expect("avvio di OpenDocky")
         .run(|app, event| {
