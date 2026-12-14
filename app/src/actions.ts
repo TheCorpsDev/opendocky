@@ -89,6 +89,7 @@ export const CATALOGUE: { group: string; entries: Entry[] }[] = [
       { type: "spotify", op: "like", label: "Mi piace su Spotify", name: "Mi piace", desc: "Salva il brano in ascolto (o lo toglie, se c'era già)", icon: "heart", color: "#14502A" },
       { type: "spotify", op: "back", label: "Indietro 15 secondi", name: "-15 s", desc: "Nel brano di Spotify; anche su una manopola", icon: "undo", color: "#14502A" },
       { type: "spotify", op: "forward", label: "Avanti 15 secondi", name: "+15 s", desc: "Nel brano di Spotify; anche su una manopola", icon: "redo", color: "#14502A" },
+      { type: "spotify", op: "playlists", label: "Le mie playlist", name: "Mie playlist", desc: "Apre Spotify sulla tua sezione playlist", icon: "music", color: "#14502A" },
       { type: "spotify", op: "open", label: "Playlist di Spotify", name: "Playlist", desc: "Apre una playlist, un album o un artista", icon: "list", color: "#14502A" },
     ],
   },

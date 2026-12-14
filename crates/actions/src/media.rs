@@ -170,9 +170,6 @@ impl Player {
         }
         // ci mette un attimo a dire com'è adesso
         thread::sleep(Duration::from_millis(150));
-        if op == Op::Shuffle {
-            return Err("senza la finestra di Spotify la casuale va solo su sì o no".into());
-        }
         Ok(())
     }
 

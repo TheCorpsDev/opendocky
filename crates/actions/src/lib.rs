@@ -102,6 +102,25 @@ pub fn orbital_check(_url: &str, _key: &str) -> Result<(), String> {
 mod media;
 #[cfg(windows)]
 mod spotify_button;
+
+#[cfg(windows)]
+mod spotify_web;
+#[cfg(windows)]
+pub use spotify_web::cover as spotify_cover;
+#[cfg(not(windows))]
+pub fn spotify_cover(_link: &str) -> Result<(String, Option<Vec<u8>>), String> {
+    Err("si può solo su Windows".into())
+}
+
+/// Un thread che fa una richiesta e finisce porterebbe via con sé quello che Windows ha preparato (e
+/// che il programma tiene da parte): la volta dopo si chiuderebbe di colpo.
+#[cfg(windows)]
+fn keep_com() {
+    static KEEP: std::sync::Once = std::sync::Once::new();
+    KEEP.call_once(|| {
+        let _ = unsafe { windows::Win32::System::Com::CoIncrementMTAUsage() };
+    });
+}
 #[cfg(not(windows))]
 mod media {
     use std::sync::mpsc::{Sender, channel};
@@ -144,6 +163,10 @@ use windows_impl as system;
 
 #[cfg(not(windows))]
 mod system {
+    pub fn spotify_playlists() -> Result<(), String> {
+        Err("si può solo su Windows".into())
+    }
+
     pub fn spotify_like() -> Result<(), String> {
         Err("si può solo su Windows".into())
     }
@@ -264,6 +287,7 @@ pub fn execute(action: &Action) -> Result<(), String> {
         // la pagina «Mixer volume» delle Impostazioni
         Action::OpenMixer => system::open("ms-settings:apps-volume"),
         Action::Spotify { op: spotify::Op::Like, .. } => system::spotify_like(),
+        Action::Spotify { op: spotify::Op::Playlists, .. } => system::spotify_playlists(),
         Action::Spotify { op: spotify::Op::Open, link } => {
             system::open(&spotify::uri(link).ok_or("questo non è il link di una playlist, un album o un artista di Spotify")?)
         }

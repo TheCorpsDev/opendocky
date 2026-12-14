@@ -266,6 +266,10 @@
   },
   {
    "type": "spotify",
+   "op": "playlists"
+  },
+  {
+   "type": "spotify",
    "op": "open"
   },
   {

@@ -359,6 +359,7 @@ fn describe(profile: &Profile, action: &Action) -> String {
             spotify::Op::Forward => "Spotify: avanti di 15 secondi",
             spotify::Op::Back => "Spotify: indietro di 15 secondi",
             spotify::Op::Open => "Spotify: apre una playlist",
+            spotify::Op::Playlists => "Spotify: le mie playlist",
         }
         .into(),
         Action::Orbital { show } => match show {

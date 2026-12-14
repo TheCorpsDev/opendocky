@@ -11,6 +11,7 @@ import { COLORS } from "./Appearance";
 import { PasswordInput } from "./PasswordInput";
 import { ColorPicker } from "./ColorPicker";
 import { Draft } from "./Draft";
+import { SpotifyLink } from "./SpotifyLink";
 import { Segments } from "./Appearance";
 
 interface Props {
@@ -19,7 +20,9 @@ interface Props {
   screen: Screen;
   onChange: (action: Action) => void;
   /** Azione insieme a nome e logo: solo per il gesto principale. */
-  onAssign?: (action: Action, title: string, image: string) => void;
+  onAssign?: (action: Action, title: string, image: string | null) => void;
+  /** Il tasto non ha un nome né un'immagine suoi: si possono riempire da soli. */
+  bare?: boolean;
   folders: FolderControls;
   /** L'app che questo controllo apre, se ne apre una: su quella agiscono le azioni sulla finestra. */
   app?: string;
@@ -41,7 +44,7 @@ export interface FolderControls {
   remove: (folder: string) => void;
 }
 
-export function ActionPicker({ label, action, screen, onChange, onAssign, folders, app, lcd, nested, step, only }: Props) {
+export function ActionPicker({ label, action, screen, onChange, onAssign, bare, folders, app, lcd, nested, step, only }: Props) {
   const soon = CATALOGUE.flatMap((g) => g.entries).find((e) => e.type === action.type)?.soon;
   return (
     <div className="field block">
@@ -68,14 +71,14 @@ export function ActionPicker({ label, action, screen, onChange, onAssign, folder
           </optgroup>
         ))}
       </select>
-      <Settings key={choice(action)} action={action} screen={screen} onChange={onChange} onAssign={onAssign} folders={folders} app={app} only={only} />
+      <Settings key={choice(action)} action={action} screen={screen} onChange={onChange} onAssign={onAssign} bare={bare} folders={folders} app={app} only={only} />
       {soon && <small className="muted">Si salva già, ma verrà eseguita in una fase successiva.</small>}
     </div>
   );
 }
 
 /** I valori propri di ogni azione. */
-function Settings({ action, screen, onChange, onAssign, folders, app, only }: Omit<Props, "label">) {
+function Settings({ action, screen, onChange, onAssign, bare, folders, app, only }: Omit<Props, "label">) {
   switch (action.type) {
     case "flow":
       return <Flow action={action} screen={screen} onChange={onChange} folders={folders} app={app} />;
@@ -89,17 +92,11 @@ function Settings({ action, screen, onChange, onAssign, folders, app, only }: Om
         back: "Senza aprire Spotify.",
         forward: "Senza aprire Spotify.",
         open: "Incolla il link preso con «Condividi»: playlist, album, artista o podcast. Spotify si apre lì.",
+        playlists: "Porta davanti Spotify (lo apre se è chiuso) sulla tua sezione playlist.",
       }[action.op];
       return (
         <>
-          {action.op === "open" && (
-            <>
-              <input aria-label="Link di Spotify" value={action.link ?? ""} placeholder="https://open.spotify.com/playlist/…" onChange={(e) => onChange({ ...action, link: e.target.value })} />
-              <button type="button" className="btn" onClick={() => onChange({ ...action, link: "spotify:collection:tracks" })}>
-                Brani che ti piacciono
-              </button>
-            </>
-          )}
+          {action.op === "open" && <SpotifyLink action={action} bare={bare} onChange={onChange} onAssign={onAssign} />}
           <p className="note">{note}</p>
         </>
       );

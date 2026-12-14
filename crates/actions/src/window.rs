@@ -334,11 +334,9 @@ pub fn step_aside() -> bool {
     previous.is_some()
 }
 
-/// Porta avanti `window`, fa `then` solo se davanti c'è davvero il suo programma, poi rimette le cose
-/// com'erano. I tasti non devono finire dove l'utente sta scrivendo.
-pub fn visit(window: HWND, then: impl FnOnce() -> Result<(), String>) -> Result<(), String> {
-    let previous = unsafe { GetForegroundWindow() };
-    let minimized = unsafe { IsIconic(window) }.as_bool();
+/// Porta avanti `window` e fa `then` solo se davanti c'è davvero il suo programma: i tasti non devono
+/// finire dove l'utente sta scrivendo.
+pub fn once_in_front(window: HWND, then: impl FnOnce() -> Result<(), String>) -> Result<(), String> {
     let process = process_of(window);
     let there = || process_of(unsafe { GetForegroundWindow() }) == process;
     bring_forward(window);
@@ -348,7 +346,14 @@ pub fn visit(window: HWND, then: impl FnOnce() -> Result<(), String>) -> Result<
     }
     // un attimo perché la finestra sia pronta ai tasti, e si ricontrolla
     std::thread::sleep(Duration::from_millis(80));
-    let done = if there() { then() } else { Err("la finestra non è venuta davanti: non ho premuto niente".into()) };
+    if there() { then() } else { Err("la finestra non è venuta davanti: non ho premuto niente".into()) }
+}
+
+/// Come `once_in_front`, poi rimette le cose com'erano.
+pub fn visit(window: HWND, then: impl FnOnce() -> Result<(), String>) -> Result<(), String> {
+    let previous = unsafe { GetForegroundWindow() };
+    let minimized = unsafe { IsIconic(window) }.as_bool();
+    let done = once_in_front(window, then);
     std::thread::sleep(Duration::from_millis(150));
     if minimized {
         let _ = unsafe { ShowWindowAsync(window, SW_MINIMIZE) };

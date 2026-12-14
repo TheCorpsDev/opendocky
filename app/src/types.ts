@@ -12,7 +12,7 @@ export interface ProfileEntry {
   image: string | null;
 }
 
-export type SpotifyOp = "shuffle" | "repeat" | "like" | "forward" | "back" | "open";
+export type SpotifyOp = "shuffle" | "repeat" | "like" | "forward" | "back" | "open" | "playlists";
 
 /** Cosa conta un tasto di Orbital. */
 export type OrbitalCount = "pull_requests" | "checks" | "dependabot" | "tasks";

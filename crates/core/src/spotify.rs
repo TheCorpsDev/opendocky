@@ -18,6 +18,8 @@ pub enum Op {
     Forward,
     Back,
     Open,
+    /// La sezione playlist, dentro Spotify.
+    Playlists,
 }
 
 impl Op {
@@ -122,6 +124,26 @@ pub fn uri(link: &str) -> Option<String> {
     }
 }
 
+/// Dove chiedere nome e copertina di un indirizzo `spotify:` già controllato. `None` per i «Brani che
+/// ti piacciono», che non hanno una pagina pubblica.
+pub fn preview_address(uri: &str) -> Option<String> {
+    let (kind, id) = uri.strip_prefix("spotify:")?.split_once(':')?;
+    (kind != "collection").then(|| format!("https://open.spotify.com/oembed?url=https://open.spotify.com/{kind}/{id}"))
+}
+
+/// Nome e indirizzo della copertina dalla risposta di Spotify. La copertina si prende solo dai suoi
+/// server di immagini.
+pub fn preview(answer: &[u8]) -> Option<(String, Option<String>)> {
+    let answer: serde_json::Value = serde_json::from_slice(answer).ok()?;
+    let title = answer.get("title")?.as_str()?.trim();
+    let picture = answer.get("thumbnail_url").and_then(|v| v.as_str()).filter(|address| {
+        let host = address.strip_prefix("https://").and_then(|rest| rest.split('/').next()).unwrap_or_default();
+        let plain = host.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-');
+        plain && (host.ends_with(".scdn.co") || host.ends_with(".spotifycdn.com"))
+    });
+    (!title.is_empty()).then(|| (title.to_string(), picture.map(String::from)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -142,6 +164,21 @@ mod tests {
         for link in ["", "https://example.com/playlist/37i9dQZF1DXcBWIGoYBM5M", "spotify:playlist:corto", "https://open.spotify.com/user/pippo", "file:///c:/x", "spotify:playlist:37i9dQZF1DXcBWIGoYBM5M:play"] {
             assert_eq!(uri(link), None, "{link}");
         }
+    }
+
+    #[test]
+    fn name_and_cover_come_only_from_spotify() {
+        let address = preview_address("spotify:playlist:37i9dQZF1DXcBWIGoYBM5M").unwrap();
+        assert_eq!(address, "https://open.spotify.com/oembed?url=https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M");
+        assert_eq!(preview_address(LIKED), None);
+        let answer = |picture: &str| preview(format!(r#"{{"title":" Una ","thumbnail_url":"{picture}"}}"#).as_bytes());
+        for good in ["https://i.scdn.co/image/a", "https://mosaic.scdn.co/300/a", "https://image-cdn-ak.spotifycdn.com/image/a"] {
+            assert_eq!(answer(good), Some(("Una".into(), Some(good.into()))));
+        }
+        for bad in ["http://i.scdn.co/a", "https://scdn.co.esempio.it/a", "https://esempio.it/i.scdn.co", "https://a@i.scdn.co.it/a"] {
+            assert_eq!(answer(bad), Some(("Una".into(), None)), "{bad}");
+        }
+        assert_eq!(preview(b"<html>"), None);
     }
 
     #[test]
