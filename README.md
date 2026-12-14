@@ -35,8 +35,8 @@ folders and profiles; clock and page indicator.
 
 ![The action catalogue](docs/img/actions.png)
 
-A key can also show **what is playing** (Spotify, the browser, video players): small cover with title and
-artist, or the cover alone. Pressing it pauses and resumes.
+A key can also show **what is playing** (Spotify, the browser, video players): the cover as background with title
+and artist, or the cover alone. Pressing it pauses and resumes.
 
 Each LCD key and round button can have a different action on tap, double tap and long press.
 

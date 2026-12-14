@@ -33,8 +33,8 @@ luminosità; pagine, cartelle e profili; orologio e indicatore di pagina.
 
 ![Il catalogo delle azioni](docs/img/actions.png)
 
-Un tasto può anche mostrare **cosa stai ascoltando** (Spotify, il browser, i lettori video): copertina piccola
-con titolo e artista, oppure solo la copertina. Premendolo metti in pausa e riprendi.
+Un tasto può anche mostrare **cosa stai ascoltando** (Spotify, il browser, i lettori video): la copertina come
+sfondo con titolo e artista, oppure solo la copertina. Premendolo metti in pausa e riprendi.
 
 Ogni tasto LCD e tasto tondo può avere un'azione diversa per tocco, doppio tocco e pressione lunga.
 
