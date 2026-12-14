@@ -15,6 +15,8 @@ use opendocky_core::{
     render::NowPlaying,
     spotify::{self, Op, Repeat},
 };
+
+use crate::spotify_button::Button;
 use windows::{
     Media::MediaPlaybackAutoRepeatMode as Mode,
     Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx},
@@ -94,6 +96,8 @@ struct Player {
     /// L'ultimo salto: dove, quando, e con che posizione già letta. Spotify aggiorna la posizione con
     /// calma: senza, gli scatti veloci di una manopola partirebbero tutti dallo stesso punto.
     jumped: Option<(i64, Instant, i64)>,
+    /// Il pulsante «casuale» di Spotify.
+    button: Button,
 }
 
 impl Player {
@@ -138,16 +142,21 @@ impl Player {
 
     fn spotify_state(&mut self) -> Option<spotify::State> {
         let info = self.spotify()?.GetPlaybackInfo().ok()?;
-        let shuffle = info.IsShuffleActive().and_then(|v| v.Value()).ok()?;
+        let windows = info.IsShuffleActive().and_then(|v| v.Value()).ok()?;
+        let shuffle = spotify::shuffle_state(windows, windows.then(|| self.button.read()).flatten());
         let repeat = repeat_of(info.AutoRepeatMode().and_then(|v| v.Value()).ok()?);
         Some(spotify::State { shuffle, repeat })
     }
 
     fn toggle(&mut self, op: Op) -> Result<(), String> {
         let session = self.spotify().ok_or("Spotify non è aperto")?;
+        // il pulsante di Spotify fa da sé il suo giro: spenta, casuale, casuale intelligente
+        if op == Op::Shuffle && self.button.press()? {
+            return Ok(());
+        }
         let now = self.spotify_state().ok_or("Spotify non dice com'è messo")?;
         let accepted = match op {
-            Op::Shuffle => session.TryChangeShuffleActiveAsync(!now.shuffle),
+            Op::Shuffle => session.TryChangeShuffleActiveAsync(now.shuffle == spotify::Shuffle::Off),
             _ => session.TryChangeAutoRepeatModeAsync(match now.repeat.next() {
                 Repeat::Off => Mode::None,
                 Repeat::All => Mode::List,
@@ -161,6 +170,9 @@ impl Player {
         }
         // ci mette un attimo a dire com'è adesso
         thread::sleep(Duration::from_millis(150));
+        if op == Op::Shuffle {
+            return Err("senza la finestra di Spotify la casuale va solo su sì o no".into());
+        }
         Ok(())
     }
 

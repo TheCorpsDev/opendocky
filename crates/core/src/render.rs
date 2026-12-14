@@ -680,7 +680,11 @@ fn spotify_face(op: spotify::Op, state: Option<spotify::State>, walled: bool) ->
     let name = if shuffle { "Casuale" } else { "Ripeti" };
     let (on, detail) = match state {
         None => (false, "apri Spotify"),
-        Some(state) if shuffle => (state.shuffle, if state.shuffle { "attiva" } else { "spenta" }),
+        Some(state) if shuffle => match state.shuffle {
+            spotify::Shuffle::Off => (false, "spenta"),
+            spotify::Shuffle::On => (true, "attiva"),
+            spotify::Shuffle::Smart => (true, "intelligente"),
+        },
         Some(state) => match state.repeat {
             spotify::Repeat::Off => (false, "spento"),
             spotify::Repeat::All => (true, "tutto"),
@@ -688,8 +692,13 @@ fn spotify_face(op: spotify::Op, state: Option<spotify::State>, walled: bool) ->
         },
     };
     let picture = icons::markup(if shuffle { "shuffle" } else { "rotate" }).map(|markup| icon(markup, 18.0, 7.0, 28.0, 1.8)).unwrap_or_default();
-    let back = if walled { String::new() } else { background(if on { "#10301d" } else { "#1E2230" }) };
-    let (picture, title, small) = if on {
+    // la casuale intelligente si distingue a colpo d'occhio: viola, con la scintilla
+    let smart = shuffle && state.is_some_and(|s| s.shuffle == spotify::Shuffle::Smart);
+    let spark = smart.then(|| icons::markup("spark")).flatten().map(|markup| format!(r##"<g color="#c4a7ff">{}</g>"##, icon(markup, 46.0, 3.0, 15.0, 1.8))).unwrap_or_default();
+    let back = if walled { String::new() } else { background(if smart { "#2b1d4f" } else if on { "#10301d" } else { "#1E2230" }) };
+    let (picture, title, small) = if smart {
+        (format!(r##"<g color="#c4a7ff">{picture}</g>{spark}"##), "#fff", "#c4a7ff")
+    } else if on {
         (format!(r##"<g color="#1ED760">{picture}</g>"##), "#fff", "#8fe0ae")
     } else {
         (format!(r##"<g opacity="0.5">{picture}</g>"##), "#c9cfdd", "#8b93a7")
@@ -1180,7 +1189,10 @@ mod tests {
         let renderer = Renderer::new("images");
         let draw = |op| renderer.key(Some(&Key { action: Action::Spotify { op, link: String::new() }, ..Default::default() }), &Overlay::default(), 64);
         let unknown = draw(spotify::Op::Shuffle);
-        renderer.set_spotify(Some(spotify::State { shuffle: true, repeat: spotify::Repeat::Off }));
+        renderer.set_spotify(Some(spotify::State { shuffle: spotify::Shuffle::Smart, repeat: spotify::Repeat::Off }));
+        let smart = draw(spotify::Op::Shuffle);
+        assert!(smart.get_pixel(2, 30)[2] > smart.get_pixel(2, 30)[1]);
+        renderer.set_spotify(Some(spotify::State { shuffle: spotify::Shuffle::On, repeat: spotify::Repeat::Off }));
         let (shuffle, repeat) = (draw(spotify::Op::Shuffle), draw(spotify::Op::Repeat));
         assert!(shuffle.get_pixel(2, 30)[1] > shuffle.get_pixel(2, 30)[2]);
         assert!(repeat.get_pixel(2, 30)[2] > repeat.get_pixel(2, 30)[1]);

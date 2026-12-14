@@ -73,7 +73,7 @@ I tasti possono mostrare anche i **conteggi di Orbital** (una dashboard personal
 aperte, controlli falliti, aggiornamenti di Dependabot o task. Servono l'indirizzo del tuo Orbital e una
 chiave di sola lettura.
 
-**Spotify** ha i suoi tasti: casuale e ripeti (che mostrano se sono attivi), «mi piace» al brano in ascolto,
+**Spotify** ha i suoi tasti: casuale (spenta, casuale, casuale intelligente, come il suo pulsante) e ripeti, «mi piace» al brano in ascolto,
 15 secondi indietro o avanti (anche su una manopola) e una playlist da aprire col link di «Condividi». Per il
 «mi piace» Spotify passa davanti un istante, il tempo di premere la sua scorciatoia.
 

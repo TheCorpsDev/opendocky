@@ -50,10 +50,46 @@ impl Repeat {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Shuffle {
+    Off,
+    On,
+    /// La casuale intelligente.
+    Smart,
+}
+
+/// La scritta del pulsante di Spotify dice cosa farà il prossimo clic: da lì si sa com'è adesso.
+/// In italiano e in inglese; con altre lingue `None`.
+pub fn shuffle_from_button(label: &str) -> Option<Shuffle> {
+    const STARTS: [(&str, Shuffle); 10] = [
+        ("disabilita smart shuffle", Shuffle::Smart),
+        ("disable smart shuffle", Shuffle::Smart),
+        ("abilita smart shuffle", Shuffle::On),
+        ("enable smart shuffle", Shuffle::On),
+        ("disabilita la riproduzione casuale", Shuffle::On),
+        ("disabilita riproduzione casuale", Shuffle::On),
+        ("disable shuffle", Shuffle::On),
+        ("abilita la riproduzione casuale", Shuffle::Off),
+        ("abilita riproduzione casuale", Shuffle::Off),
+        ("enable shuffle", Shuffle::Off),
+    ];
+    let label = label.to_lowercase();
+    STARTS.iter().find(|(start, _)| label.starts_with(start)).map(|&(_, state)| state)
+}
+
+/// Lo stato della casuale: Windows sa se è accesa, il pulsante (quando si legge) anche di che tipo.
+pub fn shuffle_state(windows: bool, button: Option<Shuffle>) -> Shuffle {
+    match (windows, button) {
+        (false, _) => Shuffle::Off,
+        (true, Some(Shuffle::Smart)) => Shuffle::Smart,
+        (true, _) => Shuffle::On,
+    }
+}
+
 /// Cosa dice Spotify di sé.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct State {
-    pub shuffle: bool,
+    pub shuffle: Shuffle,
     pub repeat: Repeat,
 }
 
@@ -106,6 +142,24 @@ mod tests {
         for link in ["", "https://example.com/playlist/37i9dQZF1DXcBWIGoYBM5M", "spotify:playlist:corto", "https://open.spotify.com/user/pippo", "file:///c:/x", "spotify:playlist:37i9dQZF1DXcBWIGoYBM5M:play"] {
             assert_eq!(uri(link), None, "{link}");
         }
+    }
+
+    #[test]
+    fn the_shuffle_button_says_what_comes_next() {
+        for (label, state) in [
+            ("Abilita la riproduzione casuale per Una playlist", Shuffle::Off),
+            ("Abilita Smart Shuffle per Una playlist", Shuffle::On),
+            ("Disabilita Smart Shuffle per Una playlist", Shuffle::Smart),
+            ("Disabilita la riproduzione casuale", Shuffle::On),
+            ("Enable shuffle", Shuffle::Off),
+            ("Disable Smart Shuffle", Shuffle::Smart),
+        ] {
+            assert_eq!(shuffle_from_button(label), Some(state), "{label}");
+        }
+        assert_eq!(shuffle_from_button("Play Abilita Smart Shuffle"), None);
+        assert_eq!(shuffle_state(false, Some(Shuffle::Smart)), Shuffle::Off);
+        assert_eq!(shuffle_state(true, Some(Shuffle::Off)), Shuffle::On);
+        assert_eq!(shuffle_state(true, None), Shuffle::On);
     }
 
     #[test]

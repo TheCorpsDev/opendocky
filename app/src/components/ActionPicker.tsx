@@ -83,7 +83,7 @@ function Settings({ action, screen, onChange, onAssign, folders, app, only }: Om
       return <Toggle action={action} screen={screen} onChange={onChange} folders={folders} app={app} />;
     case "spotify": {
       const note = {
-        shuffle: "Accende e spegne la casuale di Spotify, senza aprirlo.",
+        shuffle: "Come il pulsante di Spotify: spenta, casuale, casuale intelligente. Senza aprirlo; se è chiuso vicino all'orologio va solo su sì o no.",
         repeat: "A ogni pressione: spento, tutto, questo brano. Senza aprire Spotify.",
         like: "Spotify passa davanti un istante e poi torni dov'eri. Se il brano era già tra quelli che ti piacciono, lo toglie.",
         back: "Senza aprire Spotify.",

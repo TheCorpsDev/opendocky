@@ -100,6 +100,8 @@ pub fn orbital_check(_url: &str, _key: &str) -> Result<(), String> {
 }
 #[cfg(windows)]
 mod media;
+#[cfg(windows)]
+mod spotify_button;
 #[cfg(not(windows))]
 mod media {
     use std::sync::mpsc::{Sender, channel};
