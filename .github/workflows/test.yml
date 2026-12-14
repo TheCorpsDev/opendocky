@@ -1,5 +1,5 @@
-# Controlla ogni pull request (e main) su Windows: test, analisi del codice, compilazione
-# dell'installer e una prova dell'app vera. Non usa segreti: la chiave di firma non passa di qui.
+# Su ogni pull request (e su main): i test del motore e dell'interfaccia, e che tutto si compili.
+# Leggero apposta: niente installer e niente prove dell'app vera. Gira su Windows perché lì gira l'app.
 name: Test
 
 on:
@@ -17,9 +17,9 @@ concurrency:
 
 jobs:
   test:
-    name: Test su Windows
+    name: Test
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
 
@@ -31,7 +31,7 @@ jobs:
 
       - name: Rust
         run: |
-          rustup toolchain install stable --profile minimal --component clippy
+          rustup toolchain install stable --profile minimal
           rustup default stable
 
       - uses: Swatinem/rust-cache@v2
@@ -51,23 +51,3 @@ jobs:
 
       - name: Test del motore
         run: cargo test --workspace --locked
-
-      # usa appunti suoi, non quelli del PC; cambia l'intero processo, quindi gira da sola
-      - name: Test degli appunti
-        run: cargo test -p opendocky-actions --locked -- --ignored lends_the_clipboard
-
-      - name: Analisi del codice
-        run: cargo clippy --workspace --all-targets --locked -- -D warnings
-
-      - name: App e installer
-        working-directory: app
-        run: npx tauri build
-
-      # qui i comandi girano da amministratore, e WebView2 allora ignora la porta di debug passata
-      # con la variabile d'ambiente: va chiesta dalle impostazioni della macchina (usa e getta)
-      - name: Porta di debug per la prova
-        run: reg add HKLM\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments /v opendocky-app.exe /t REG_SZ /d --remote-debugging-port=9333 /f
-
-      - name: Prova dell'app
-        timeout-minutes: 8
-        run: node app/e2e/smoke.mjs

@@ -2,7 +2,7 @@
 // porta di debug di WebView2. Solo Windows. Non preme mai un tasto: nessuna azione viene eseguita.
 //
 // node app/e2e/smoke.mjs [percorso di opendocky-app.exe]
-// Da un terminale di amministratore WebView2 ignora la porta di debug: vedi .github/workflows/test.yml.
+// Si lancia a mano, da un terminale non di amministratore: non fa parte dei controlli su GitHub.
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
