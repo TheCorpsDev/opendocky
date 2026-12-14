@@ -35,11 +35,13 @@ pub struct Settings {
     /// restano neri.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub screen_off_image: Option<String>,
+    /// Chiedere da sé a GitHub se c'è una versione nuova (installarla resta un gesto dell'utente).
+    pub check_updates: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { schema: SCHEMA, active_profile: String::new(), profile_order: Vec::new(), default_profile: String::new(), brightness: 80, display_size: 64, sleep_when_locked: true, popup_over_games: false, screen_off_image: None }
+        Self { schema: SCHEMA, active_profile: String::new(), profile_order: Vec::new(), default_profile: String::new(), brightness: 80, display_size: 64, sleep_when_locked: true, popup_over_games: false, screen_off_image: None, check_updates: true }
     }
 }
 
@@ -556,5 +558,13 @@ mod tests {
         let old: Action = serde_json::from_str(r#"{"type":"play_sound","file":"a.mp3"}"#).unwrap();
         let same = Action::PlaySound { file: "a.mp3".into(), volume: 100, output: String::new(), repeat: false, stop_again: false };
         assert_eq!(old, same);
+    }
+
+    #[test]
+    fn settings_of_an_older_version_keep_their_values() {
+        let old = r#"{"schema":1,"active_profile":"musica","default_profile":"windows","brightness":35}"#;
+        let settings: Settings = serde_json::from_str(old).unwrap();
+        assert!(settings.check_updates);
+        assert_eq!((settings.brightness, settings.default_profile.as_str()), (35, "windows"));
     }
 }

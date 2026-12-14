@@ -10,6 +10,7 @@ import { canPut, Library, natural, type Slot } from "./components/Library";
 import { Palette, type PaletteItem } from "./components/Palette";
 import { Profiles } from "./components/Profiles";
 import { Osd } from "./components/Osd";
+import { useUpdate } from "./useUpdate";
 import { ProfilePanel } from "./components/ProfilePanel";
 import { Wall } from "./components/Wall";
 import type { Change, Command, Gesture, Screen, Target } from "./types";
@@ -38,6 +39,7 @@ export function App() {
   }, [screen]);
   const tilt = useTilt();
   const [view, setView] = useState<"configure" | "device">("configure");
+  const updates = useUpdate(screen?.check_updates ?? false);
   const [searching, setSearching] = useState(false);
   const pageDrag = useDrag({
     mode: "grid",
@@ -161,7 +163,7 @@ export function App() {
       { label: "Aggiungi pagina", hint: "comando", icon: "grid", run: configure(() => send({ type: "add_page", profile: screen.profile })) },
       { label: "Apri le azioni", hint: "comando", icon: "grid", words: "catalogo libreria", run: configure(() => setSide("library")) },
       { label: "Vista Configura", hint: "vista", icon: "grid", run: () => setView("configure") },
-      { label: "Vista Dispositivo", hint: "vista", icon: "monitor", words: "luminosità avvio impostazioni", run: () => setView("device") },
+      { label: "Vista Dispositivo", hint: "vista", icon: "monitor", words: "luminosità avvio impostazioni aggiornamenti versione", run: () => setView("device") },
       { label: "Annulla", hint: "Ctrl+Z", icon: "back", run: () => send({ type: "undo" }) },
       { label: "Ripristina", hint: "Ctrl+Y", icon: "back", run: () => send({ type: "redo" }) },
     ];
@@ -199,6 +201,11 @@ export function App() {
           <i />
           {status.message}
         </div>
+        {updates.found?.available && (
+          <button type="button" className="btn primary" onClick={() => setView("device")}>
+            C'è la versione {updates.found.available}
+          </button>
+        )}
         <span className="spacer" />
         <button type="button" className="btn search" onClick={() => setSearching(true)}>
           Cerca <kbd>Ctrl K</kbd>
@@ -418,6 +425,7 @@ export function App() {
       {view === "device" && screen && (
         <DeviceView
           screen={screen}
+          updates={updates}
           status={status}
           icons={new Map(icons)}
           preview={<Device screen={switchedOff(screen)} motion={motion} selected={null} onSelect={() => {}} onRun={() => {}} onTurn={() => {}} level={null} dials={dials} onDropImage={() => {}} onSwap={() => {}} />}

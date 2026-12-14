@@ -6,6 +6,8 @@
 // Nella versione di rilascio non si apre la finestra nera della console.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod update;
+
 use std::{
     path::PathBuf,
     sync::{
@@ -385,6 +387,16 @@ fn tray(app: &tauri::App) -> tauri::Result<()> {
     Ok(())
 }
 
+/// Ferma il motore e aspetta che abbia rimesso il dispositivo a riposo.
+fn stop_engine(app: &AppHandle) {
+    if let Some(shared) = app.try_state::<Shared>() {
+        shared.stop.store(true, Ordering::Relaxed);
+        if let Some(engine) = shared.engine.lock().ok().and_then(|mut e| e.take()) {
+            let _ = engine.join();
+        }
+    }
+}
+
 fn main() {
     let mut builder = tauri::Builder::default();
     if !trial() {
@@ -394,6 +406,7 @@ fn main() {
     builder
         // per scegliere programmi e file dalle azioni
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             tray(app)?;
             let snapshot = Arc::new(Mutex::new(Snapshot::default()));
@@ -420,18 +433,13 @@ fn main() {
                 let _ = window.hide();
             }
         })
-        .invoke_handler(tauri::generate_handler![snapshot, command, icon_list, output_list, seal_secret, import_image, image_bytes, app_list, app_icon, app_image, autostart, set_autostart, export_profiles, import_profiles, export_secrets, bundle_locked, preview_profiles, import_wall])
+        .invoke_handler(tauri::generate_handler![snapshot, command, icon_list, output_list, seal_secret, import_image, image_bytes, app_list, app_icon, app_image, autostart, set_autostart, export_profiles, import_profiles, export_secrets, bundle_locked, preview_profiles, import_wall, update::update_check, update::update_install, update::update_page])
         .build(tauri::generate_context!())
         .expect("avvio di OpenDocky")
         .run(|app, event| {
             // all'uscita aspetta il motore, che rimette il dispositivo a riposo
             if let RunEvent::Exit = event {
-                if let Some(shared) = app.try_state::<Shared>() {
-                    shared.stop.store(true, Ordering::Relaxed);
-                    if let Some(engine) = shared.engine.lock().ok().and_then(|mut e| e.take()) {
-                        let _ = engine.join();
-                    }
-                }
+                stop_engine(app);
             }
         });
 }

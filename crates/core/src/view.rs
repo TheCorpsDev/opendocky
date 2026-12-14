@@ -26,6 +26,7 @@ pub struct Screen {
     pub default_profile: String,
     pub sleep_when_locked: bool,
     pub popup_over_games: bool,
+    pub check_updates: bool,
     pub page: usize,
     pub pages: usize,
     /// Per ogni pagina i colori dei suoi 6 tasti, in ordine di lettura.
@@ -242,6 +243,7 @@ pub fn screen(library: &Library, nav: &Nav, renderer: &Renderer, dark: bool, lit
         default_profile: library.settings.default_profile.clone(),
         sleep_when_locked: library.settings.sleep_when_locked,
         popup_over_games: library.settings.popup_over_games,
+        check_updates: library.settings.check_updates,
         profiles: library
             .profiles
             .iter()

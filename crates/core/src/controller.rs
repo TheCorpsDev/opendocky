@@ -263,6 +263,11 @@ impl Controller {
                 out.push(Out::SaveSettings);
                 out.push(Out::Refresh);
             }
+            Command::SetCheckUpdates { on } => {
+                self.library.settings.check_updates = on;
+                out.push(Out::SaveSettings);
+                out.push(Out::Refresh);
+            }
             Command::AddPage { profile } => self.add_page(profile, &mut out),
             Command::Swap { at, a, b } => self.swap(at, a, b, &mut out),
             Command::MovePage { profile, from, to } => self.move_page(profile, from, to, &mut out),
