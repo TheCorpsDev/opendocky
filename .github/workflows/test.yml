@@ -63,5 +63,11 @@ jobs:
         working-directory: app
         run: npx tauri build
 
+      # qui i comandi girano da amministratore, e WebView2 allora ignora la porta di debug passata
+      # con la variabile d'ambiente: va chiesta dalle impostazioni della macchina (usa e getta)
+      - name: Porta di debug per la prova
+        run: reg add HKLM\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments /v opendocky-app.exe /t REG_SZ /d --remote-debugging-port=9333 /f
+
       - name: Prova dell'app
+        timeout-minutes: 8
         run: node app/e2e/smoke.mjs

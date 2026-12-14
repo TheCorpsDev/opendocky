@@ -2,6 +2,7 @@
 // porta di debug di WebView2. Solo Windows. Non preme mai un tasto: nessuna azione viene eseguita.
 //
 // node app/e2e/smoke.mjs [percorso di opendocky-app.exe]
+// Da un terminale di amministratore WebView2 ignora la porta di debug: vedi .github/workflows/test.yml.
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -30,7 +31,12 @@ async function withApp(job) {
     env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}`, WEBVIEW2_USER_DATA_FOLDER: join(folder, "webview") },
   });
   try {
-    const page = await until("la finestra", async () => (await (await fetch(`http://127.0.0.1:${PORT}/json`)).json()).find((t) => t.type === "page"), 90);
+    const page = await until("la finestra", async () => (await (await fetch(`http://127.0.0.1:${PORT}/json`)).json()).find((t) => t.type === "page"), 90).catch((problem) => {
+      // per capire dal registro di GitHub se l'app si è chiusa o se è solo la porta a mancare
+      const log = join(data, "opendocky.log");
+      console.error(`app chiusa con codice ${child.exitCode}; registro:\n${existsSync(log) ? readFileSync(log, "utf8") : "nessuno"}`);
+      throw problem;
+    });
     const socket = new WebSocket(page.webSocketDebuggerUrl);
     await new Promise((open, fail) => ((socket.onopen = open), (socket.onerror = fail)));
     const waiting = new Map();
