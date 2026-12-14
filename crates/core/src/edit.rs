@@ -255,9 +255,10 @@ pub fn swap(profile: &mut Profile, at: &Location, a: Target, b: Target) -> Resul
     Ok(*profile != before)
 }
 
-/// Sposta un tasto in un'altra pagina, `None` = una nuova in fondo. Con `slot` (il posto scelto) i due
-/// tasti si scambiano; senza, va nello stesso posto se è libero, altrimenti nel primo libero: un tasto
-/// che non si è visto non viene mai toccato. Restituisce la pagina.
+/// Sposta un tasto in un'altra pagina, `None` = una nuova in fondo, dove va al primo posto. Con `slot`
+/// (il posto scelto) i due tasti si scambiano; senza, in una pagina che c'è già va nello stesso posto
+/// se è libero, altrimenti nel primo libero: un tasto che non si è visto non viene mai toccato.
+/// Restituisce la pagina.
 pub fn move_key(profile: &mut Profile, at: &Location, key: usize, to: Option<usize>, slot: Option<usize>) -> Result<usize, String> {
     if at.folder.is_some() {
         return Err("dalle cartelle i tasti non si spostano tra le pagine".into());
@@ -270,7 +271,7 @@ pub fn move_key(profile: &mut Profile, at: &Location, key: usize, to: Option<usi
         return Err("non c'è nessun tasto da spostare".into());
     }
     let (page, slot) = match to {
-        None => (add_page(profile)?, key),
+        None => (add_page(profile)?, 0),
         Some(to) if to == at.page => return Err("il tasto è già in quella pagina".into()),
         Some(to) => {
             let keys = &profile.pages.get(to).ok_or("la pagina non esiste più")?.keys;
@@ -1518,9 +1519,9 @@ mod tests {
         assert_eq!(titles(&profile, 1), ["due", "uno", "occupato", "", "", ""]);
         assert_eq!(titles(&profile, 0), ["", "", "", "", "", ""]);
 
-        // in una pagina nuova
+        // in una pagina nuova va al primo posto
         assert_eq!(move_key(&mut profile, &second, 2, None, None), Ok(2));
-        assert_eq!(titles(&profile, 2)[2], "occupato");
+        assert_eq!(titles(&profile, 2), ["occupato", "", "", "", "", ""]);
 
         // una pagina piena non si tocca
         profile.pages[0].keys = std::array::from_fn(|_| key("pieno"));

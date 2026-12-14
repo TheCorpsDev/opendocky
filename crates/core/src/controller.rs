@@ -2081,10 +2081,11 @@ mod tests {
         let pages = |c: &Controller| c.library.profiles.iter().find(|p| p.id == id).unwrap().pages.clone();
         let before = pages(&c);
         let at = Location { profile: id.clone(), page: 0, folder: None };
-        let out = c.command(Command::MoveKey { at, key: 0, to: None, slot: None }, 0);
+        let out = c.command(Command::MoveKey { at, key: 3, to: None, slot: None }, 0);
         assert!(out.contains(&Out::Redraw) && out.contains(&Out::SaveProfile(id.clone())));
         assert_eq!(pages(&c).len(), before.len() + 1);
-        assert_eq!((c.nav.page, &pages(&c)[before.len()].keys[0]), (0, &before[0].keys[0]));
+        assert!(before[0].keys[3].is_some(), "il tasto di prova deve esserci");
+        assert_eq!((c.nav.page, &pages(&c)[before.len()].keys[0]), (0, &before[0].keys[3]));
         c.command(Command::Undo, 0);
         assert_eq!(pages(&c), before);
 
