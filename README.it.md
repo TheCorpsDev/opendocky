@@ -69,6 +69,10 @@ Una cartella contiene altri sei tasti. I profili possono cambiare da soli quando
 
 ![Dentro una cartella](docs/img/folder.png)
 
+I tasti possono mostrare anche i **conteggi di Orbital** (una dashboard personale per GitHub): pull request
+aperte, controlli falliti, aggiornamenti di Dependabot o task. Servono l'indirizzo del tuo Orbital e una
+chiave di sola lettura.
+
 ### Impostazioni del dispositivo
 
 Luminosità, cosa mostrare a display spenti, spegnimento a PC bloccato, avvio con Windows, aggiornamenti, esporta e importa
@@ -107,7 +111,7 @@ npx tauri build
 
 ## In arrivo
 
-- Altre informazioni dal vivo sui tasti (stato di progetti e server)
+- Altre informazioni dal vivo sui tasti (stato dei server, sessioni di Claude Code)
 - Azioni pronte per le app più usate (Spotify, Discord, browser, VS Code)
 - Plugin, più avanti
 

@@ -11,6 +11,7 @@ use crate::{
     icons,
     model::{Action, ImageFit, Key, Profile, Rotate, Screensaver, TitlePosition, WindowOp, MouseOp, BUTTONS, KNOBS, LCD_KEYS},
     nav::Nav,
+    orbital::Count,
     render::{Overlay, Renderer},
     store::Library,
 };
@@ -29,6 +30,9 @@ pub struct Screen {
     pub check_updates: bool,
     pub screensaver: Screensaver,
     pub screensaver_minutes: u16,
+    pub orbital_url: String,
+    /// Indirizzo e chiave ci sono; la chiave non arriva mai alla finestra.
+    pub orbital_connected: bool,
     pub page: usize,
     pub pages: usize,
     /// Per ogni pagina i colori dei suoi 6 tasti, in ordine di lettura.
@@ -256,6 +260,8 @@ pub fn screen(library: &Library, nav: &Nav, renderer: &Renderer, dark: bool, lit
         check_updates: library.settings.check_updates,
         screensaver: library.settings.screensaver.clone(),
         screensaver_minutes: library.settings.screensaver_minutes,
+        orbital_url: library.settings.orbital_url.clone(),
+        orbital_connected: !library.settings.orbital_url.is_empty() && !library.settings.orbital_key.is_empty(),
         profiles: library
             .profiles
             .iter()
@@ -344,6 +350,13 @@ fn describe(profile: &Profile, action: &Action) -> String {
         Action::PageIndicator => "Mostra a che pagina sei".into(),
         Action::Clock => "Mostra l'ora e la data".into(),
         Action::NowPlaying { .. } => "Mostra il brano in ascolto; play/pausa".into(),
+        Action::Orbital { show } => match show {
+            Count::PullRequests => "Orbital: PR aperte",
+            Count::Checks => "Orbital: controlli falliti",
+            Count::Dependabot => "Orbital: PR di Dependabot",
+            Count::Tasks => "Orbital: task da fare",
+        }
+        .into(),
         Action::Flow { steps } if steps.len() == 1 => "Flusso di 1 passaggio".into(),
         Action::Flow { steps } => format!("Flusso di {} passaggi", steps.len()),
         Action::Wait { ms } => format!("Aspetta {} secondi", f64::from(*ms) / 1000.0),

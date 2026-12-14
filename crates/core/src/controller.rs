@@ -9,6 +9,7 @@ use crate::{
     input::Input,
     model::{Action, AppRef, MouseOp, Profile, Rotate, Screensaver, BUTTONS, KNOBS, LCD_KEYS},
     nav::{Effect, Nav},
+    orbital::{self, Count},
     store::Library,
 };
 
@@ -334,6 +335,7 @@ impl Controller {
                     out.push(Out::Refresh);
                 }
             }
+            Command::SetOrbital { url, key } => self.set_orbital(url, key, &mut out),
             Command::TryScreensaver => {
                 if self.library.settings.screensaver != Screensaver::Never {
                     self.rest(&mut out);
@@ -465,6 +467,42 @@ impl Controller {
         let bound = self.bind(slot);
         out.push(Out::Log(format!("Clic su {}", bound.name)));
         self.execute(bound.tap.clone(), &bound, out);
+    }
+
+    /// Cosa devono contare i tasti di Orbital in vista.
+    pub fn orbital_wanted(&self) -> Vec<Count> {
+        let mut wanted = Vec::new();
+        for key in self.nav.keys(&self.library).into_iter().flatten() {
+            if let Action::Orbital { show } = key.action
+                && !wanted.contains(&show)
+            {
+                wanted.push(show);
+            }
+        }
+        wanted
+    }
+
+    fn set_orbital(&mut self, url: String, key: Option<String>, out: &mut Vec<Out>) {
+        let settings = &mut self.library.settings;
+        if url.trim().is_empty() {
+            settings.orbital_url.clear();
+            settings.orbital_key.clear();
+        } else {
+            let url = match orbital::base_url(&url) {
+                Ok(url) => url,
+                Err(e) => return out.push(Out::Log(format!("Orbital: {e}"))),
+            };
+            // la chiave di un indirizzo non si manda a un altro
+            if url != settings.orbital_url {
+                settings.orbital_key.clear();
+            }
+            settings.orbital_url = url;
+            if let Some(key) = key {
+                settings.orbital_key = key;
+            }
+        }
+        out.push(Out::SaveSettings);
+        out.push(Out::Refresh);
     }
 
     fn set_brightness(&mut self, value: u8, out: &mut Vec<Out>) {
@@ -1149,6 +1187,10 @@ impl Controller {
                 | Action::Media { .. } => {
                     out.push(Out::Run(action))
                 }
+                Action::Orbital { show } => match self.library.settings.orbital_url.as_str() {
+                    "" => out.push(Out::Log("Orbital non è collegato: si fa in «Dispositivo»".into())),
+                    base => out.push(Out::Run(Action::OpenUrl { url: format!("{base}{}", show.page()), new_window: false })),
+                },
                 Action::Mute => {
                     let change = AudioChange::ToggleMute;
                     // il generale ha già il popup di Windows
@@ -1970,5 +2012,20 @@ mod tests {
         assert!(c.dark && c.resting().is_none());
         assert!(c.locked(false).contains(&Out::Brightness(c.library.settings.brightness)));
         assert!(!c.dark);
+    }
+
+    #[test]
+    fn the_orbital_key_stays_with_its_address_and_opens_the_matching_page() {
+        let mut c = Controller::new(Library::default());
+        c.command(Command::SetOrbital { url: "orbital.esempio.it/".into(), key: Some("cifrata".into()) }, 0);
+        assert_eq!((c.library.settings.orbital_url.as_str(), c.library.settings.orbital_key.as_str()), ("https://orbital.esempio.it", "cifrata"));
+        c.command(Command::SetOrbital { url: "https://orbital.esempio.it".into(), key: None }, 0);
+        assert_eq!(c.library.settings.orbital_key, "cifrata");
+        c.command(Command::SetOrbital { url: "http://altrove.it".into(), key: None }, 0);
+        assert_eq!(c.library.settings.orbital_url, "https://orbital.esempio.it", "senza https non si salva");
+        c.command(Command::SetOrbital { url: "https://altrove.it".into(), key: None }, 0);
+        assert!(c.library.settings.orbital_key.is_empty(), "cambiando indirizzo la chiave va rimessa");
+        c.command(Command::SetOrbital { url: String::new(), key: None }, 0);
+        assert!(c.library.settings.orbital_url.is_empty());
     }
 }

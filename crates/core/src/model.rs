@@ -41,6 +41,12 @@ pub struct Settings {
     pub screensaver: Screensaver,
     /// Dopo quanti minuti.
     pub screensaver_minutes: u16,
+    /// L'indirizzo di Orbital, per i tasti che ne mostrano i conteggi.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub orbital_url: String,
+    /// La sua chiave, cifrata come le password dei tasti.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub orbital_key: String,
 }
 
 /// Il salvaschermo scelto. Di partenza non c'è.
@@ -59,7 +65,7 @@ pub enum Screensaver {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { schema: SCHEMA, active_profile: String::new(), profile_order: Vec::new(), default_profile: String::new(), brightness: 80, display_size: 64, sleep_when_locked: true, popup_over_games: false, screen_off_image: None, check_updates: true, screensaver: Screensaver::Never, screensaver_minutes: 5 }
+        Self { schema: SCHEMA, active_profile: String::new(), profile_order: Vec::new(), default_profile: String::new(), brightness: 80, display_size: 64, sleep_when_locked: true, popup_over_games: false, screen_off_image: None, check_updates: true, screensaver: Screensaver::Never, screensaver_minutes: 5, orbital_url: String::new(), orbital_key: String::new() }
     }
 }
 
@@ -437,6 +443,11 @@ pub enum Action {
         /// Nome da mostrare, per le app scelte dall'elenco.
         #[serde(default)]
         name: String,
+    },
+    /// Il tasto mostra un conteggio di Orbital; premendolo, apre la pagina di Orbital.
+    Orbital {
+        #[serde(default)]
+        show: crate::orbital::Count,
     },
     OpenUrl {
         url: String,

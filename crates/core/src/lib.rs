@@ -13,6 +13,7 @@ pub mod import;
 pub mod input;
 pub mod model;
 pub mod nav;
+pub mod orbital;
 pub mod popup;
 pub mod render;
 pub mod store;

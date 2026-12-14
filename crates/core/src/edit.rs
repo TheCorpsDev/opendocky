@@ -92,6 +92,9 @@ pub enum Command {
     SetScreensaver { screensaver: Screensaver, minutes: u16 },
     /// Mostra subito il salvaschermo scelto, per vederlo.
     TryScreensaver,
+    /// L'indirizzo di Orbital e la sua chiave, già cifrata; `None` = resta quella. Indirizzo vuoto =
+    /// scollega.
+    SetOrbital { url: String, key: Option<String> },
     /// L'immagine dei display spenti; `None` = neri.
     SetScreenOffImage { image: Option<String> },
     /// Mette o toglie lo sfondo unico alla pagina (o cartella) in vista.
@@ -583,7 +586,7 @@ fn deep(action: &mut Action, visit: &mut impl FnMut(&mut Action)) {
 
 /// Un'azione dentro un interruttore: niente cartelle, indicatori o altri interruttori.
 fn check_branch(profile: &Profile, action: &Action) -> Result<(), String> {
-    if matches!(action, Action::Toggle { .. } | Action::OpenFolder { .. } | Action::PageIndicator | Action::Clock | Action::NowPlaying { .. }) {
+    if matches!(action, Action::Toggle { .. } | Action::OpenFolder { .. } | Action::PageIndicator | Action::Clock | Action::NowPlaying { .. } | Action::Orbital { .. }) {
         return Err("quest'azione non può stare dentro un'altra".into());
     }
     check_action(profile, action)

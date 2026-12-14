@@ -81,6 +81,33 @@ function Settings({ action, screen, onChange, onAssign, folders, app, only }: Om
       return <Flow action={action} screen={screen} onChange={onChange} folders={folders} app={app} />;
     case "toggle":
       return <Toggle action={action} screen={screen} onChange={onChange} folders={folders} app={app} />;
+    case "orbital":
+      return (
+        <>
+          <Segments
+            options={[
+              ["pull_requests", "PR"],
+              ["checks", "Controlli"],
+              ["dependabot", "Dependabot"],
+              ["tasks", "Task"],
+            ]}
+            value={action.show}
+            onChange={(show) => onChange({ ...action, show })}
+          />
+          <p className="note">
+            {
+              {
+                pull_requests: "Le pull request aperte, senza quelle di Dependabot.",
+                checks: "I workflow il cui ultimo giro su main è fallito, più le pull request con i controlli falliti.",
+                dependabot: "Le pull request di Dependabot aperte.",
+                tasks: "I task da fare e in corso.",
+              }[action.show]
+            }{" "}
+            Premendo il tasto si apre Orbital.
+            {!screen.orbital_connected && " Orbital non è ancora collegato: si fa in «Dispositivo»."}
+          </p>
+        </>
+      );
     case "now_playing":
       return (
         <>
