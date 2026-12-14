@@ -33,7 +33,7 @@ fn main() {
     let short = dir.join("opendocky-silenzio-breve.wav");
     std::fs::write(&long, silence(5)).unwrap();
     std::fs::write(&short, silence(1)).unwrap();
-    let play = |p: &std::path::Path| execute(&Action::PlaySound { file: p.display().to_string() });
+    let play = |p: &std::path::Path| execute(&Action::PlaySound { file: p.display().to_string(), volume: 100, output: String::new(), repeat: false, stop_again: false });
     let wait = |ms| thread::sleep(Duration::from_millis(ms));
 
     println!("parte il primo: {:?}", play(&long));
@@ -47,8 +47,8 @@ fn main() {
     println!("in riproduzione: {} (atteso 1)", sounds_playing());
     wait(1600);
     println!("a fine suono: {} (atteso 0)", sounds_playing());
-    println!("file che non esiste: {:?}", execute(&Action::PlaySound { file: r"C:\niente\non-esiste.mp3".into() }));
-    println!("nessun file: {:?}", execute(&Action::PlaySound { file: String::new() }));
+    println!("file che non esiste: {:?}", execute(&Action::PlaySound { file: r"C:\niente\non-esiste.mp3".into(), volume: 100, output: String::new(), repeat: false, stop_again: false }));
+    println!("nessun file: {:?}", execute(&Action::PlaySound { file: String::new(), volume: 100, output: String::new(), repeat: false, stop_again: false }));
     println!("file non audio: {:?}", play(&std::env::current_exe().unwrap()));
     println!("ferma senza suoni: {:?}", execute(&Action::StopSounds));
     let _ = (std::fs::remove_file(long), std::fs::remove_file(short));

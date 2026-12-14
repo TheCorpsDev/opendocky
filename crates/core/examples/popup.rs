@@ -19,7 +19,7 @@ fn main() {
             let drawn = renderer.popup(state, *theme, 2.0).expect("disegno");
             // l'immagine ha i colori già moltiplicati: per il PNG si dividono
             let mut pixels = drawn.rgba;
-            for p in pixels.chunks_exact_mut(4).filter(|p| p[3] > 0) {
+            for p in pixels.as_chunks_mut::<4>().0.iter_mut().filter(|p| p[3] > 0) {
                 for i in 0..3 {
                     p[i] = (u16::from(p[i]) * 255 / u16::from(p[3])).min(255) as u8;
                 }

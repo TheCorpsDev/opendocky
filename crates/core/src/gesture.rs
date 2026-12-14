@@ -6,7 +6,7 @@ pub const DOUBLE_MS: u64 = 300;
 /// Sotto questo intervallo tra due scatti la manopola accelera.
 pub const FAST_TURN_MS: u64 = 60;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Gesture {
     Tap,

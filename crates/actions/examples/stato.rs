@@ -49,6 +49,7 @@ fn main() {
     let Some(window) = window_of(&path) else {
         println!("la finestra di prova non si trova");
         let _ = child.kill();
+        let _ = child.wait();
         return;
     };
 
@@ -58,6 +59,7 @@ fn main() {
         let _ = execute(&on(WindowOp::Maximize));
         wait(9000);
         let _ = child.kill();
+        let _ = child.wait();
         return;
     }
 

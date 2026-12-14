@@ -120,8 +120,15 @@ Rust + [Tauri 2](https://tauri.app) + React.
 | `docs/` | specifica, architettura, formato dei dati, note sul dispositivo, decisioni |
 | `opendocky.html` | il prototipo interattivo da cui è nata l'interfaccia |
 
+Ogni pull request viene controllata su Windows da [GitHub Actions](.github/workflows/test.yml): test del motore e
+dell'interfaccia, analisi del codice, compilazione dell'installer e una prova dell'app vera. Per lanciare i test:
+
 ```sh
 cargo test -p opendocky-core -p opendocky-apps -p opendocky-actions
+```
+
+```sh
+cd app && npm test
 ```
 
 L'app accetta `--senza-dispositivo` (non tocca l'AKP03E) e `--dati <cartella>` (usa un'altra cartella dei

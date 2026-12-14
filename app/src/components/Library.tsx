@@ -43,7 +43,7 @@ export const plain = (text: string) =>
 
 const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-function search(query: string) {
+export function search(query: string) {
   const words = plain(query).split(/\s+/).filter(Boolean);
   return CATALOGUE.map((g) => ({
     group: g.group,

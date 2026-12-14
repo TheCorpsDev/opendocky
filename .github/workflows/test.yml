@@ -1,0 +1,63 @@
+# Controlla ogni pull request (e main) su Windows: test, analisi del codice, compilazione
+# dell'installer e una prova dell'app vera. Non usa segreti: la chiave di firma non passa di qui.
+name: Test
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Test su Windows
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Rust
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy
+          rustup default stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Pacchetti dell'interfaccia
+        working-directory: app
+        run: npm ci --no-audit --no-fund
+
+      - name: Test dell'interfaccia
+        working-directory: app
+        run: npm test
+
+      # prima di Rust: l'app incorpora app/dist mentre si compila
+      - name: Tipi e compilazione dell'interfaccia
+        working-directory: app
+        run: npm run build
+
+      - name: Test del motore
+        run: cargo test --workspace --locked
+
+      - name: Analisi del codice
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: App e installer
+        working-directory: app
+        run: npx tauri build
+
+      - name: Prova dell'app
+        run: node app/e2e/smoke.mjs

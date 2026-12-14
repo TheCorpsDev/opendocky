@@ -1,1 +1,3 @@
 *.bat text eol=crlf
+# il contratto tra interfaccia e motore si confronta carattere per carattere
+crates/core/tests/fixtures/*.json text eol=lf

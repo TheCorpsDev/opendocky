@@ -65,7 +65,7 @@ fn main() {
             std::process::exit(1);
         }
         wait(500);
-        let text = |text: &str, enter| Action::Text { text: text.into(), enter };
+        let text = |text: &str, enter| Action::Text { text: text.into(), enter, paste: false };
 
         println!("testo: {:?}", execute(&text("Ciao, è l'ora: 25€ — «ok» @#\\ ✓ 😀", false)));
         wait(600);

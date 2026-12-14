@@ -71,7 +71,7 @@ fn main() {
         runner.dials(Vec::new(), ask.collect());
         for _ in 0..120 {
             wait(500);
-            if let Some(Report::Dials(levels)) = runner.reports().into_iter().next() {
+            if let Some(Report::Dials(levels)) = runner.reports().next() {
                 println!("app nell'elenco: {}", installed.len());
                 for level in levels.iter().filter(|l| !l.missing) {
                     println!("riconosciuta: {} {}%", level.name, level.percent);
@@ -102,7 +102,7 @@ fn main() {
             match report {
                 Report::Level(l) => println!("{label}: {} {}% muto={} assente={}", l.name, l.percent, l.muted, l.missing),
                 Report::Failed(e) => println!("{label}: NON RIUSCITO {e}"),
-                Report::Dials(_) => {}
+                _ => {}
             }
         }
     };

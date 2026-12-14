@@ -159,8 +159,11 @@ const SCRIPT_WINDOW: Duration = Duration::from_secs(10);
 /// Quanto deve restare aperta per contare: la console di uno script che avvia altro sparisce subito.
 const SETTLED: Duration = Duration::from_millis(1500);
 
-/// Le finestre aperte dagli script avviati da qui, come numero e processo.
-static REMEMBERED: LazyLock<Mutex<HashMap<String, Vec<(isize, u32)>>>> = LazyLock::new(Mutex::default);
+/// Per ogni script, le sue finestre come numero e processo.
+type Remembered = HashMap<String, Vec<(isize, u32)>>;
+
+/// Le finestre aperte dagli script avviati da qui.
+static REMEMBERED: LazyLock<Mutex<Remembered>> = LazyLock::new(Mutex::default);
 
 /// Da chiamare prima di avviare `target`. Se è uno script, la finestra nuova che compare e resta è la
 /// sua: la si tiene a mente per poterla poi mostrare, ridurre o chiudere.

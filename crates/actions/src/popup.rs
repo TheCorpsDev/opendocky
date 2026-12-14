@@ -94,8 +94,8 @@ fn shade(light: bool) -> Option<[u8; 3]> {
 
 /// Tema e colore principale scelti in Windows.
 pub fn theme() -> Theme {
-    let mut theme = Theme::default();
-    theme.light = setting(w!(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"), w!("SystemUsesLightTheme")) == Some(1);
+    let light = setting(w!(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"), w!("SystemUsesLightTheme")) == Some(1);
+    let mut theme = Theme { light, ..Theme::default() };
     if let Some(color) = shade(theme.light) {
         theme.accent = color;
     } else if let Some(color) = setting(w!(r"Software\Microsoft\Windows\DWM"), w!("AccentColor")) {
@@ -166,7 +166,7 @@ fn paint(window: HWND, shown: &Shown, alpha: u8) {
         if let Ok(bitmap) = CreateDIBSection(Some(screen), &info, DIB_RGB_COLORS, &mut bits, None, 0) {
             let target = std::slice::from_raw_parts_mut(bits.cast::<u8>(), image.rgba.len());
             // Windows li vuole in ordine BGRA
-            for (to, from) in target.chunks_exact_mut(4).zip(image.rgba.chunks_exact(4)) {
+            for (to, from) in target.as_chunks_mut::<4>().0.iter_mut().zip(image.rgba.as_chunks::<4>().0) {
                 to.copy_from_slice(&[from[2], from[1], from[0], from[3]]);
             }
             let old = SelectObject(memory, bitmap.into());
@@ -229,8 +229,8 @@ fn run(receive: mpsc::Receiver<Shown>) {
             }
             Err(mpsc::RecvTimeoutError::Disconnected) => break,
             Err(mpsc::RecvTimeoutError::Timeout) => {
-                if let Some((image, at, alpha)) = &mut shown {
-                    if at.elapsed() >= VISIBLE {
+                if let Some((image, at, alpha)) = &mut shown
+                    && at.elapsed() >= VISIBLE {
                         *alpha = alpha.saturating_sub(FADE_STEP);
                         if *alpha == 0 {
                             unsafe {
@@ -241,7 +241,6 @@ fn run(receive: mpsc::Receiver<Shown>) {
                             paint(window, image, *alpha);
                         }
                     }
-                }
             }
         }
         pump();

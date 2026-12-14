@@ -42,7 +42,7 @@ pub enum Target {
     Knob(usize),
 }
 
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "field", content = "value", rename_all = "snake_case")]
 pub enum Change {
     Title(String),
@@ -79,7 +79,7 @@ pub enum Change {
     Local(bool),
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Command {
     Edit { at: Location, target: Target, change: Change },
@@ -399,11 +399,10 @@ pub fn import_profiles(existing: &[Profile], incoming: &[Profile]) -> Result<Vec
     let renamed: Vec<(&str, String)> = incoming.iter().zip(&added).map(|(old, new)| (old.id.as_str(), new.id.clone())).collect();
     for profile in &mut added {
         for_each_action(profile, |action| {
-            if let Action::SwitchProfile { profile } = action {
-                if let Some((_, new)) = renamed.iter().find(|(old, _)| old == profile) {
+            if let Action::SwitchProfile { profile } = action
+                && let Some((_, new)) = renamed.iter().find(|(old, _)| old == profile) {
                     *profile = new.clone();
                 }
-            }
         });
     }
     Ok(added)
