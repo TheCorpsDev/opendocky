@@ -139,6 +139,11 @@ mod tests {
     #[test]
     fn plays_repeats_and_stops() {
         crate::windows_impl::prepare();
+        // senza un'uscita audio (le macchine di GitHub) un suono non avanza: non c'è niente da provare
+        if crate::output::outputs().map_or(true, |found| found.is_empty()) {
+            eprintln!("nessuna uscita audio: prova saltata");
+            return;
+        }
         let file = silence();
         play(&file, 0, "", false, false).unwrap();
         assert_eq!(playing(), 1);

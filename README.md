@@ -122,8 +122,15 @@ Rust + [Tauri 2](https://tauri.app) + React. The documentation is in Italian.
 | `docs/` | specification, architecture, data format, device notes, decisions |
 | `opendocky.html` | the original interactive design prototype |
 
+[GitHub Actions](.github/workflows/test.yml) runs the tests of the engine and of the interface on every pull request.
+To run them yourself:
+
 ```sh
 cargo test -p opendocky-core -p opendocky-apps -p opendocky-actions
+```
+
+```sh
+cd app && npm test
 ```
 
 `app/src-tauri` accepts `--senza-dispositivo` (don't touch the device) and `--dati <folder>` (use another

@@ -1,0 +1,53 @@
+# Su ogni pull request (e su main): i test del motore e dell'interfaccia, e che tutto si compili.
+# Leggero apposta: niente installer e niente prove dell'app vera. Gira su Windows perché lì gira l'app.
+name: Test
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Test
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Pacchetti dell'interfaccia
+        working-directory: app
+        run: npm ci --no-audit --no-fund
+
+      - name: Test dell'interfaccia
+        working-directory: app
+        run: npm test
+
+      # prima di Rust: l'app incorpora app/dist mentre si compila
+      - name: Tipi e compilazione dell'interfaccia
+        working-directory: app
+        run: npm run build
+
+      - name: Test del motore
+        run: cargo test --workspace --locked

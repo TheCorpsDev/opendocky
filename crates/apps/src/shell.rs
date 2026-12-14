@@ -129,8 +129,8 @@ unsafe fn pixels(bitmap: HBITMAP) -> Option<RgbaImage> {
             return None;
         }
         // alcune icone vecchie non hanno il canale alfa: vanno considerate piene
-        let no_alpha = data.chunks_exact(4).all(|p| p[3] == 0);
-        for p in data.chunks_exact_mut(4) {
+        let no_alpha = data.as_chunks::<4>().0.iter().all(|p| p[3] == 0);
+        for p in data.as_chunks_mut::<4>().0 {
             p.swap(0, 2);
             if no_alpha {
                 p[3] = 255;

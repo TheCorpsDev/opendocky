@@ -61,14 +61,13 @@ pub fn map_secrets(profiles: &mut [Profile], change: impl Fn(&str) -> Result<Str
     let mut failed = None;
     for profile in profiles {
         for_each_action(profile, |action| {
-            if let Action::Password { secret, .. } = action {
-                if !secret.is_empty() && failed.is_none() {
+            if let Action::Password { secret, .. } = action
+                && !secret.is_empty() && failed.is_none() {
                     match change(secret) {
                         Ok(new) => *secret = new,
                         Err(e) => failed = Some(e),
                     }
                 }
-            }
         });
     }
     failed.map_or(Ok(()), Err)
@@ -119,11 +118,10 @@ fn write(mut profiles: Vec<Profile>, default: &str, images_dir: &Path) -> Result
     let mut images = BTreeMap::new();
     for profile in &mut profiles {
         for_each_image(profile, |image| {
-            if let Some(name) = image {
-                if let Some(bytes) = crate::import::read(images_dir, name) {
+            if let Some(name) = image
+                && let Some(bytes) = crate::import::read(images_dir, name) {
                     images.insert(name.clone(), STANDARD.encode(bytes));
                 }
-            }
         });
     }
     let default = profiles.iter().find(|p| p.id == default).map(|p| p.id.clone()).unwrap_or_default();
@@ -257,12 +255,11 @@ pub fn drop_unreadable(profiles: &mut [Profile], readable: impl Fn(&str) -> bool
     let mut lost = 0;
     for profile in profiles {
         for_each_action(profile, |action| {
-            if let Action::Password { secret, .. } = action {
-                if !secret.is_empty() && !readable(secret) {
+            if let Action::Password { secret, .. } = action
+                && !secret.is_empty() && !readable(secret) {
                     secret.clear();
                     lost += 1;
                 }
-            }
         });
     }
     lost

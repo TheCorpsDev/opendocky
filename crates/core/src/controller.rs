@@ -847,11 +847,10 @@ impl Controller {
             if let Some(gesture) = self.presses[slot].down(now, hold, double) {
                 self.gesture(slot, gesture, &mut out);
             }
-        } else if !std::mem::take(&mut self.swallow[slot]) {
-            if let Some(gesture) = self.presses[slot].up(now) {
+        } else if !std::mem::take(&mut self.swallow[slot])
+            && let Some(gesture) = self.presses[slot].up(now) {
                 self.gesture(slot, gesture, &mut out);
             }
-        }
         out
     }
 
@@ -1018,11 +1017,10 @@ impl Controller {
             }
             let opened = steps.iter().find_map(opens).or_else(|| from.app());
             for step in &mut steps {
-                if let (Action::Window { path, name, front: false, .. }, Some(app)) = (step, &opened) {
-                    if path.is_empty() {
+                if let (Action::Window { path, name, front: false, .. }, Some(app)) = (step, &opened)
+                    && path.is_empty() {
                         (*path, *name) = app.clone();
                     }
-                }
             }
             out.push(Out::Flow { steps });
             return;
@@ -1641,7 +1639,7 @@ mod tests {
 
         // l'app in primo piano porta al suo profilo, e lasciandola si torna indietro
         c.command(Command::Goto { profile: first.clone(), page: 0, folders: vec![] }, 70);
-        assert!(c.foreground(Some(Some("giochi".into()))).iter().any(|o| *o == Out::Redraw));
+        assert!(c.foreground(Some(Some("giochi".into()))).contains(&Out::Redraw));
         assert_eq!(c.nav.profile, "giochi");
         assert!(c.foreground(Some(Some("giochi".into()))).is_empty(), "solo quando cambia");
         c.foreground(Some(None));

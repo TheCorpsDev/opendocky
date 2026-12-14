@@ -1,0 +1,883 @@
+{
+ "actions": [
+  {
+   "type": "none"
+  },
+  {
+   "type": "back"
+  },
+  {
+   "type": "page_previous"
+  },
+  {
+   "type": "page_next"
+  },
+  {
+   "type": "screen_off"
+  },
+  {
+   "type": "mute"
+  },
+  {
+   "type": "microphone"
+  },
+  {
+   "type": "stop_sounds"
+  },
+  {
+   "type": "open_folder",
+   "folder": "dev"
+  },
+  {
+   "type": "page_goto",
+   "page": 2
+  },
+  {
+   "type": "page_indicator"
+  },
+  {
+   "type": "clock"
+  },
+  {
+   "type": "flow",
+   "steps": [
+    {
+     "type": "mute"
+    },
+    {
+     "type": "wait",
+     "ms": 500
+    }
+   ]
+  },
+  {
+   "type": "wait",
+   "ms": 500
+  },
+  {
+   "type": "toggle",
+   "turn_on": {
+    "type": "mute"
+   },
+   "turn_off": {
+    "type": "mute"
+   },
+   "title": "t",
+   "icon": "mic",
+   "color": "#000000"
+  },
+  {
+   "type": "switch_profile",
+   "profile": "b"
+  },
+  {
+   "type": "brightness",
+   "change": 20,
+   "value": 50
+  },
+  {
+   "type": "open_app",
+   "path": "C:\\app\\a.exe",
+   "name": "A"
+  },
+  {
+   "type": "open_url",
+   "url": "https://example.com",
+   "new_window": true
+  },
+  {
+   "type": "window",
+   "op": "close_app",
+   "path": "C:\\app\\a.exe",
+   "name": "A",
+   "front": true
+  },
+  {
+   "type": "hotkey",
+   "keys": [
+    "ctrl",
+    "k"
+   ]
+  },
+  {
+   "type": "mouse",
+   "op": "move",
+   "amount": 2,
+   "x": 3,
+   "y": 4
+  },
+  {
+   "type": "text",
+   "text": "ciao",
+   "enter": true,
+   "paste": true
+  },
+  {
+   "type": "password",
+   "secret": "cifrato",
+   "enter": true
+  },
+  {
+   "type": "media",
+   "key": "next"
+  },
+  {
+   "type": "play_sound",
+   "file": "a.mp3",
+   "volume": 40,
+   "output": "casse",
+   "repeat": true,
+   "stop_again": true
+  },
+  {
+   "type": "switch_audio_output",
+   "outputs": [
+    "a",
+    "b"
+   ],
+   "icons": {
+    "a": "mic"
+   }
+  },
+  {
+   "type": "open_mixer"
+  },
+  {
+   "type": "open_settings",
+   "page": "sound"
+  },
+  {
+   "type": "open_app",
+   "path": "",
+   "name": ""
+  },
+  {
+   "type": "open_url",
+   "url": "https://",
+   "new_window": false
+  },
+  {
+   "type": "hotkey",
+   "keys": []
+  },
+  {
+   "type": "text",
+   "text": "",
+   "enter": false,
+   "paste": false
+  },
+  {
+   "type": "password",
+   "secret": "",
+   "enter": false
+  },
+  {
+   "type": "toggle",
+   "turn_on": {
+    "type": "none"
+   },
+   "turn_off": {
+    "type": "none"
+   },
+   "title": "",
+   "icon": null,
+   "color": "#13502F"
+  },
+  {
+   "type": "flow",
+   "steps": []
+  },
+  {
+   "type": "mute"
+  },
+  {
+   "type": "microphone"
+  },
+  {
+   "type": "switch_audio_output",
+   "outputs": []
+  },
+  {
+   "type": "play_sound",
+   "file": "",
+   "volume": 100,
+   "output": "",
+   "repeat": false,
+   "stop_again": false
+  },
+  {
+   "type": "stop_sounds"
+  },
+  {
+   "type": "media",
+   "key": "play_pause"
+  },
+  {
+   "type": "media",
+   "key": "play_pause"
+  },
+  {
+   "type": "media",
+   "key": "play_pause"
+  },
+  {
+   "type": "media",
+   "key": "play_pause"
+  },
+  {
+   "type": "mouse",
+   "op": "click",
+   "amount": 1,
+   "x": 0,
+   "y": 0
+  },
+  {
+   "type": "mouse",
+   "op": "right_click",
+   "amount": 1,
+   "x": 0,
+   "y": 0
+  },
+  {
+   "type": "mouse",
+   "op": "middle_click",
+   "amount": 1,
+   "x": 0,
+   "y": 0
+  },
+  {
+   "type": "mouse",
+   "op": "double_click",
+   "amount": 1,
+   "x": 0,
+   "y": 0
+  },
+  {
+   "type": "mouse",
+   "op": "wheel_up",
+   "amount": 1,
+   "x": 0,
+   "y": 0
+  },
+  {
+   "type": "mouse",
+   "op": "wheel_down",
+   "amount": 1,
+   "x": 0,
+   "y": 0
+  },
+  {
+   "type": "mouse",
+   "op": "move",
+   "amount": 1,
+   "x": 0,
+   "y": 0
+  },
+  {
+   "type": "open_folder",
+   "folder": "dev"
+  },
+  {
+   "type": "back"
+  },
+  {
+   "type": "page_previous"
+  },
+  {
+   "type": "page_next"
+  },
+  {
+   "type": "page_goto",
+   "page": 1
+  },
+  {
+   "type": "page_indicator"
+  },
+  {
+   "type": "clock"
+  },
+  {
+   "type": "switch_profile",
+   "profile": "b"
+  },
+  {
+   "type": "brightness",
+   "change": 20
+  },
+  {
+   "type": "screen_off"
+  },
+  {
+   "type": "window",
+   "op": "minimize",
+   "path": "",
+   "name": "",
+   "front": false
+  },
+  {
+   "type": "window",
+   "op": "toggle_maximize",
+   "path": "",
+   "name": "",
+   "front": false
+  },
+  {
+   "type": "window",
+   "op": "close",
+   "path": "",
+   "name": "",
+   "front": false
+  },
+  {
+   "type": "window",
+   "op": "close_app",
+   "path": "",
+   "name": "",
+   "front": false
+  },
+  {
+   "type": "window",
+   "op": "minimize",
+   "path": "",
+   "name": "",
+   "front": true
+  },
+  {
+   "type": "window",
+   "op": "toggle_maximize",
+   "path": "",
+   "name": "",
+   "front": true
+  },
+  {
+   "type": "window",
+   "op": "close",
+   "path": "",
+   "name": "",
+   "front": true
+  },
+  {
+   "type": "window",
+   "op": "close_app",
+   "path": "",
+   "name": "",
+   "front": true
+  },
+  {
+   "type": "open_settings",
+   "page": "home"
+  },
+  {
+   "type": "open_settings",
+   "page": "system"
+  },
+  {
+   "type": "open_settings",
+   "page": "display"
+  },
+  {
+   "type": "open_settings",
+   "page": "sound"
+  },
+  {
+   "type": "open_mixer"
+  },
+  {
+   "type": "open_settings",
+   "page": "bluetooth"
+  },
+  {
+   "type": "open_settings",
+   "page": "network"
+  },
+  {
+   "type": "open_settings",
+   "page": "personalization"
+  },
+  {
+   "type": "open_settings",
+   "page": "apps"
+  },
+  {
+   "type": "open_settings",
+   "page": "accounts"
+  },
+  {
+   "type": "open_settings",
+   "page": "time"
+  },
+  {
+   "type": "open_settings",
+   "page": "gaming"
+  },
+  {
+   "type": "open_settings",
+   "page": "accessibility"
+  },
+  {
+   "type": "open_settings",
+   "page": "privacy"
+  },
+  {
+   "type": "open_settings",
+   "page": "update"
+  }
+ ],
+ "rotates": [
+  {
+   "type": "none"
+  },
+  {
+   "type": "volume_master"
+  },
+  {
+   "type": "brightness"
+  },
+  {
+   "type": "volume_app",
+   "apps": [
+    {
+     "name": "Spotify",
+     "path": "C:\\app\\spotify.exe"
+    }
+   ]
+  },
+  {
+   "type": "actions",
+   "left": {
+    "type": "mute"
+   },
+   "right": {
+    "type": "mute"
+   }
+  }
+ ],
+ "changes": [
+  {
+   "field": "title",
+   "value": "t"
+  },
+  {
+   "field": "title_position",
+   "value": "top"
+  },
+  {
+   "field": "hide_badge",
+   "value": true
+  },
+  {
+   "field": "icon",
+   "value": "mic"
+  },
+  {
+   "field": "color",
+   "value": "#000000"
+  },
+  {
+   "field": "image",
+   "value": "a.png"
+  },
+  {
+   "field": "image_fit",
+   "value": "fill"
+  },
+  {
+   "field": "image_size",
+   "value": 70
+  },
+  {
+   "field": "clear"
+  },
+  {
+   "field": "action",
+   "value": {
+    "trigger": "hold",
+    "action": {
+     "type": "mute"
+    }
+   }
+  },
+  {
+   "field": "assign",
+   "value": {
+    "trigger": "double",
+    "action": {
+     "type": "mute"
+    },
+    "title": "t",
+    "image": "a.png"
+   }
+  },
+  {
+   "field": "rotate",
+   "value": {
+    "type": "volume_app",
+    "apps": [
+     {
+      "name": "Spotify",
+      "path": "C:\\app\\spotify.exe"
+     }
+    ]
+   }
+  },
+  {
+   "field": "dressed",
+   "value": {
+    "trigger": "tap",
+    "action": {
+     "type": "mute"
+    },
+    "icon": "mic",
+    "color": "#000000"
+   }
+  },
+  {
+   "field": "app_volume",
+   "value": {
+    "apps": [
+     {
+      "name": "Spotify",
+      "path": "C:\\app\\spotify.exe"
+     }
+    ],
+    "title": "t",
+    "image": "a.png"
+   }
+  },
+  {
+   "field": "step",
+   "value": 5
+  },
+  {
+   "field": "acceleration",
+   "value": true
+  },
+  {
+   "field": "popup",
+   "value": true
+  },
+  {
+   "field": "local",
+   "value": true
+  }
+ ],
+ "commands": [
+  {
+   "type": "edit",
+   "at": {
+    "profile": "a",
+    "page": 1,
+    "folder": "dev"
+   },
+   "target": {
+    "kind": "knob",
+    "index": 2
+   },
+   "change": {
+    "field": "title",
+    "value": "t"
+   }
+  },
+  {
+   "type": "undo"
+  },
+  {
+   "type": "redo"
+  },
+  {
+   "type": "add_page",
+   "profile": "a"
+  },
+  {
+   "type": "new_profile",
+   "name": "n"
+  },
+  {
+   "type": "duplicate_profile",
+   "profile": "a"
+  },
+  {
+   "type": "rename_profile",
+   "profile": "a",
+   "name": "n"
+  },
+  {
+   "type": "set_profile_app",
+   "profile": "a",
+   "app": "a.exe",
+   "name": "A"
+  },
+  {
+   "type": "set_profile_look",
+   "profile": "a",
+   "icon": "mic",
+   "image": "a.png"
+  },
+  {
+   "type": "set_default_profile",
+   "profile": "a"
+  },
+  {
+   "type": "move_profile",
+   "profile": "a",
+   "to": 1
+  },
+  {
+   "type": "swap",
+   "at": {
+    "profile": "a",
+    "page": 1,
+    "folder": "dev"
+   },
+   "a": {
+    "kind": "knob",
+    "index": 2
+   },
+   "b": {
+    "kind": "key",
+    "index": 1
+   }
+  },
+  {
+   "type": "set_wall",
+   "at": {
+    "profile": "a",
+    "page": 1,
+    "folder": "dev"
+   },
+   "wall": "w.png"
+  },
+  {
+   "type": "set_popup_over_games",
+   "on": true
+  },
+  {
+   "type": "set_check_updates",
+   "on": true
+  },
+  {
+   "type": "set_screen_off_image",
+   "image": "w.png"
+  },
+  {
+   "type": "remove_profile",
+   "profile": "a"
+  },
+  {
+   "type": "move_page",
+   "profile": "a",
+   "from": 1,
+   "to": 2
+  },
+  {
+   "type": "remove_page",
+   "profile": "a",
+   "page": 1
+  },
+  {
+   "type": "set_profile_auto",
+   "profile": "a",
+   "on": true
+  },
+  {
+   "type": "try_flow",
+   "steps": [
+    {
+     "type": "mute"
+    }
+   ]
+  },
+  {
+   "type": "set_sleep_when_locked",
+   "on": true
+  },
+  {
+   "type": "new_folder",
+   "at": {
+    "profile": "a",
+    "page": 1,
+    "folder": "dev"
+   },
+   "target": {
+    "kind": "knob",
+    "index": 2
+   },
+   "trigger": "tap"
+  },
+  {
+   "type": "rename_folder",
+   "profile": "a",
+   "folder": "dev",
+   "name": "n"
+  },
+  {
+   "type": "remove_folder",
+   "profile": "a",
+   "folder": "dev"
+  },
+  {
+   "type": "brightness",
+   "value": 40
+  },
+  {
+   "type": "goto",
+   "profile": "a",
+   "page": 1,
+   "folders": [
+    "dev"
+   ]
+  },
+  {
+   "type": "press",
+   "target": {
+    "kind": "knob",
+    "index": 2
+   }
+  },
+  {
+   "type": "dial",
+   "knob": 1,
+   "percent": 40
+  },
+  {
+   "type": "turn",
+   "knob": 1,
+   "direction": -1
+  }
+ ],
+ "icons": [
+  "accessibility",
+  "apps",
+  "back",
+  "bluetooth",
+  "brush",
+  "click",
+  "clock",
+  "datetime",
+  "dclick",
+  "fclose",
+  "fcloseall",
+  "flow",
+  "fmax",
+  "fmin",
+  "folder",
+  "gamepad",
+  "gear",
+  "globe",
+  "goto",
+  "laptop",
+  "mclick",
+  "mediakey",
+  "mic",
+  "mixer",
+  "monitor",
+  "next",
+  "openapp",
+  "outswitch",
+  "pagenext",
+  "pageprev",
+  "pages",
+  "password",
+  "pencil",
+  "play",
+  "playpause",
+  "pointer",
+  "power",
+  "prev",
+  "profiles",
+  "rclick",
+  "refresh",
+  "scroll",
+  "shield",
+  "shortcut",
+  "sliders",
+  "speaker",
+  "speakerx",
+  "stopall",
+  "sun",
+  "switch",
+  "user",
+  "wave",
+  "wclose",
+  "wcloseall",
+  "wheeldown",
+  "wheelup",
+  "wifi",
+  "wmax",
+  "wmin"
+ ],
+ "screen": [
+  "brightness",
+  "buttons",
+  "can_redo",
+  "can_undo",
+  "check_updates",
+  "dark",
+  "default_profile",
+  "folder_ids",
+  "folder_list",
+  "folders",
+  "keys",
+  "knobs",
+  "location",
+  "off_preview",
+  "page",
+  "page_colors",
+  "pages",
+  "picture",
+  "popup_over_games",
+  "profile",
+  "profiles",
+  "screen_off_image",
+  "sleep_when_locked",
+  "wall"
+ ],
+ "key": [
+  "action",
+  "color",
+  "double",
+  "folder",
+  "has_image",
+  "hide_badge",
+  "hold",
+  "icon",
+  "image",
+  "image_fit",
+  "image_name",
+  "image_size",
+  "press",
+  "texts",
+  "title",
+  "title_position"
+ ],
+ "control": [
+  "acceleration",
+  "action",
+  "color",
+  "color_name",
+  "double",
+  "hold",
+  "icon",
+  "icon_name",
+  "image",
+  "image_name",
+  "image_tile",
+  "local",
+  "popup",
+  "press",
+  "rotate",
+  "step",
+  "texts",
+  "title"
+ ],
+ "profile": [
+  "app",
+  "app_name",
+  "auto",
+  "icon",
+  "id",
+  "image",
+  "name",
+  "pages"
+ ]
+}
