@@ -309,16 +309,26 @@ dialog.apps li button:hover, dialog.apps li button:focus-visible { background: v
 /* il centro, da cui si sposta la manopola */
 .knob .grip { position: absolute; inset: 24%; z-index: 2; border-radius: 50%; border: 0.12cqw dashed transparent; cursor: move; }
 .knob .grip:hover { border-color: rgba(255,255,255,0.55); }
-.knob[data-lifted] .skirt { box-shadow: 0 1.2cqw 2.4cqw rgba(0,0,0,0.75); }
+/* di una manopola si porta solo il centro: passa sopra il resto, mentre la sua ghiera resta sotto,
+   così il centro che prende il suo posto si vede */
+.knob.movable[data-lifted] { z-index: auto; }
+.knob[data-lifted] .kicon { z-index: 30; box-shadow: 0 0 0 0.35cqw #07080a, 0 1.2cqw 2.4cqw rgba(0,0,0,0.75); }
+/* senza icona si vede il suo contorno, altrimenti non si vedrebbe cosa si sta portando */
+.knob[data-lifted] .grip { z-index: 30; border-color: rgba(255,255,255,0.55); }
+.knob[data-lifted] .kicon + .grip { visibility: hidden; }
 /* l'arco deve passare fuori dalla ghiera e dal suo bordo */
 .halo { position: absolute; inset: -29%; width: 158%; height: 158%; overflow: visible; pointer-events: none; opacity: 0; transition: opacity 0.35s; }
 .knob.small .halo { inset: -34%; width: 168%; height: 168%; }
-.halo.show { opacity: 1; }
+/* a riposo è sottile, per leggere il livello con un colpo d'occhio; usandola si ingrandisce */
+.halo.on { opacity: 1; }
 .halo path { fill: none; stroke-linecap: round; }
-.halo .track { stroke: rgba(255,255,255,0.1); stroke-width: 2.4; }
+.halo .track { stroke: rgba(255,255,255,0.1); stroke-width: 0.7; transition: stroke-width 0.25s; }
 /* stessa durata e curva del pallino, così non si separano mentre si muovono */
-.halo .val { stroke: var(--accent); stroke-width: 2.8; transition: stroke-dashoffset 0.12s cubic-bezier(0.2, 0.8, 0.2, 1), stroke 0.3s; }
-.knob.dragging .rotor, .knob.dragging .halo .val { transition: none; }
+.halo .val { stroke: var(--accent); stroke-width: 0.7; transition: stroke-dashoffset 0.12s cubic-bezier(0.2, 0.8, 0.2, 1), stroke 0.3s, stroke-width 0.25s; }
+.halo.show .track { stroke-width: 2.4; }
+.halo.show .val { stroke-width: 2.8; }
+.knob.dragging .rotor { transition: none; }
+.knob.dragging .halo .val { transition: stroke-width 0.25s; }
 .halo.off .val { stroke: #ff5d5d; }
 
 .osd { position: absolute; right: 8px; top: 8px; width: min(300px, calc(100% - 16px)); display: grid; grid-template-columns: 40px minmax(0, 1fr) 44px; gap: 4px 12px; align-items: center;

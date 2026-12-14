@@ -269,5 +269,8 @@ export function useDrag({ mode, onDrop, version, disabled, outside }: Options) {
     style: style(index),
   });
 
-  return { item };
+  /** Il posto verso cui sta andando l'elemento `index` in uno scambio. */
+  const heading = (index: number) => (drag && index === drag.from ? drag.to : drag && index === drag.to ? drag.from : index);
+
+  return { item, heading };
 }

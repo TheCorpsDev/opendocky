@@ -13,10 +13,14 @@ const KNOBS = [
   { x: 80.35, y: 43.65, s: 11.1, size: "small" },
 ];
 
+/** Il diametro del centro di una manopola, in unità del dispositivo (come `.kicon` in `styles.css`). */
+const centerSize = (i: number) => KNOBS[i].s * (KNOBS[i].size === "big" ? 0.42 : 0.56);
+
 const place = (g: { x: number; y: number; s: number }) =>
   ({ "--x": g.x, "--y": g.y, "--s": g.s }) as CSSProperties;
 
-function Center({ control }: { control: Control | undefined }) {
+/** `motion`: lo spostamento, per la manopola di cui si porta solo il centro. */
+function Center({ control, motion }: { control: Control | undefined; motion?: CSSProperties }) {
   // un tondo senza icona né immagine resta nero, a meno che abbia un suo sfondo
   if (!control?.icon && !control?.image && !control?.color_name) return null;
   const color = control.color;
@@ -25,6 +29,7 @@ function Center({ control }: { control: Control | undefined }) {
       className="kicon"
       // dietro un'immagine il colore è pieno, come sui tasti: così coincide con quello preso dal logo
       style={{
+        ...motion,
         background: control.image ? color : `radial-gradient(circle at 50% 38%, color-mix(in srgb, ${color} 82%, #fff), ${color} 60%, color-mix(in srgb, ${color} 70%, #000))`,
       }}
     >
@@ -49,13 +54,16 @@ interface KnobProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   onDragged: (degrees: number) => void;
   /** Scatti di rotella o di freccia; frazioni con i touchpad. */
   onNotches: (notches: number) => void;
-  /** Presa dal centro si sposta, per scambiarla con un'altra. */
+  /** Presa dal centro, quello si sposta per scambiarla con un'altra. */
   move: ReturnType<ReturnType<typeof useDrag>["item"]>;
+  control: Control | undefined;
+  /** Il diametro del centro dove sta andando, in % di questa manopola: la grande ce l'ha più grande. */
+  fit: number;
 }
 
 /** Una ghiera che si gira trascinandola in cerchio, con la rotella del mouse o con le frecce; presa
- * dal centro, si trascina su un'altra per scambiarle. */
-function Knob({ onDragged, onNotches, onDoubleClick, move, className, style, children, ...button }: KnobProps) {
+ * dal centro, si trascina quello su un'altra per scambiarle: la ghiera resta dov'è. */
+function Knob({ onDragged, onNotches, onDoubleClick, move, control, fit, className, style, children, ...button }: KnobProps) {
   const [dragging, setDragging] = useState(false);
   const element = useRef<HTMLButtonElement>(null);
   const drag = useRef<{ cx: number; cy: number; x: number; y: number; angle: number; rest: number; moved: boolean } | null>(null);
@@ -76,6 +84,13 @@ function Knob({ onDragged, onNotches, onDoubleClick, move, className, style, chi
     return () => knob.removeEventListener("wheel", wheel);
   }, []);
 
+  // solo mentre si scambia: fermo, il centro non ha stili in più
+  const motion = move.style && {
+    ...move.style,
+    transition: move.style.transition === "none" ? "none" : `${move.style.transition}, width 200ms ease, height 200ms ease`,
+  };
+  const resized = motion && { ...motion, width: `${fit}%`, height: `${fit}%` };
+
   const angle = (e: PointerEvent, cx: number, cy: number) => (Math.atan2(e.clientY - cy, e.clientX - cx) * 180) / Math.PI;
   const release = () => {
     if (drag.current?.moved) draggedAt.current = performance.now();
@@ -88,7 +103,7 @@ function Knob({ onDragged, onNotches, onDoubleClick, move, className, style, chi
       {...button}
       // mentre si trascina niente animazioni: il pallino sta sotto il mouse
       className={`${className}${dragging ? " dragging" : ""}`}
-      style={{ ...style, ...move.style }}
+      style={style}
       data-lifted={move["data-lifted"]}
       onClickCapture={move.onClickCapture}
       onDoubleClickCapture={move.onDoubleClickCapture}
@@ -133,7 +148,8 @@ function Knob({ onDragged, onNotches, onDoubleClick, move, className, style, chi
       }}
     >
       {children}
-      <span className="grip" title="Trascina il centro su un'altra manopola per scambiarle; girala dalla ghiera" />
+      <Center control={control} motion={resized} />
+      <span className="grip" style={motion} title="Trascina il centro su un'altra manopola per scambiarle; girala dalla ghiera" />
     </button>
   );
 }
@@ -285,9 +301,11 @@ export function Device({ screen, motion, selected, onSelect, onRun, onTurn, leve
             className={`ctl knob ${g.size} movable${pressed(`knob-${i}`)}${motion.turning.has(i) ? " turning" : ""}`}
             style={place(g)}
             move={knobs.item(i)}
+            control={screen.knobs[i]}
+            fit={(centerSize(knobs.heading(i)) * 100) / KNOBS[i].s}
             {...control("knob", i, `Manopola ${i + 1}`, screen.knobs[i]?.title ?? "")}
           >
-            <svg className={`halo${shown ? " show" : ""}${dial?.muted || dial?.missing ? " off" : ""}`} viewBox="0 0 100 100" aria-hidden="true">
+            <svg className={`halo${dial ? " on" : ""}${shown ? " show" : ""}${dial?.muted || dial?.missing ? " off" : ""}`} viewBox="0 0 100 100" aria-hidden="true">
               <path className="track" d={ARC} />
               {/* a zero il trattino avrebbe comunque le punte arrotondate: si nasconde */}
               {percent > 0 && <path className="val" d={ARC} pathLength={100} strokeDasharray={100} strokeDashoffset={100 - percent} />}
@@ -298,7 +316,6 @@ export function Device({ screen, motion, selected, onSelect, onRun, onTurn, leve
               <span className="ktop" />
               <span className="tick" />
             </span>
-            <Center control={screen.knobs[i]} />
             <span className="label">{screen.knobs[i]?.title}</span>
           </Knob>
         );
