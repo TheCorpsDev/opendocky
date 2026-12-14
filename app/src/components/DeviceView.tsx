@@ -2,11 +2,13 @@ import { useEffect, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 
 import { useBackup } from "../useBackup";
+import type { Updates as UpdateState } from "../useUpdate";
 import { send } from "../commands";
 import type { Screen, Status } from "../types";
 import { Brightness } from "./Brightness";
 import { ProfileIcon } from "./ProfileIcon";
 import { ScreenOffImage } from "./ScreenOffImage";
+import { Updates } from "./Updates";
 
 interface Props {
   screen: Screen;
@@ -14,10 +16,11 @@ interface Props {
   icons: Map<string, string>;
   /** Il disegno del dispositivo, solo da guardare. */
   preview: ReactNode;
+  updates: UpdateState;
 }
 
 /** La vista «Dispositivo»: cos'è collegato e le impostazioni che non stanno su un controllo. */
-export function DeviceView({ screen, status, icons, preview }: Props) {
+export function DeviceView({ screen, status, icons, preview, updates }: Props) {
   const [error, setError] = useState("");
   const [autostart, setAutostart] = useState<boolean | null>(null);
   useEffect(() => {
@@ -107,6 +110,8 @@ export function DeviceView({ screen, status, icons, preview }: Props) {
           Avvia con Windows, ridotta nell'area di notifica
         </label>
         <p className="note">Chiudendo la finestra OpenDocky resta vicino all'orologio; per uscire del tutto, tasto destro sulla sua icona.</p>
+
+        <Updates automatic={screen.check_updates} updates={updates} />
 
         <h2>Copie dei profili</h2>
         <div className="row">

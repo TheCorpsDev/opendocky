@@ -88,6 +88,7 @@ pub enum Command {
     Undo,
     Redo,
     SetPopupOverGames { on: bool },
+    SetCheckUpdates { on: bool },
     /// L'immagine dei display spenti; `None` = neri.
     SetScreenOffImage { image: Option<String> },
     /// Mette o toglie lo sfondo unico alla pagina (o cartella) in vista.

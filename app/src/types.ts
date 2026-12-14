@@ -19,6 +19,7 @@ export interface Screen {
   default_profile: string;
   sleep_when_locked: boolean;
   popup_over_games: boolean;
+  check_updates: boolean;
   page: number;
   pages: number;
   /** Per ogni pagina i colori dei suoi 6 tasti. */
@@ -150,6 +151,7 @@ export type Command =
   | { type: "swap"; at: Location; a: Target; b: Target }
   | { type: "set_wall"; at: Location; wall: string | null }
   | { type: "set_popup_over_games"; on: boolean }
+  | { type: "set_check_updates"; on: boolean }
   | { type: "set_screen_off_image"; image: string | null }
   | { type: "remove_profile"; profile: string }
   | { type: "move_page"; profile: string; from: number; to: number }

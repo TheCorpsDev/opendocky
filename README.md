@@ -15,7 +15,8 @@ replace the vendor software. Windows only.
 
 The device is nice, the software that comes with it is heavy and limited. OpenDocky is a small native
 app that does the same things (and some more), keeps your settings in readable files on your PC and
-needs no account. No telemetry, nothing sent anywhere.
+needs no account. No telemetry: the only thing it does online by itself is ask GitHub whether there is a new
+version, and you can turn that off.
 
 ## What it does
 
@@ -70,14 +71,23 @@ Folders hold six more keys. Profiles can switch automatically when an app comes 
 ### Device settings
 
 Brightness, what to show when the displays are off, turning them off when the PC is locked, start with
-Windows, and export/import of your profiles (passwords can be left out or protected).
+Windows, updates, and export/import of your profiles (passwords can be left out or protected).
 
 ![The device page](docs/img/device.png)
 
 ## Installation
 
-There is no published release yet: the first installer will come together with automatic updates. Until
-then you can build it yourself on Windows 10 or 11.
+Download `OpenDocky-installa.exe` from the [latest release](https://github.com/TheCorpsDev/opendocky/releases/latest)
+and run it. It installs for your user only, no administrator rights needed. The installer is not signed by a
+certificate authority, so Windows may show a SmartScreen warning.
+
+The installed app tells you when a new version is out and installs it when you press «Installa» (Install).
+Updates are verified against the project's signing key before they run.
+
+Before starting OpenDocky close the Ajazz software (and OpenDeck, if you use it): only one program at a
+time can talk to the device. Your settings live in `%APPDATA%\OpenDocky`.
+
+### Build it yourself
 
 You need [Rust](https://rustup.rs) (MSVC toolchain), the Visual Studio C++ Build Tools,
 [Node.js](https://nodejs.org) 22 or newer and WebView2 (already part of Windows 11).
@@ -89,15 +99,10 @@ npm ci
 npx tauri build
 ```
 
-You will find `opendocky-app.exe` in `target\release` and the installer in
-`target\release\bundle\nsis`. The build is not signed, so Windows may show a SmartScreen warning.
-
-Before starting OpenDocky close the Ajazz software (and OpenDeck, if you use it): only one program at a
-time can talk to the device. Your settings live in `%APPDATA%\OpenDocky`.
+You will find `opendocky-app.exe` in `target\release` and the installer in `target\release\bundle\nsis`.
 
 ## Coming next
 
-- Automatic updates and ready-made releases
 - Live information on the keys (what's playing, project and server status)
 - Screensaver
 - Ready-made actions for popular apps (Spotify, Discord, browsers, VS Code)

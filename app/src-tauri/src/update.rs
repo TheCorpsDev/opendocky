@@ -1,0 +1,66 @@
+//! Gli aggiornamenti: l'app chiede a GitHub se c'è una versione nuova e la installa solo quando lo
+//! dice l'utente. Il file scaricato deve portare la firma di chi pubblica (la chiave pubblica è in
+//! `tauri.conf.json`).
+
+use serde::Serialize;
+use tauri::AppHandle;
+use tauri_plugin_updater::{Error, Update, UpdaterExt};
+
+const RELEASES: &str = "https://github.com/TheCorpsDev/opendocky/releases";
+
+#[derive(Serialize)]
+pub struct Found {
+    current: String,
+    /// La versione nuova, se c'è.
+    available: Option<String>,
+    /// Questa copia è quella installata: solo lei si aggiorna da sé.
+    installable: bool,
+}
+
+/// L'installer scrive sulla copia che ha messo lui (accanto c'è il suo `uninstall.exe`): da una
+/// copia avviata altrove, o da una prova, non si installa niente.
+fn installed() -> bool {
+    !crate::trial() && std::env::current_exe().ok().is_some_and(|exe| exe.with_file_name("uninstall.exe").is_file())
+}
+
+async fn find(app: &AppHandle) -> Result<Option<Update>, Error> {
+    let closing = app.clone();
+    app.updater_builder()
+        .timeout(std::time::Duration::from_secs(120))
+        // l'installer chiude l'app: prima il motore rimette il dispositivo a riposo
+        .on_before_exit(move || {
+            crate::stop_engine(&closing);
+            closing.cleanup_before_exit();
+        })
+        .build()?
+        .check()
+        .await
+}
+
+#[tauri::command]
+pub async fn update_check(app: AppHandle) -> Result<Found, String> {
+    let found = match find(&app).await {
+        Ok(found) => found,
+        // su GitHub non c'è ancora niente di pubblicato
+        Err(Error::ReleaseNotFound) => None,
+        Err(error) => return Err(format!("Non riesco a controllare: {error}")),
+    };
+    Ok(Found { current: app.package_info().version.to_string(), available: found.map(|u| u.version), installable: installed() })
+}
+
+/// Scarica, controlla la firma e avvia l'installer, che chiude l'app e la riavvia aggiornata.
+#[tauri::command]
+pub async fn update_install(app: AppHandle) -> Result<(), String> {
+    if !installed() {
+        return Err("Questa copia non è quella installata".into());
+    }
+    let failed = |error: Error| format!("Aggiornamento non riuscito: {error}");
+    let update = find(&app).await.map_err(failed)?.ok_or("Non c'è una versione nuova")?;
+    update.download_and_install(|_, _| {}, || {}).await.map_err(failed)
+}
+
+/// La pagina delle versioni, per chi usa l'app senza installarla.
+#[tauri::command]
+pub fn update_page() -> Result<(), String> {
+    std::process::Command::new("explorer").arg(RELEASES).spawn().map(drop).map_err(|e| e.to_string())
+}
