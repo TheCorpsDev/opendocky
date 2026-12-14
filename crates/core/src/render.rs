@@ -509,20 +509,20 @@ fn folder_badge() -> String {
     format!("{frame}{}", icon(BADGE_FOLDER, 48.0, 48.0, 11.0, 2.4))
 }
 
-/// La copertina ritagliata quadrata e ridotta ai punti che occuperà (`side`): il motore del disegno
-/// da sé la ridurrebbe male. `None` se non si legge.
-fn cover_image(bytes: &[u8], x: u32, y: u32, width: u32, side: u32) -> Option<String> {
+/// La copertina ritagliata quadrata e ridotta ai punti del tasto (`side`): il motore del disegno da
+/// sé la ridurrebbe male. `None` se non si legge.
+fn cover_image(bytes: &[u8], side: u32) -> Option<String> {
     let small = image::load_from_memory(bytes).ok()?.resize_to_fill(side, side, image::imageops::FilterType::Lanczos3);
     let mut png = std::io::Cursor::new(Vec::new());
     small.write_to(&mut png, image::ImageFormat::Png).ok()?;
     let data = base64::engine::general_purpose::STANDARD.encode(png.get_ref());
-    Some(format!(r##"<image href="data:image/png;base64,{data}" x="{x}" y="{y}" width="{width}" height="{width}"/>"##))
+    Some(format!(r##"<image href="data:image/png;base64,{data}" width="64" height="64"/>"##))
 }
 
-/// Il tasto «In ascolto», dentro il disegno di un tasto. `walled`: sotto c'è lo sfondo unico.
+/// Il tasto «In ascolto», dentro il disegno di un tasto. La copertina riempie il tasto; senza
+/// `cover_only` in basso, su una sfumatura, ci sono titolo e artista. `walled`: sotto c'è lo sfondo unico.
 fn now_playing(found: Option<&NowPlaying>, cover_only: bool, walled: bool, pixels: f32) -> String {
-    let halo = if walled { HALO } else { "" };
-    let line = |y: u32, size: f32, color: &str, weight: u32, value: &str| {
+    let line = |y: u32, size: f32, color: &str, weight: u32, halo: &str, value: &str| {
         format!(r##"<text x="32" y="{y}" text-anchor="middle" font-family="Segoe UI, sans-serif" font-weight="{weight}" font-size="{size}" fill="{color}"{halo}>{}</text>"##, escape(value))
     };
     let music = |x: f32, y: f32, size: f32| icons::markup("music").map(|markup| icon(markup, x, y, size, 1.8)).unwrap_or_default();
@@ -532,31 +532,26 @@ fn now_playing(found: Option<&NowPlaying>, cover_only: bool, walled: bool, pixel
             s.push_str(&background("#1E2230"));
         }
         s.push_str(&format!(r##"<g opacity="0.55">{}</g>"##, music(18.0, 12.0, 28.0)));
-        s.push_str(&line(55, 9.5, "#8b93a7", 600, "Silenzio"));
+        s.push_str(&line(55, 9.5, "#8b93a7", 600, if walled { HALO } else { "" }, "Silenzio"));
         return s;
     };
 
-    // dove sta la copertina: tutto il tasto, oppure un quadrato in alto
-    let (x, y, side) = if cover_only { (0, 0, 64) } else { (17, 4, 30) };
-    if !cover_only && !walled {
-        s.push_str(&background("#14171D"));
-    }
-    let points = (side as f32 * pixels).round().max(1.0) as u32;
-    match found.cover.as_deref().and_then(|bytes| cover_image(bytes, x, y, side, points)) {
+    // il centro libero: con il testo in basso è un poco più in alto
+    let middle = if cover_only { 32 } else { 24 };
+    match found.cover.as_deref().and_then(|bytes| cover_image(bytes, (64.0 * pixels).round().max(1.0) as u32)) {
         Some(image) => s.push_str(&image),
         // qualche lettore non dà la copertina
         None => {
-            s.push_str(&format!(r##"<rect x="{x}" y="{y}" width="{side}" height="{side}" fill="#2B3140"/>"##));
-            let note = side as f32 * 0.55;
-            s.push_str(&music(x as f32 + (side as f32 - note) / 2.0, y as f32 + (side as f32 - note) / 2.0, note));
+            s.push_str(r##"<rect width="64" height="64" fill="#2B3140"/>"##);
+            let note = if cover_only { 35.0 } else { 28.0 };
+            s.push_str(&music(32.0 - note / 2.0, middle as f32 - note / 2.0, note));
         }
     }
-    let middle = (x + side / 2, y + side / 2);
     if !found.playing {
-        let (bar, height, gap) = if cover_only { (6, 20, 4) } else { (4, 12, 3) };
-        s.push_str(&format!(r##"<rect x="{x}" y="{y}" width="{side}" height="{side}" fill="#000" fill-opacity="0.55"/>"##));
-        for left in [middle.0 - gap / 2 - bar, middle.0 + gap.div_ceil(2)] {
-            s.push_str(&format!(r##"<rect x="{left}" y="{}" width="{bar}" height="{height}" rx="1.5" fill="#fff"/>"##, middle.1 - height / 2));
+        let (height, top) = (20, middle - 10);
+        s.push_str(r##"<rect width="64" height="64" fill="#000" fill-opacity="0.55"/>"##);
+        for left in [24, 34] {
+            s.push_str(&format!(r##"<rect x="{left}" y="{top}" width="6" height="{height}" rx="1.5" fill="#fff"/>"##));
         }
     } else if cover_only {
         // tre barrette: sta suonando
@@ -566,12 +561,14 @@ fn now_playing(found: Option<&NowPlaying>, cover_only: bool, walled: bool, pixel
         }
     }
     if !cover_only {
+        // la sfumatura e il bordo scuro delle lettere: si legge anche su una copertina chiara
+        s.push_str(r##"<linearGradient id="shade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset="0.45" stop-color="#000" stop-opacity="0.65"/><stop offset="1" stop-color="#000" stop-opacity="0.85"/></linearGradient><rect y="28" width="64" height="36" fill="url(#shade)"/>"##);
         // senza artista il titolo scende un poco, per stare al centro dello spazio
         let title = if found.title.is_empty() { &found.artist } else { &found.title };
         let alone = found.artist.is_empty() || found.title.is_empty();
-        s.push_str(&line(if alone { 52 } else { 46 }, 9.5, "#fff", 600, &shorten(title)));
+        s.push_str(&line(if alone { 54 } else { 48 }, 9.5, "#fff", 600, HALO, &shorten(title)));
         if !alone {
-            s.push_str(&line(57, 8.0, "#9aa3b8", 400, &shorten_to(&found.artist, 13)));
+            s.push_str(&line(59, 8.0, "#d5d9e3", 400, HALO, &shorten_to(&found.artist, 13)));
         }
     }
     s
@@ -921,9 +918,11 @@ mod tests {
         assert!(renderer.set_now_playing(Some(found.clone())));
         assert!(!renderer.set_now_playing(Some(found.clone())), "lo stesso brano non fa ridisegnare");
         let (full, only) = (draw(false), draw(true));
-        // la copertina piccola sta in alto al centro, quella grande fino all'angolo
-        assert!(full.get_pixel(22, 10)[0] > 180 && full.get_pixel(3, 3)[0] < 60);
-        assert!(only.get_pixel(3, 3)[0] > 180 && only.get_pixel(60, 3)[2] > 180);
+        // la copertina arriva agli angoli in entrambi; col testo, in basso è scurita
+        for tile in [&full, &only] {
+            assert!(tile.get_pixel(3, 3)[0] > 180 && tile.get_pixel(60, 3)[2] > 180);
+        }
+        assert!(full.get_pixel(3, 62)[0] < 80);
 
         renderer.set_now_playing(Some(NowPlaying { playing: false, cover: None, ..found }));
         assert_ne!(draw(false), full);
