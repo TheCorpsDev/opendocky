@@ -199,6 +199,9 @@ impl<F: FnMut(Event)> Engine<F> {
         if let Some(picture) = self.controller.dark_picture() {
             view::show_picture(&mut screen, &self.renderer, picture);
         }
+        if self.controller.clock_saver() {
+            view::show_clock(&mut screen, &self.renderer);
+        }
         screen.can_undo = self.controller.history.can_undo();
         screen.can_redo = self.controller.history.can_redo();
         (self.sink)(Event::Screen(Box::new(screen)));
@@ -230,6 +233,9 @@ impl<F: FnMut(Event)> Engine<F> {
             .map(|(key, on)| (if dark { None } else { key }, on))
             .enumerate()
             .map(|(i, (key, on))| {
+                if self.controller.clock_saver() {
+                    return self.renderer.clock_tile(i, size);
+                }
                 let mut overlay = view::overlay_for(key, page, pages, on);
                 overlay.wall = wall.map(|wall| (wall.to_string(), i));
                 self.renderer.key(key, &overlay, size)
@@ -521,9 +527,10 @@ pub async fn run(
         if engine.clock_read.is_none_or(|at| at.elapsed() >= CLOCK_EVERY) {
             engine.clock_read = Some(Instant::now());
             // al cambio del minuto si ridisegna solo se un orologio è in vista
-            if engine.renderer.set_time(local_time()) && !engine.controller.dark {
+            if engine.renderer.set_time(local_time()) {
                 let shown = engine.controller.nav.keys(&engine.controller.library);
-                if shown.iter().any(|key| key.is_some_and(|k| k.action == Action::Clock)) {
+                let on_a_key = !engine.controller.dark && shown.iter().any(|key| key.is_some_and(|k| k.action == Action::Clock));
+                if on_a_key || engine.controller.clock_saver() {
                     engine.redraw().await;
                 }
             }

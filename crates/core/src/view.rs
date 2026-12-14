@@ -9,7 +9,7 @@ use serde::Serialize;
 use crate::{
     edit::Location,
     icons,
-    model::{Action, ImageFit, Key, Profile, Rotate, TitlePosition, WindowOp, MouseOp, BUTTONS, KNOBS, LCD_KEYS},
+    model::{Action, ImageFit, Key, Profile, Rotate, Screensaver, TitlePosition, WindowOp, MouseOp, BUTTONS, KNOBS, LCD_KEYS},
     nav::Nav,
     render::{Overlay, Renderer},
     store::Library,
@@ -27,6 +27,8 @@ pub struct Screen {
     pub sleep_when_locked: bool,
     pub popup_over_games: bool,
     pub check_updates: bool,
+    pub screensaver: Screensaver,
+    pub screensaver_minutes: u16,
     pub page: usize,
     pub pages: usize,
     /// Per ogni pagina i colori dei suoi 6 tasti, in ordine di lettura.
@@ -153,6 +155,14 @@ pub fn show_picture(screen: &mut Screen, renderer: &Renderer, picture: &str) {
     }
 }
 
+/// I tasti della finestra con l'orologio del salvaschermo.
+pub fn show_clock(screen: &mut Screen, renderer: &Renderer) {
+    screen.picture = true;
+    for (i, key) in screen.keys.iter_mut().enumerate() {
+        key.image = data_uri(&renderer.clock_tile(i, PREVIEW_SIZE));
+    }
+}
+
 fn picture_tiles(renderer: &Renderer, picture: &str) -> Vec<String> {
     (0..LCD_KEYS)
         .map(|i| {
@@ -244,6 +254,8 @@ pub fn screen(library: &Library, nav: &Nav, renderer: &Renderer, dark: bool, lit
         sleep_when_locked: library.settings.sleep_when_locked,
         popup_over_games: library.settings.popup_over_games,
         check_updates: library.settings.check_updates,
+        screensaver: library.settings.screensaver.clone(),
+        screensaver_minutes: library.settings.screensaver_minutes,
         profiles: library
             .profiles
             .iter()

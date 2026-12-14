@@ -12,6 +12,9 @@ export interface ProfileEntry {
   image: string | null;
 }
 
+/** Cosa mostrano i display dopo un po' che il dispositivo non si tocca. */
+export type Screensaver = { kind: "never" } | { kind: "clock" } | { kind: "image"; image: string } | { kind: "dark" };
+
 export interface Screen {
   profile: string;
   profiles: ProfileEntry[];
@@ -38,6 +41,8 @@ export interface Screen {
   dark: boolean;
   picture: boolean;
   screen_off_image: string | null;
+  screensaver: Screensaver;
+  screensaver_minutes: number;
   off_preview: string[];
 }
 
@@ -155,6 +160,8 @@ export type Command =
   | { type: "set_popup_over_games"; on: boolean }
   | { type: "set_check_updates"; on: boolean }
   | { type: "set_screen_off_image"; image: string | null }
+  | { type: "set_screensaver"; screensaver: Screensaver; minutes: number }
+  | { type: "try_screensaver" }
   | { type: "remove_profile"; profile: string }
   | { type: "move_page"; profile: string; from: number; to: number }
   | { type: "remove_page"; profile: string; page: number }

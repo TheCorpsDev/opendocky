@@ -76,6 +76,9 @@ Folders hold six more keys. Profiles can switch automatically when an app comes 
 Brightness, what to show when the displays are off, turning them off when the PC is locked, start with
 Windows, updates, and export/import of your profiles (passwords can be left out or protected).
 
+An optional **screensaver** (off by default) starts after a few minutes without touching the device: a clock
+across the six keys, an image, or dark displays. The first touch only closes it.
+
 ![The device page](docs/img/device.png)
 
 ## Installation
@@ -107,7 +110,6 @@ You will find `opendocky-app.exe` in `target\release` and the installer in `targ
 ## Coming next
 
 - More live information on the keys (project and server status)
-- Screensaver
 - Ready-made actions for popular apps (Spotify, Discord, browsers, VS Code)
 - Plugins, later
 
