@@ -518,6 +518,13 @@ dialog.ask::backdrop { background: rgba(5, 6, 9, 0.6); backdrop-filter: blur(3px
 .pic svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .pic.big { width: 64px; height: 64px; border-radius: 16px; }
 .pic.big svg { width: 32px; height: 32px; }
+/* i loghi sono pieni, non a tratto come le icone dell'app */
+.pic svg.brand { fill: currentColor; stroke: none; width: 24px; height: 24px; }
+.pic.big svg.brand { width: 36px; height: 36px; }
+.pic svg.brand.spotify { color: #1ED760; width: 26px; height: 26px; }
+.pic.big svg.brand.spotify { width: 40px; height: 40px; }
+.pic svg.brand.orbital { width: 32px; height: 32px; }
+.pic.big svg.brand.orbital { width: 48px; height: 48px; }
 .pcard b { display: block; font-size: 13.5px; }
 .pcard small { display: block; margin-top: 2px; font-size: 12px; line-height: 1.35; color: var(--muted); }
 .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }

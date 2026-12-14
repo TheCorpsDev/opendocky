@@ -439,7 +439,7 @@ export function App() {
 
       {searching && <Palette commands={commands()} icons={new Map(icons)} onClose={() => setSearching(false)} />}
 
-      {view === "plugins" && screen && <PluginsView screen={screen} icons={new Map(icons)} />}
+      {view === "plugins" && screen && <PluginsView screen={screen} />}
 
       {view === "device" && screen && (
         <DeviceView
