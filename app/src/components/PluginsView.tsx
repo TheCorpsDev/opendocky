@@ -91,6 +91,7 @@ export function PluginsView({ screen }: Props) {
             {plugin.id === "discord" && <DiscordSettings mute={screen.discord_mute} deafen={screen.discord_deafen} />}
             {plugin.id === "orbital" && <OrbitalSettings url={screen.orbital_url} connected={screen.orbital_connected} />}
             {plugin.id === "claude" && <ClaudeSettings />}
+            {plugin.id === "windows" && <p className="note">Niente da impostare: ogni azione apre la sua pagina di Windows.</p>}
           </div>
         ) : (
           <p className="note">Scegli un plugin per vedere cosa aggiunge e come si imposta.</p>

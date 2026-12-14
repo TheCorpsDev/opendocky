@@ -15,6 +15,8 @@ pub enum Plugin {
     Discord,
     Orbital,
     Claude,
+    /// Le pagine delle Impostazioni di Windows e il mixer del volume.
+    Windows,
 }
 
 /// Le cose di Discord che si possono fare con un tasto.
@@ -34,6 +36,7 @@ impl Plugin {
             Plugin::Discord => "discord",
             Plugin::Orbital => "orbital",
             Plugin::Claude => "claude",
+            Plugin::Windows => "windows",
         }
     }
 
@@ -43,6 +46,7 @@ impl Plugin {
             Plugin::Discord => "Discord",
             Plugin::Orbital => "Orbital",
             Plugin::Claude => "Claude Code",
+            Plugin::Windows => "Impostazioni di Windows",
         }
     }
 
@@ -53,6 +57,7 @@ impl Plugin {
             Action::Discord { .. } => Some(Plugin::Discord),
             Action::Orbital { .. } => Some(Plugin::Orbital),
             Action::Claude => Some(Plugin::Claude),
+            Action::OpenSettings { .. } | Action::OpenMixer => Some(Plugin::Windows),
             _ => None,
         }
     }
