@@ -20,6 +20,11 @@ pub mod keys;
 #[cfg(any(windows, test))]
 mod matching;
 
+/// Apre una pagina web che sceglie il programma, non un tasto.
+pub fn open_page(url: &str) -> Result<(), String> {
+    system::open(url)
+}
+
 #[cfg(windows)]
 mod audio;
 #[cfg(windows)]

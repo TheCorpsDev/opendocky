@@ -5,6 +5,7 @@ import { putImage, send } from "./commands";
 import { Brightness } from "./components/Brightness";
 import { Device } from "./components/Device";
 import { DeviceView } from "./components/DeviceView";
+import { PluginsView } from "./components/PluginsView";
 import { Editor, type Tab } from "./components/Editor";
 import { canPut, Library, natural, type Slot } from "./components/Library";
 import { Palette, type PaletteItem } from "./components/Palette";
@@ -14,7 +15,7 @@ import { useUpdate } from "./useUpdate";
 import { ProfilePanel } from "./components/ProfilePanel";
 import { Wall } from "./components/Wall";
 import type { Change, Command, Gesture, Screen, Target } from "./types";
-import { CATALOGUE, entryOf, entryValue, fresh, SCROLL, type Entry } from "./actions";
+import { entryOf, entryValue, fresh, SCROLL, type Entry, catalogue } from "./actions";
 import { useDrag } from "./useDrag";
 import { useTilt } from "./useTilt";
 import { useEngine } from "./useEngine";
@@ -38,7 +39,7 @@ export function App() {
     setSelected((s) => (is(s, a) ? b : is(s, b) ? a : s));
   }, [screen]);
   const tilt = useTilt();
-  const [view, setView] = useState<"configure" | "device">("configure");
+  const [view, setView] = useState<"configure" | "device" | "plugins">("configure");
   const updates = useUpdate(screen?.check_updates ?? false);
   const [searching, setSearching] = useState(false);
   const pageDrag = useDrag({
@@ -164,10 +165,11 @@ export function App() {
       { label: "Apri le azioni", hint: "comando", icon: "grid", words: "catalogo libreria", run: configure(() => setSide("library")) },
       { label: "Vista Configura", hint: "vista", icon: "grid", run: () => setView("configure") },
       { label: "Vista Dispositivo", hint: "vista", icon: "monitor", words: "luminosità avvio impostazioni aggiornamenti versione", run: () => setView("device") },
+      { label: "Vista Plugin", hint: "vista", icon: "plug", words: "spotify discord orbital claude integrazioni", run: () => setView("plugins") },
       { label: "Annulla", hint: "Ctrl+Z", icon: "back", run: () => send({ type: "undo" }) },
       { label: "Ripristina", hint: "Ctrl+Y", icon: "back", run: () => send({ type: "redo" }) },
     ];
-    const actions = CATALOGUE.flatMap((g) =>
+    const actions = catalogue(screen.plugins_off).flatMap((g) =>
       g.entries
         .filter((e) => !e.soon && (e.type || e.rotate))
         .map((e) => {
@@ -223,6 +225,11 @@ export function App() {
         <button type="button" aria-label="Configura" title="Configura" aria-current={view === "configure" ? "page" : undefined} onClick={() => setView("configure")}>
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" />
+          </svg>
+        </button>
+        <button type="button" aria-label="Plugin" title="Plugin" aria-current={view === "plugins" ? "page" : undefined} onClick={() => setView("plugins")}>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M9 3v5M15 3v5M7 8h10v3a5 5 0 0 1-10 0zM12 16v5" />
           </svg>
         </button>
         <button type="button" aria-label="Dispositivo" title="Dispositivo" aria-current={view === "device" ? "page" : undefined} onClick={() => setView("device")}>
@@ -431,6 +438,8 @@ export function App() {
       </section>
 
       {searching && <Palette commands={commands()} icons={new Map(icons)} onClose={() => setSearching(false)} />}
+
+      {view === "plugins" && screen && <PluginsView screen={screen} icons={new Map(icons)} />}
 
       {view === "device" && screen && (
         <DeviceView

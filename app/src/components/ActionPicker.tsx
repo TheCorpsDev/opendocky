@@ -3,7 +3,8 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useState } from "react";
 import { fill } from "../fill";
 
-import { CATALOGUE, choice, entryValue, fresh, MEDIA, turnable } from "../actions";
+import { CATALOGUE, catalogue, choice, entryValue, fresh, MEDIA, pluginOf, turnable } from "../actions";
+import { pluginName } from "../plugins";
 import type { Action, Screen } from "../types";
 import { send } from "../commands";
 import { AppChooser } from "./AppChooser";
@@ -46,6 +47,8 @@ export interface FolderControls {
 
 export function ActionPicker({ label, action, screen, onChange, onAssign, bare, folders, app, lcd, nested, step, only }: Props) {
   const soon = CATALOGUE.flatMap((g) => g.entries).find((e) => e.type === action.type)?.soon;
+  const plugin = pluginOf(action);
+  const off = plugin && screen.plugins_off.includes(plugin) ? plugin : null;
   return (
     <div className="field block">
       <span>{label}</span>
@@ -60,7 +63,7 @@ export function ActionPicker({ label, action, screen, onChange, onAssign, bare, 
         }}
       >
         <option value="none">Niente</option>
-        {CATALOGUE.filter((g) => !only || g.entries.some((e) => e.type && only.includes(e.type))).map((g) => (
+        {catalogue(screen.plugins_off, choice(action)).filter((g) => !only || g.entries.some((e) => e.type && only.includes(e.type))).map((g) => (
           <optgroup key={g.group} label={g.group}>
             {g.entries.filter((e) => !e.cardOnly && (!only || (!!e.type && only.includes(e.type) && turnable(e))) && !(nested && e.type === "open_folder") && !(step && e.type === "flow") && (lcd || !e.lcd || e.type === action.type)).map((e) => (
               <option key={entryValue(e)} value={entryValue(e)} className={e.soon ? "soon" : undefined}>
@@ -71,6 +74,7 @@ export function ActionPicker({ label, action, screen, onChange, onAssign, bare, 
           </optgroup>
         ))}
       </select>
+      {off && <p className="note">Il plugin {pluginName(off)} è spento: questa azione non parte finché non lo riaccendi in «Plugin».</p>}
       <Settings key={choice(action)} action={action} screen={screen} onChange={onChange} onAssign={onAssign} bare={bare} folders={folders} app={app} only={only} />
       {soon && <small className="muted">Si salva già, ma verrà eseguita in una fase successiva.</small>}
     </div>
@@ -101,11 +105,13 @@ function Settings({ action, screen, onChange, onAssign, bare, folders, app, only
         </>
       );
     }
+    case "discord":
+      return <p className="note">Preme la scorciatoia che hai scelto per Discord, in «Plugin». Il tasto non mostra se sei muto.</p>;
     case "claude":
       return (
         <p className="note">
           Quante sessioni di Claude Code stanno lavorando e quante ti aspettano, perché hanno finito o chiedono un permesso. Premendo il tasto segni come viste quelle che aspettano. Per collegare Claude Code serve un piccolo
-          comando: come si fa è nel README, alla voce «Claude Code».
+          comando: come si fa è in «Plugin», alla voce «Claude Code».
         </p>
       );
     case "orbital":
@@ -131,7 +137,7 @@ function Settings({ action, screen, onChange, onAssign, bare, folders, app, only
               }[action.show]
             }{" "}
             Premendo il tasto si apre Orbital.
-            {!screen.orbital_connected && " Orbital non è ancora collegato: si fa in «Dispositivo»."}
+            {!screen.orbital_connected && " Orbital non è ancora collegato: si fa in «Plugin»."}
           </p>
         </>
       );
@@ -590,7 +596,7 @@ function Password({ saved, onSave }: { saved: boolean; onSave: (secret: string) 
   );
 }
 
-function Hotkey({ keys, onChange }: { keys: string[]; onChange: (keys: string[]) => void }) {
+export function Hotkey({ keys, onChange, placeholder = "Ctrl + Shift + M" }: { keys: string[]; onChange: (keys: string[]) => void; placeholder?: string }) {
   const [recording, setRecording] = useState(false);
   useEffect(() => {
     if (!recording) return;
@@ -610,7 +616,7 @@ function Hotkey({ keys, onChange }: { keys: string[]; onChange: (keys: string[])
   return (
     <>
       <div className="row">
-        <Draft value={keys.join(" + ")} placeholder="Ctrl + Shift + M" onCommit={(text) => onChange(text.split("+").map((k) => k.trim()).filter(Boolean))} />
+        <Draft value={keys.join(" + ")} placeholder={placeholder} onCommit={(text) => onChange(text.split("+").map((k) => k.trim()).filter(Boolean))} />
         <button type="button" className="btn" onClick={() => setRecording(!recording)}>
           {recording ? "Annulla" : "Registra"}
         </button>

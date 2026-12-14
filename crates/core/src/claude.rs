@@ -45,6 +45,12 @@ pub fn read(folder: &Path, now: SystemTime, seen: Option<SystemTime>) -> Option<
     Some(sessions)
 }
 
+/// Da quanto è arrivato l'ultimo segnale del comando di Claude Code; `None`: mai.
+pub fn last_signal(folder: &Path, now: SystemTime) -> Option<Duration> {
+    let changed = fs::read_dir(folder).ok()?.flatten().filter_map(|entry| entry.metadata().and_then(|m| m.modified()).ok()).max()?;
+    Some(now.duration_since(changed).unwrap_or_default())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -57,6 +63,8 @@ mod tests {
         for (name, state) in [("a", "working\n"), ("b", "waiting\n"), ("c", "waiting\n"), (".d.tmp", "working\n"), ("e", "altro")] {
             fs::write(folder.join(name), state).unwrap();
         }
+        assert!(last_signal(&folder, SystemTime::now()).is_some_and(|age| age < Duration::from_secs(60)));
+        assert_eq!(last_signal(&folder.join("manca"), SystemTime::now()), None);
         let now = SystemTime::now();
         let after = |minutes: u64| read(&folder, now + Duration::from_secs(minutes * 60), None).unwrap();
         assert_eq!(after(0), Sessions { working: 1, waiting: 2 });

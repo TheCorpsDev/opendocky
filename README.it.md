@@ -71,6 +71,13 @@ Una cartella contiene altri sei tasti. I profili possono cambiare da soli quando
 
 ![Dentro una cartella](docs/img/folder.png)
 
+Spotify, Discord, Orbital e Claude Code sono **plugin**: nella sezione «Plugin» si accendono, si spengono e si
+impostano. Spento un plugin, le sue azioni escono dal catalogo e i suoi tasti restano, segnati «Spento». Sono
+inclusi nell'app: non si scarica niente.
+
+**Discord** ha due tasti, muto e audio, che premono la scorciatoia scelta da te: aggiungila in Discord
+(assegnazioni dei tasti, «Keybinds») e scrivi la stessa nel plugin. Il tasto non mostra se sei muto.
+
 I tasti possono mostrare anche i **conteggi di Orbital** (una dashboard personale per GitHub): pull request
 aperte, controlli falliti, aggiornamenti di Dependabot o task. Servono l'indirizzo del tuo Orbital e una
 chiave di sola lettura.
@@ -150,8 +157,8 @@ Claude non arriva nessun avviso: la sessione risulta al lavoro per altri 15 minu
 ## In arrivo
 
 - Altre informazioni dal vivo sui tasti (stato dei server)
-- Azioni pronte per le app più usate (Spotify, Discord, browser, VS Code)
-- Plugin, più avanti
+- Azioni pronte per altre app (browser, VS Code)
+- Plugin scritti da altri, più avanti
 
 ## Sviluppo
 

@@ -47,6 +47,14 @@ pub struct Settings {
     /// La sua chiave, cifrata come le password dei tasti.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub orbital_key: String,
+    /// I plugin spenti (`Plugin::id`): senza, sono tutti accesi.
+    #[serde(skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    pub plugins_off: std::collections::BTreeSet<String>,
+    /// Le scorciatoie scelte in Discord per muto e audio.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub discord_mute: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub discord_deafen: Vec<String>,
 }
 
 /// Il salvaschermo scelto. Di partenza non c'è.
@@ -65,7 +73,7 @@ pub enum Screensaver {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { schema: SCHEMA, active_profile: String::new(), profile_order: Vec::new(), default_profile: String::new(), brightness: 80, display_size: 64, sleep_when_locked: true, popup_over_games: false, screen_off_image: None, check_updates: true, screensaver: Screensaver::Never, screensaver_minutes: 5, orbital_url: String::new(), orbital_key: String::new() }
+        Self { schema: SCHEMA, active_profile: String::new(), profile_order: Vec::new(), default_profile: String::new(), brightness: 80, display_size: 64, sleep_when_locked: true, popup_over_games: false, screen_off_image: None, check_updates: true, screensaver: Screensaver::Never, screensaver_minutes: 5, orbital_url: String::new(), orbital_key: String::new(), plugins_off: Default::default(), discord_mute: Vec::new(), discord_deafen: Vec::new() }
     }
 }
 
@@ -455,6 +463,11 @@ pub enum Action {
     /// Il tasto mostra quante sessioni di Claude Code lavorano o aspettano; premendolo, quelle in
     /// attesa risultano viste.
     Claude,
+    /// Muto o audio di Discord, con la scorciatoia scritta nel suo plugin.
+    Discord {
+        #[serde(default)]
+        op: crate::plugins::DiscordOp,
+    },
     /// Il tasto mostra un conteggio di Orbital; premendolo, apre la pagina di Orbital.
     Orbital {
         #[serde(default)]

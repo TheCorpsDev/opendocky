@@ -50,6 +50,10 @@
    "type": "claude"
   },
   {
+   "type": "discord",
+   "op": "deafen"
+  },
+  {
    "type": "spotify",
    "op": "open",
    "link": "spotify:collection:tracks"
@@ -271,6 +275,14 @@
   {
    "type": "spotify",
    "op": "open"
+  },
+  {
+   "type": "discord",
+   "op": "mute"
+  },
+  {
+   "type": "discord",
+   "op": "deafen"
   },
   {
    "type": "claude"
@@ -742,6 +754,20 @@
    "key": "cifrata"
   },
   {
+   "type": "set_plugin",
+   "plugin": "claude",
+   "on": false
+  },
+  {
+   "type": "set_discord",
+   "op": "mute",
+   "keys": [
+    "Ctrl",
+    "Shift",
+    "F9"
+   ]
+  },
+  {
    "type": "remove_profile",
    "profile": "a"
   },
@@ -847,6 +873,7 @@
   "gear",
   "globe",
   "goto",
+  "headphones",
   "heart",
   "laptop",
   "list",
@@ -905,6 +932,8 @@
   "check_updates",
   "dark",
   "default_profile",
+  "discord_deafen",
+  "discord_mute",
   "folder_ids",
   "folder_list",
   "folders",
@@ -918,6 +947,7 @@
   "page_colors",
   "pages",
   "picture",
+  "plugins_off",
   "popup_over_games",
   "profile",
   "profiles",

@@ -6,6 +6,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    plugins::{DiscordOp, Plugin},
     gesture::Gesture,
     icons,
     model::{WALL_EMBLEM, Action, AppRef, Button, Folder, ImageFit, Key, Knob, WindowOp, Overrides, Page, Profile, Rotate, Screensaver, TitlePosition, BUTTONS, KNOBS, LCD_KEYS},
@@ -95,6 +96,10 @@ pub enum Command {
     /// L'indirizzo di Orbital e la sua chiave, già cifrata; `None` = resta quella. Indirizzo vuoto =
     /// scollega.
     SetOrbital { url: String, key: Option<String> },
+    /// Accende o spegne un plugin.
+    SetPlugin { plugin: Plugin, on: bool },
+    /// La scorciatoia di Discord per muto o audio; vuota = nessuna.
+    SetDiscord { op: DiscordOp, keys: Vec<String> },
     /// L'immagine dei display spenti; `None` = neri.
     SetScreenOffImage { image: Option<String> },
     /// Mette o toglie lo sfondo unico alla pagina (o cartella) in vista.

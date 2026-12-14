@@ -4,6 +4,7 @@
 use std::collections::HashSet;
 
 use crate::{
+    plugins::{self, DiscordOp, Plugin},
     edit::{self, Change, Command, History, Location, Target},
     gesture::{Gesture, Press, Turn},
     input::Input,
@@ -339,6 +340,8 @@ impl Controller {
                 }
             }
             Command::SetOrbital { url, key } => self.set_orbital(url, key, &mut out),
+            Command::SetPlugin { plugin, on } => self.set_plugin(plugin, on, &mut out),
+            Command::SetDiscord { op, keys } => self.set_discord(op, keys, &mut out),
             Command::TryScreensaver => {
                 if self.library.settings.screensaver != Screensaver::Never {
                     self.rest(&mut out);
@@ -474,16 +477,19 @@ impl Controller {
 
     /// C'è in vista un tasto che mostra lo stato di Spotify.
     pub fn shows_spotify(&self) -> bool {
-        self.nav.keys(&self.library).into_iter().flatten().any(|key| matches!(key.action, Action::Spotify { op, .. } if op.shows_state()))
+        self.plugin_on(Plugin::Spotify) && self.nav.keys(&self.library).into_iter().flatten().any(|key| matches!(key.action, Action::Spotify { op, .. } if op.shows_state()))
     }
 
     pub fn shows_claude(&self) -> bool {
-        self.nav.keys(&self.library).into_iter().flatten().any(|key| key.action == Action::Claude)
+        self.plugin_on(Plugin::Claude) && self.nav.keys(&self.library).into_iter().flatten().any(|key| key.action == Action::Claude)
     }
 
     /// Cosa devono contare i tasti di Orbital in vista.
     pub fn orbital_wanted(&self) -> Vec<Count> {
         let mut wanted = Vec::new();
+        if !self.plugin_on(Plugin::Orbital) {
+            return wanted;
+        }
         for key in self.nav.keys(&self.library).into_iter().flatten() {
             if let Action::Orbital { show } = key.action
                 && !wanted.contains(&show)
@@ -515,6 +521,51 @@ impl Controller {
         }
         out.push(Out::SaveSettings);
         out.push(Out::Refresh);
+    }
+
+    fn plugin_on(&self, plugin: Plugin) -> bool {
+        plugin.on(&self.library.settings.plugins_off)
+    }
+
+    fn set_plugin(&mut self, plugin: Plugin, on: bool, out: &mut Vec<Out>) {
+        let off = &mut self.library.settings.plugins_off;
+        let changed = if on { off.remove(plugin.id()) } else { off.insert(plugin.id().to_string()) };
+        if !changed {
+            return;
+        }
+        let what = if on { "acceso" } else { "spento" };
+        out.push(Out::Log(format!("«{}» {what}", plugin.name())));
+        out.push(Out::SaveSettings);
+        out.push(Out::Redraw);
+    }
+
+    fn set_discord(&mut self, op: DiscordOp, keys: Vec<String>, out: &mut Vec<Out>) {
+        match op {
+            DiscordOp::Mute => self.library.settings.discord_mute = keys,
+            DiscordOp::Deafen => self.library.settings.discord_deafen = keys,
+        }
+        out.push(Out::SaveSettings);
+        out.push(Out::Refresh);
+    }
+
+    /// La scorciatoia da premere per un'azione di Discord; senza, dice dove si sceglie.
+    fn discord_keys(&self, op: DiscordOp, out: &mut Vec<Out>) -> Option<Action> {
+        let (keys, what) = match op {
+            DiscordOp::Mute => (&self.library.settings.discord_mute, "il muto"),
+            DiscordOp::Deafen => (&self.library.settings.discord_deafen, "l'audio"),
+        };
+        if keys.is_empty() {
+            out.push(Out::Log(format!("«Discord» non ha la scorciatoia per {what}\tsi sceglie in «Plugin»")));
+            return None;
+        }
+        Some(Action::Hotkey { keys: keys.clone() })
+    }
+
+    /// Se `action` è di un plugin spento lo dice e restituisce `true`.
+    fn blocked(&self, action: &Action, out: &mut Vec<Out>) -> bool {
+        let Some(plugin) = plugins::switched_off(action, &self.library.settings.plugins_off) else { return false };
+        out.push(Out::Log(format!("«{}» è spento\tsi accende in «Plugin»", plugin.name())));
+        true
     }
 
     fn set_brightness(&mut self, value: u8, out: &mut Vec<Out>) {
@@ -1136,7 +1187,20 @@ impl Controller {
     }
 
     fn execute(&mut self, action: Action, from: &Bound, out: &mut Vec<Out>) {
+        if self.blocked(&action, out) {
+            return;
+        }
         if let Action::Flow { mut steps } = action {
+            // i passaggi partono fuori da qui: si tolgono quelli dei plugin spenti e quelli di Discord
+            // diventano la loro scorciatoia
+            steps = steps
+                .into_iter()
+                .filter_map(|step| match step {
+                    _ if self.blocked(&step, out) => None,
+                    Action::Discord { op } => self.discord_keys(op, out),
+                    step => Some(step),
+                })
+                .collect();
             // «la finestra dell'app» in un flusso è quella che il flusso apre
             for (path, name) in steps.iter().filter_map(opens) {
                 self.watch_again(&path, &name);
@@ -1153,11 +1217,18 @@ impl Controller {
         }
         if let Action::Toggle { turn_on, turn_off, .. } = action {
             let Some(place) = from.place.clone() else { return };
-            let was_on = self.toggled.remove(&place);
-            if !was_on {
+            let was_on = self.toggled.contains(&place);
+            let side = *if was_on { turn_off } else { turn_on };
+            // quello che non parte non cambia lo stato dell'interruttore
+            if self.blocked(&side, out) || matches!(side, Action::Discord { op } if self.discord_keys(op, out).is_none()) {
+                return;
+            }
+            if was_on {
+                self.toggled.remove(&place);
+            } else {
                 self.toggled.insert(place);
             }
-            self.execute(*if was_on { turn_off } else { turn_on }, from, out);
+            self.execute(side, from, out);
             out.push(Out::Redraw);
             return;
         }
@@ -1211,8 +1282,13 @@ impl Controller {
                     out.push(Out::Run(action))
                 }
                 Action::Claude => out.push(Out::ClaudeSeen),
+                Action::Discord { op } => {
+                    if let Some(keys) = self.discord_keys(op, out) {
+                        out.push(Out::RunElsewhere(keys));
+                    }
+                }
                 Action::Orbital { show } => match self.library.settings.orbital_url.as_str() {
-                    "" => out.push(Out::Log("Orbital non è collegato: si fa in «Dispositivo»".into())),
+                    "" => out.push(Out::Log("Orbital non è collegato: si fa in «Plugin»".into())),
                     base => out.push(Out::Run(Action::OpenUrl { url: format!("{base}{}", show.page()), new_window: false })),
                 },
                 Action::Mute => {
@@ -2095,5 +2171,62 @@ mod tests {
         assert_eq!((&pages(&c)[1].keys[0], &pages(&c)[0].keys[0]), (&before[0].keys[0], &before[1].keys[0]));
         c.command(Command::Undo, 5000);
         assert_eq!(pages(&c), before);
+    }
+
+    #[test]
+    fn a_switched_off_plugin_does_nothing_until_it_is_back() {
+        let mut c = Controller::new(crate::example::library());
+        let shuffle = Action::Spotify { op: crate::spotify::Op::Shuffle, link: String::new() };
+        let id = c.nav.profile.clone();
+        let keys = &mut c.library.profiles.iter_mut().find(|p| p.id == id).unwrap().pages[0].keys;
+        for (key, action) in [shuffle.clone(), Action::Claude, Action::Orbital { show: Count::Checks }].into_iter().enumerate() {
+            keys[key] = Some(crate::model::Key { action, ..Default::default() });
+        }
+        keys[3] = Some(crate::model::Key { action: Action::Toggle { turn_on: Box::new(shuffle.clone()), turn_off: Box::new(Action::Mute), title: String::new(), icon: None, color: None }, ..Default::default() });
+        for plugin in [Plugin::Spotify, Plugin::Claude, Plugin::Orbital] {
+            let out = c.command(Command::SetPlugin { plugin, on: false }, 0);
+            assert!(out.contains(&Out::SaveSettings) && out.contains(&Out::Redraw), "{out:?}");
+        }
+        assert!(c.command(Command::SetPlugin { plugin: Plugin::Claude, on: false }, 0).is_empty(), "era già spento");
+        assert!(!c.shows_spotify() && !c.shows_claude() && c.orbital_wanted().is_empty(), "non si chiede più niente");
+        for (key, at) in [(0, 1000), (1, 2000), (2, 3000), (3, 4000)] {
+            let out = press(&mut c, key, at);
+            assert!(!out.iter().any(|o| matches!(o, Out::Run(_) | Out::RunElsewhere(_) | Out::ClaudeSeen)), "{out:?}");
+            assert!(out.iter().any(|o| matches!(o, Out::Log(line) if line.contains("è spento"))), "{out:?}");
+        }
+        assert!(!c.lit()[3], "l'interruttore non cambia se non è partito niente");
+        // in un flusso si salta solo il passaggio spento
+        let out = c.step(Action::Flow { steps: vec![shuffle.clone(), Action::StopSounds] });
+        assert!(out.contains(&Out::Flow { steps: vec![Action::StopSounds] }), "{out:?}");
+
+        c.command(Command::SetPlugin { plugin: Plugin::Spotify, on: true }, 0);
+        assert!(c.shows_spotify());
+        assert!(press(&mut c, 0, 10_000).contains(&Out::Run(shuffle)));
+    }
+
+    #[test]
+    fn discord_keys_press_the_shortcut_chosen_in_the_plugin() {
+        let mut c = Controller::new(crate::example::library());
+        let mute = Action::Discord { op: DiscordOp::Mute };
+        let out = c.step(mute.clone());
+        assert!(!out.iter().any(|o| matches!(o, Out::RunElsewhere(_))), "{out:?}");
+        assert!(out.iter().any(|o| matches!(o, Out::Log(line) if line.contains("scorciatoia per il muto"))), "{out:?}");
+        // senza scorciatoia un interruttore non cambia stato
+        let toggle = Action::Toggle { turn_on: Box::new(mute.clone()), turn_off: Box::new(mute.clone()), title: String::new(), icon: None, color: None };
+        let id = c.nav.profile.clone();
+        c.library.profiles.iter_mut().find(|p| p.id == id).unwrap().pages[0].keys[0] = Some(crate::model::Key { action: toggle, ..Default::default() });
+        press(&mut c, 0, 0);
+        assert!(!c.lit()[0]);
+
+        let keys: Vec<String> = vec!["ctrl".into(), "shift".into(), "f9".into()];
+        c.command(Command::SetDiscord { op: DiscordOp::Mute, keys: keys.clone() }, 0);
+        let hotkey = Action::Hotkey { keys };
+        assert!(c.step(mute.clone()).contains(&Out::RunElsewhere(hotkey.clone())));
+        // l'audio ha la sua, e in un flusso diventa la scorciatoia
+        let out = c.step(Action::Flow { steps: vec![mute.clone(), Action::Discord { op: DiscordOp::Deafen }] });
+        assert!(out.contains(&Out::Flow { steps: vec![hotkey] }), "{out:?}");
+
+        c.command(Command::SetPlugin { plugin: Plugin::Discord, on: false }, 0);
+        assert!(!c.step(mute).iter().any(|o| matches!(o, Out::RunElsewhere(_))));
     }
 }

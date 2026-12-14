@@ -285,7 +285,7 @@ impl<F: FnMut(Event)> Engine<F> {
                 if self.controller.clock_saver() {
                     return self.renderer.clock_tile(i, size);
                 }
-                let mut overlay = view::overlay_for(key, page, pages, on);
+                let mut overlay = view::overlay_for(key, page, pages, on, &self.controller.library.settings.plugins_off);
                 overlay.wall = wall.map(|wall| (wall.to_string(), i));
                 self.renderer.key(key, &overlay, size)
             })
