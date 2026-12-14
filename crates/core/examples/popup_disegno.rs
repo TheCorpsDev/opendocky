@@ -1,6 +1,6 @@
 //! Disegna in un PNG il popup del volume nei suoi stati, per guardarlo senza Windows.
 //!
-//! `cargo run -p opendocky-core --example popup -- popup.png`
+//! `cargo run -p opendocky-core --example popup_disegno -- popup.png`
 
 use opendocky_core::{
     popup::{Popup, Theme},
