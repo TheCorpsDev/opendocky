@@ -8,6 +8,7 @@ import type { Screen, Status } from "../types";
 import { Brightness } from "./Brightness";
 import { ProfileIcon } from "./ProfileIcon";
 import { ScreenOffImage } from "./ScreenOffImage";
+import { ScreensaverSettings } from "./Screensaver";
 import { Updates } from "./Updates";
 
 interface Props {
@@ -60,6 +61,7 @@ export function DeviceView({ screen, status, icons, preview, updates }: Props) {
           Spegni i display quando il PC è bloccato
         </label>
         <ScreenOffImage chosen={screen.screen_off_image} onError={setError} />
+        <ScreensaverSettings chosen={screen.screensaver} minutes={screen.screensaver_minutes} onError={setError} />
 
         <h2>Popup del volume</h2>
         <label className="check">

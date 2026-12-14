@@ -479,4 +479,6 @@ dialog.ask::backdrop { background: rgba(5, 6, 9, 0.6); backdrop-filter: blur(3px
 /* immagine dei display spenti, in Dispositivo */
 .screen-off { display: flex; flex-direction: column; gap: 8px; }
 .screen-off .note { margin: 0; }
+.screen-off .after { flex-direction: row; align-items: center; margin: 0; }
+.screen-off .after .named { flex: 1; }
 .still-note { margin: -4px 0 0; text-align: center; }

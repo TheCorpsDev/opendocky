@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     gesture::Gesture,
     icons,
-    model::{WALL_EMBLEM, Action, AppRef, Button, Folder, ImageFit, Key, Knob, WindowOp, Overrides, Page, Profile, Rotate, TitlePosition, BUTTONS, KNOBS, LCD_KEYS},
+    model::{WALL_EMBLEM, Action, AppRef, Button, Folder, ImageFit, Key, Knob, WindowOp, Overrides, Page, Profile, Rotate, Screensaver, TitlePosition, BUTTONS, KNOBS, LCD_KEYS},
 };
 
 const MAX_TITLE: usize = 40;
@@ -89,6 +89,9 @@ pub enum Command {
     Redo,
     SetPopupOverGames { on: bool },
     SetCheckUpdates { on: bool },
+    SetScreensaver { screensaver: Screensaver, minutes: u16 },
+    /// Mostra subito il salvaschermo scelto, per vederlo.
+    TryScreensaver,
     /// L'immagine dei display spenti; `None` = neri.
     SetScreenOffImage { image: Option<String> },
     /// Mette o toglie lo sfondo unico alla pagina (o cartella) in vista.

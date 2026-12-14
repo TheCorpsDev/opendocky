@@ -74,6 +74,9 @@ Una cartella contiene altri sei tasti. I profili possono cambiare da soli quando
 Luminosità, cosa mostrare a display spenti, spegnimento a PC bloccato, avvio con Windows, aggiornamenti, esporta e importa
 dei profili (le password si possono togliere o proteggere).
 
+Un **salvaschermo** facoltativo (di partenza spento) parte dopo qualche minuto senza toccare il dispositivo:
+un orologio sui sei tasti, un'immagine, oppure display spenti. Il primo tocco lo chiude e basta.
+
 ![La pagina del dispositivo](docs/img/device.png)
 
 ## Installazione
@@ -105,7 +108,6 @@ npx tauri build
 ## In arrivo
 
 - Altre informazioni dal vivo sui tasti (stato di progetti e server)
-- Salvaschermo
 - Azioni pronte per le app più usate (Spotify, Discord, browser, VS Code)
 - Plugin, più avanti
 

@@ -209,18 +209,43 @@ impl Renderer {
             None => overlay.wall = None,
         }
         let svg = self.svg(face.as_deref(), &overlay, size as f32 / GRID);
-        match usvg::Tree::from_str(&svg, &self.options) {
+        self.paint(&mut pixmap, &svg);
+        opaque(&pixmap)
+    }
+
+    /// La parte del tasto `slot` dell'orologio a tutto dispositivo (il salvaschermo): sopra ore, due
+    /// punti e minuti, sotto giorno della settimana, numero e mese.
+    pub fn clock_tile(&self, slot: usize, size: u32) -> RgbImage {
+        let (time, date) = self.time.lock().unwrap_or_else(|e| e.into_inner()).clone().unwrap_or_default();
+        let (hour, minute) = time.split_once(':').unwrap_or(("--", "--"));
+        let mut words = date.split_whitespace();
+        let (weekday, day, month) = (words.next().unwrap_or(""), words.next().unwrap_or(""), words.next().unwrap_or(""));
+        let text = |y: u32, font: u32, color: &str, value: &str| {
+            format!(r##"<text x="32" y="{y}" text-anchor="middle" font-family="Segoe UI, sans-serif" font-weight="600" font-size="{font}" fill="{color}">{}</text>"##, escape(value))
+        };
+        let content = match slot {
+            0 => text(45, 36, "#fff", hour),
+            1 => r##"<circle cx="32" cy="24" r="4" fill="#fff"/><circle cx="32" cy="42" r="4" fill="#fff"/>"##.to_string(),
+            2 => text(45, 36, "#fff", minute),
+            3 => text(39, 20, "#8b93a7", weekday),
+            4 => text(43, 30, "#fff", day),
+            _ => text(39, 20, "#8b93a7", month),
+        };
+        let svg = format!(r##"<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">{content}</svg>"##);
+        let mut pixmap = tiny_skia::Pixmap::new(size, size).expect("dimensione non nulla");
+        pixmap.fill(tiny_skia::Color::BLACK);
+        self.paint(&mut pixmap, &svg);
+        opaque(&pixmap)
+    }
+
+    fn paint(&self, pixmap: &mut tiny_skia::Pixmap, svg: &str) {
+        match usvg::Tree::from_str(svg, &self.options) {
             Ok(tree) => {
-                let scale = size as f32 / GRID;
+                let scale = pixmap.width() as f32 / GRID;
                 resvg::render(&tree, tiny_skia::Transform::from_scale(scale, scale), &mut pixmap.as_mut());
             }
             Err(e) => eprintln!("disegno del tasto non riuscito: {e}"),
         }
-        RgbImage::from_fn(size, size, |x, y| {
-            // lo sfondo è sempre opaco: l'alfa si può ignorare
-            let p = pixmap.pixel(x, y).expect("dentro l'immagine");
-            image::Rgb([p.red(), p.green(), p.blue()])
-        })
     }
 
     /// `pixels`: quanti punti vale un'unità del disegno.
@@ -579,6 +604,14 @@ fn solid(color: [u8; 3]) -> String {
 }
 
 /// Sfondo sfumato a partire da un colore; il nero resta nero puro, senza luce in alto.
+/// Lo sfondo è sempre opaco: l'alfa si può ignorare.
+fn opaque(pixmap: &tiny_skia::Pixmap) -> RgbImage {
+    RgbImage::from_fn(pixmap.width(), pixmap.height(), |x, y| {
+        let p = pixmap.pixel(x, y).expect("dentro l'immagine");
+        image::Rgb([p.red(), p.green(), p.blue()])
+    })
+}
+
 fn background(color: &str) -> String {
     let base = parse_color(color);
     solid(if is_black(base) { [0, 0, 0] } else { base })

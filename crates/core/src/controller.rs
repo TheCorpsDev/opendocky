@@ -7,11 +7,13 @@ use crate::{
     edit::{self, Change, Command, History, Location, Target},
     gesture::{Gesture, Press, Turn},
     input::Input,
-    model::{Action, AppRef, MouseOp, Profile, Rotate, BUTTONS, KNOBS, LCD_KEYS},
+    model::{Action, AppRef, MouseOp, Profile, Rotate, Screensaver, BUTTONS, KNOBS, LCD_KEYS},
     nav::{Effect, Nav},
     store::Library,
 };
 
+/// Oltre questo il salvaschermo non aspetta.
+const MAX_SCREENSAVER_MINUTES: u16 = 240;
 const MIN_BRIGHTNESS: i16 = 10;
 
 /// Dal valore scelto (0-100) a quello da mandare al dispositivo. L'occhio percepisce già quasi
@@ -153,6 +155,10 @@ pub struct Controller {
     slept: bool,
     /// Il PC è bloccato.
     pc_locked: bool,
+    /// Se `dark`, a coprire i tasti è il salvaschermo (e non «Spegni i display» o il blocco del PC).
+    saver: bool,
+    /// L'ultima volta che il dispositivo o la finestra sono stati usati; `None`: adesso.
+    touched: Option<u64>,
     /// Quello che si sta eseguendo viene dal dispositivo, non dalla finestra.
     by_hand: bool,
     pub history: History,
@@ -180,6 +186,8 @@ impl Controller {
             dark: false,
             slept: false,
             pc_locked: false,
+            saver: false,
+            touched: None,
             by_hand: false,
             toggled: HashSet::new(),
             history: Default::default(),
@@ -197,6 +205,7 @@ impl Controller {
         self.presses = Default::default();
         self.swallow = [false; SLOTS];
         self.dark = false;
+        self.touched = None;
         vec![Out::Brightness(self.library.settings.brightness), Out::Redraw]
     }
 
@@ -208,6 +217,7 @@ impl Controller {
         self.library = library;
         self.nav.clamp(&self.library);
         self.dark = false;
+        self.touched = None;
         vec![Out::Brightness(self.library.settings.brightness), Out::Redraw]
     }
 
@@ -243,6 +253,12 @@ impl Controller {
     pub fn command(&mut self, command: Command, now: u64) -> Vec<Out> {
         let mut out = Vec::new();
         self.by_hand = false;
+        self.touched = None;
+        // chi usa la finestra chiude il salvaschermo; un clic sul dispositivo disegnato lo chiude e
+        // basta, come un tocco su quello vero
+        if self.resting().is_some() && !matches!(command, Command::Press { .. } | Command::Turn { .. } | Command::Dial { .. }) {
+            self.wake(&mut out);
+        }
         match command {
             Command::Edit { at, target, change } => self.edit(at, target, change, now, &mut out),
             Command::Undo => self.step_back(false, &mut out),
@@ -308,6 +324,21 @@ impl Controller {
                     None => {}
                 }
             }
+            Command::SetScreensaver { screensaver, minutes } => {
+                if matches!(&screensaver, Screensaver::Image { image } if !edit::is_wall(image)) {
+                    out.push(Out::Log("Immagine non valida".into()));
+                } else {
+                    self.library.settings.screensaver = screensaver;
+                    self.library.settings.screensaver_minutes = minutes.clamp(1, MAX_SCREENSAVER_MINUTES);
+                    out.push(Out::SaveSettings);
+                    out.push(Out::Refresh);
+                }
+            }
+            Command::TryScreensaver => {
+                if self.library.settings.screensaver != Screensaver::Never {
+                    self.rest(&mut out);
+                }
+            }
             Command::SetSleepWhenLocked { on } => {
                 self.library.settings.sleep_when_locked = on;
                 out.push(Out::SaveSettings);
@@ -343,6 +374,8 @@ impl Controller {
         let pictured = self.dark_picture().is_some();
         self.pc_locked = locked;
         if !locked {
+            // il conto alla rovescia del salvaschermo riparte da quando si torna
+            self.touched = None;
             if std::mem::take(&mut self.slept) && self.dark {
                 self.wake(&mut out);
             } else if self.dark && !pictured && self.dark_picture().is_some() {
@@ -350,8 +383,9 @@ impl Controller {
                 out.push(Out::Brightness(self.library.settings.brightness));
                 out.push(Out::Redraw);
             }
-        } else if self.library.settings.sleep_when_locked && !self.dark {
+        } else if self.library.settings.sleep_when_locked && (!self.dark || self.saver) {
             self.dark = true;
+            self.saver = false;
             self.slept = true;
             out.push(Out::Brightness(0));
             out.push(Out::Redraw);
@@ -368,7 +402,33 @@ impl Controller {
     /// attiva) restano neri.
     pub fn dark_picture(&self) -> Option<&str> {
         let blank = self.pc_locked && self.library.settings.sleep_when_locked;
-        self.library.settings.screen_off_image.as_deref().filter(|_| self.dark && !blank)
+        let picture = match self.resting() {
+            Some(Screensaver::Image { image }) => Some(image.as_str()),
+            Some(Screensaver::Clock) => None,
+            _ => self.library.settings.screen_off_image.as_deref(),
+        };
+        picture.filter(|_| self.dark && !blank)
+    }
+
+    /// Il salvaschermo in vista, se c'è.
+    pub fn resting(&self) -> Option<&Screensaver> {
+        (self.dark && self.saver).then_some(&self.library.settings.screensaver)
+    }
+
+    /// Sui tasti c'è l'orologio del salvaschermo.
+    pub fn clock_saver(&self) -> bool {
+        self.resting() == Some(&Screensaver::Clock)
+    }
+
+    fn rest(&mut self, out: &mut Vec<Out>) {
+        self.dark = true;
+        self.saver = true;
+        // l'orologio e le immagini si devono vedere: la luminosità resta
+        if !self.clock_saver() && self.dark_picture().is_none() {
+            out.push(Out::Brightness(0));
+        }
+        out.push(Out::Redraw);
+        out.push(Out::Log("«Salvaschermo»\tun tocco lo chiude".into()));
     }
 
     fn set_profile_auto(&mut self, id: String, on: bool, out: &mut Vec<Out>) {
@@ -823,6 +883,7 @@ impl Controller {
     pub fn input(&mut self, input: Input, now: u64) -> Vec<Out> {
         let mut out = Vec::new();
         self.by_hand = true;
+        self.touched = None;
         let (slot, pressed) = match input {
             Input::Key { index, pressed } => (index, pressed),
             Input::Button { index, pressed } => (LCD_KEYS + index, pressed),
@@ -861,6 +922,11 @@ impl Controller {
             if let Some(gesture) = self.presses[slot].poll(now) {
                 self.gesture(slot, gesture, &mut out);
             }
+        }
+        let since = *self.touched.get_or_insert(now);
+        let after = u64::from(self.library.settings.screensaver_minutes) * 60_000;
+        if !self.dark && self.library.settings.screensaver != Screensaver::Never && now.saturating_sub(since) >= after {
+            self.rest(&mut out);
         }
         out
     }
@@ -1049,6 +1115,7 @@ impl Controller {
             }
             Effect::ScreenOff => {
                 self.dark = true;
+                self.saver = false;
                 // l'immagine si deve vedere: la luminosità resta
                 if self.dark_picture().is_none() {
                     out.push(Out::Brightness(0));
@@ -1852,5 +1919,56 @@ mod tests {
         // non ha un valore: niente livelli da leggere né da impostare
         assert!(c.command(Command::Dial { knob: 0, percent: 50 }, 6000).is_empty());
         assert!(c.command(Command::Turn { knob: 9, direction: 1 }, 7000).is_empty());
+    }
+
+    fn saving(kind: Screensaver) -> Controller {
+        let mut c = Controller::new(Library::default());
+        c.command(Command::SetScreensaver { screensaver: kind, minutes: 1 }, 0);
+        c
+    }
+
+    #[test]
+    fn the_screensaver_starts_after_the_chosen_minutes_and_the_first_touch_only_closes_it() {
+        let mut c = saving(Screensaver::Clock);
+        assert!(c.tick(1000).is_empty());
+        assert!(c.tick(60_999).is_empty() && !c.dark);
+        let started = c.tick(61_000);
+        assert!(c.clock_saver() && !started.contains(&Out::Brightness(0)), "l'orologio resta acceso: {started:?}");
+        // il primo tocco non fa altro, e il conto riparte
+        let touched = c.input(Input::Key { index: 0, pressed: true }, 70_000);
+        assert!(!c.dark && !touched.iter().any(|o| matches!(o, Out::Run(_))));
+        assert!(c.input(Input::Key { index: 0, pressed: false }, 70_050).is_empty());
+        assert!(c.tick(70_100).is_empty() && c.tick(130_099).is_empty());
+        assert!(!c.tick(130_100).is_empty() && c.resting().is_some());
+        // anche una manopola girata lo chiude e basta
+        c.input(Input::KnobTurn { index: 0, direction: 1 }, 131_000);
+        assert!(!c.dark);
+    }
+
+    #[test]
+    fn the_screensaver_is_off_until_chosen_and_each_kind_shows_its_own() {
+        let mut never = Controller::new(Library::default());
+        never.tick(0);
+        assert!(never.tick(u64::MAX).is_empty() && !never.dark);
+
+        let mut image = saving(Screensaver::Image { image: "emblem".into() });
+        image.command(Command::TryScreensaver, 0);
+        assert_eq!(image.dark_picture(), Some("emblem"));
+
+        let mut dark = saving(Screensaver::Dark);
+        assert!(dark.command(Command::TryScreensaver, 0).contains(&Out::Brightness(0)));
+        // usare la finestra lo chiude
+        let back = dark.command(Command::SetCheckUpdates { on: false }, 0);
+        assert!(!dark.dark && back.contains(&Out::Redraw));
+    }
+
+    #[test]
+    fn locking_the_pc_blanks_the_screensaver_too() {
+        let mut c = saving(Screensaver::Clock);
+        c.command(Command::TryScreensaver, 0);
+        assert!(c.locked(true).contains(&Out::Brightness(0)));
+        assert!(c.dark && c.resting().is_none());
+        assert!(c.locked(false).contains(&Out::Brightness(c.library.settings.brightness)));
+        assert!(!c.dark);
     }
 }

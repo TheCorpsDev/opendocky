@@ -37,11 +37,29 @@ pub struct Settings {
     pub screen_off_image: Option<String>,
     /// Chiedere da sé a GitHub se c'è una versione nuova (installarla resta un gesto dell'utente).
     pub check_updates: bool,
+    /// Cosa mostrano i display dopo un po' che il dispositivo non si tocca.
+    pub screensaver: Screensaver,
+    /// Dopo quanti minuti.
+    pub screensaver_minutes: u16,
+}
+
+/// Il salvaschermo scelto. Di partenza non c'è.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Screensaver {
+    #[default]
+    Never,
+    /// Ora e data sui 6 tasti.
+    Clock,
+    /// Un'immagine divisa sui 6 tasti (`WALL_EMBLEM` o un file di `images`).
+    Image { image: String },
+    /// Come «Spegni i display».
+    Dark,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { schema: SCHEMA, active_profile: String::new(), profile_order: Vec::new(), default_profile: String::new(), brightness: 80, display_size: 64, sleep_when_locked: true, popup_over_games: false, screen_off_image: None, check_updates: true }
+        Self { schema: SCHEMA, active_profile: String::new(), profile_order: Vec::new(), default_profile: String::new(), brightness: 80, display_size: 64, sleep_when_locked: true, popup_over_games: false, screen_off_image: None, check_updates: true, screensaver: Screensaver::Never, screensaver_minutes: 5 }
     }
 }
 

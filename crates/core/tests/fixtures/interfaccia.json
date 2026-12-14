@@ -668,6 +668,17 @@
    "image": "w.png"
   },
   {
+   "type": "set_screensaver",
+   "screensaver": {
+    "kind": "image",
+    "image": "w.png"
+   },
+   "minutes": 5
+  },
+  {
+   "type": "try_screensaver"
+  },
+  {
    "type": "remove_profile",
    "profile": "a"
   },
@@ -838,6 +849,8 @@
   "profile",
   "profiles",
   "screen_off_image",
+  "screensaver",
+  "screensaver_minutes",
   "sleep_when_locked",
   "wall"
  ],
