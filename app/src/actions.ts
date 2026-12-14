@@ -79,6 +79,10 @@ export const CATALOGUE: { group: string; entries: Entry[] }[] = [
     ],
   },
   {
+    group: "Claude Code",
+    entries: [{ type: "claude", label: "Sessioni di Claude", desc: "Quante lavorano e quante ti aspettano; premendolo le segni come viste", icon: "spark", color: "#B4532A", lcd: true }],
+  },
+  {
     group: "Orbital",
     entries: [{ type: "orbital", label: "Orbital", desc: "PR aperte, controlli falliti, Dependabot o task; premendolo apre Orbital", icon: "orbit", color: "#2346D6", lcd: true }],
   },

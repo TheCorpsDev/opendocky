@@ -3,6 +3,7 @@
 //! ovunque con `cargo test -p opendocky-core`.
 
 pub mod bundle;
+pub mod claude;
 pub mod conflict;
 pub mod controller;
 pub mod edit;

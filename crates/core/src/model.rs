@@ -444,6 +444,9 @@ pub enum Action {
         #[serde(default)]
         name: String,
     },
+    /// Il tasto mostra quante sessioni di Claude Code lavorano o aspettano; premendolo, quelle in
+    /// attesa risultano viste.
+    Claude,
     /// Il tasto mostra un conteggio di Orbital; premendolo, apre la pagina di Orbital.
     Orbital {
         #[serde(default)]

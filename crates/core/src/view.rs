@@ -350,6 +350,7 @@ fn describe(profile: &Profile, action: &Action) -> String {
         Action::PageIndicator => "Mostra a che pagina sei".into(),
         Action::Clock => "Mostra l'ora e la data".into(),
         Action::NowPlaying { .. } => "Mostra il brano in ascolto; play/pausa".into(),
+        Action::Claude => "Mostra le sessioni di Claude Code".into(),
         Action::Orbital { show } => match show {
             Count::PullRequests => "Orbital: PR aperte",
             Count::Checks => "Orbital: controlli falliti",

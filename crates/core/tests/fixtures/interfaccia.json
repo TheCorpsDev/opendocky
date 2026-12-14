@@ -47,6 +47,9 @@
    "show": "checks"
   },
   {
+   "type": "claude"
+  },
+  {
    "type": "flow",
    "steps": [
     {
@@ -235,6 +238,9 @@
   {
    "type": "media",
    "key": "play_pause"
+  },
+  {
+   "type": "claude"
   },
   {
    "type": "orbital",
@@ -825,6 +831,7 @@
   "shield",
   "shortcut",
   "sliders",
+  "spark",
   "speaker",
   "speakerx",
   "stopall",

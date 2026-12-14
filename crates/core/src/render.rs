@@ -17,6 +17,7 @@ use crate::{
     icons, import,
     model::{Action, ImageFit, Key, TitlePosition, WALL_EMBLEM},
 };
+use crate::claude::Sessions;
 use crate::orbital::{self, Count, Problem};
 
 /// Il disegno è su una griglia 64×64, poi scalata alla dimensione richiesta.
@@ -110,6 +111,8 @@ pub struct Renderer {
     playing: Mutex<Option<NowPlaying>>,
     /// I conteggi per i tasti di Orbital; `None`: non ancora chiesti.
     orbital: Mutex<Option<orbital::Status>>,
+    /// Le sessioni di Claude; `None`: Claude Code non è collegato.
+    claude: Mutex<Option<Sessions>>,
 }
 
 impl Renderer {
@@ -124,7 +127,7 @@ impl Renderer {
             }
         }
         db.set_sans_serif_family("Segoe UI");
-        Self { options, images_dir: images_dir.into(), colors: Mutex::default(), output: Mutex::default(), walls: Mutex::default(), muted: Mutex::default(), time: Mutex::default(), playing: Mutex::default(), orbital: Mutex::default() }
+        Self { options, images_dir: images_dir.into(), colors: Mutex::default(), output: Mutex::default(), walls: Mutex::default(), muted: Mutex::default(), time: Mutex::default(), playing: Mutex::default(), orbital: Mutex::default(), claude: Mutex::default() }
     }
 
     /// Immagine `size`×`size` del tasto; `None` è un tasto libero (nero).
@@ -171,6 +174,14 @@ impl Renderer {
         let mut current = self.orbital.lock().unwrap_or_else(|e| e.into_inner());
         let changed = *current != status;
         *current = status;
+        changed
+    }
+
+    /// Segna le sessioni di Claude. `true` se cambia.
+    pub fn set_claude(&self, sessions: Option<Sessions>) -> bool {
+        let mut current = self.claude.lock().unwrap_or_else(|e| e.into_inner());
+        let changed = *current != sessions;
+        *current = sessions;
         changed
     }
 
@@ -283,6 +294,16 @@ impl Renderer {
                 s.push_str("</svg>");
                 return s;
             }
+        }
+
+        if key.action == Action::Claude {
+            let sessions = *self.claude.lock().unwrap_or_else(|e| e.into_inner());
+            s.push_str(&claude_face(sessions, walled));
+            if overlay.folder_badge {
+                s.push_str(&folder_badge());
+            }
+            s.push_str("</svg>");
+            return s;
         }
 
         if let Action::Orbital { show } = key.action {
@@ -618,6 +639,36 @@ fn now_playing(found: Option<&NowPlaying>, cover_only: bool, walled: bool, pixel
         }
     }
     s
+}
+
+/// Il tasto di Claude: prima chi aspetta te, poi chi lavora.
+fn claude_face(sessions: Option<Sessions>, walled: bool) -> String {
+    let halo = if walled { HALO } else { "" };
+    let text = |x: u32, y: u32, anchor: &str, size: f32, color: &str, weight: u32, value: &str| {
+        format!(r##"<text x="{x}" y="{y}" text-anchor="{anchor}" font-family="Segoe UI, sans-serif" font-weight="{weight}" font-size="{size}" fill="{color}"{halo}>{}</text>"##, escape(value))
+    };
+    let picture = |x: f32, y: f32, size: f32| icons::markup("spark").map(|markup| icon(markup, x, y, size, 1.8)).unwrap_or_default();
+    let back = |color: &str| if walled { String::new() } else { background(color) };
+    let quiet = |top: &str, bottom: &str| {
+        format!(r##"{}<g opacity="0.55">{}</g>{}{}"##, back("#1E2230"), picture(20.0, 9.0, 24.0), text(32, 46, "middle", 9.5, "#c9cfdd", 600, top), text(32, 57, "middle", 8.0, "#8b93a7", 400, bottom))
+    };
+    let Some(Sessions { working, waiting }) = sessions else { return quiet("Collega", "Claude") };
+    if working == 0 && waiting == 0 {
+        return quiet("Claude", "fermo");
+    }
+    let (number, label, fill) = match waiting {
+        0 => (working, "al lavoro", "#152447"),
+        1 => (waiting, "ti aspetta", "#3d2a0c"),
+        _ => (waiting, "ti aspettano", "#3d2a0c"),
+    };
+    // con tutte e due, chi lavora sta in piccolo nell'angolo
+    let others = match (waiting, working) {
+        (0, _) | (_, 0) => String::new(),
+        (_, 1) => text(60, 13, "end", 8.0, "#aab2c5", 600, "1 attiva"),
+        (_, n) => text(60, 13, "end", 8.0, "#aab2c5", 600, &format!("{n} attive")),
+    };
+    let value = if number > 99 { "99+".to_string() } else { number.to_string() };
+    format!("{}{}{others}{}{}", back(fill), picture(4.0, 4.0, 15.0), text(32, 41, "middle", if number > 99 { 20.0 } else { 27.0 }, "#fff", 700, &value), text(32, 56, "middle", 9.0, "#c9cfdd", 600, label))
 }
 
 /// Il tasto di Orbital: l'icona di cosa conta, il numero e due parole. Senza niente da segnalare, una
@@ -1049,5 +1100,22 @@ mod tests {
         assert_ne!(broken, waiting);
         renderer.set_orbital(Some(Err(Problem::Unreachable("x".into()))));
         assert_eq!(draw(Count::Checks).get_pixel(60, 2), waiting.get_pixel(60, 2), "senza risposta niente rosso vecchio");
+    }
+
+    #[test]
+    fn the_claude_key_puts_whoever_is_waiting_first() {
+        let renderer = Renderer::new("images");
+        let draw = || renderer.key(Some(&Key { action: Action::Claude, ..Default::default() }), &Overlay::default(), 64);
+        let unlinked = draw();
+        renderer.set_claude(Some(Sessions::default()));
+        let idle = draw();
+        renderer.set_claude(Some(Sessions { working: 2, waiting: 0 }));
+        let working = draw();
+        renderer.set_claude(Some(Sessions { working: 2, waiting: 1 }));
+        let waiting = draw();
+        assert_ne!(unlinked, idle);
+        // blu se lavora, ambra se aspetta
+        assert!(working.get_pixel(2, 30)[2] > working.get_pixel(2, 30)[0]);
+        assert!(waiting.get_pixel(2, 30)[0] > waiting.get_pixel(2, 30)[2]);
     }
 }

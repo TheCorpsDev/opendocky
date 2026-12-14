@@ -74,6 +74,9 @@ Folders hold six more keys. Profiles can switch automatically when an app comes 
 Keys can also show **counts from Orbital** (a personal GitHub dashboard): open pull requests, failing
 checks, Dependabot updates or tasks. It needs your Orbital address and a read-only key.
 
+A key can also show your **Claude Code sessions**: how many are working and how many are waiting for you.
+See [Claude Code](#claude-code) to connect it.
+
 ### Device settings
 
 Brightness, what to show when the displays are off, turning them off when the PC is locked, start with
@@ -110,9 +113,37 @@ npx tauri build
 
 You will find `opendocky-app.exe` in `target\release` and the installer in `target\release\bundle\nsis`.
 
+## Claude Code
+
+The **Claude sessions** key relies on a small script,
+[opendocky-claude.sh](integrations/claude-code/opendocky-claude.sh), called by Claude Code hooks when a session
+is working, waiting or closed. It writes one file per session into the `claude` folder of OpenDocky's data,
+containing **only the state**: no messages or paths, and nothing is sent over the network.
+
+1. Download the script and keep it wherever you like.
+2. Add these lines to `~/.claude/settings.json`, replacing `$SCRIPT` with the script's path and `$FOLDER` with
+   `C:/Users/YOU/AppData/Roaming/OpenDocky/claude` (from WSL, `/mnt/c/Users/YOU/AppData/Roaming/OpenDocky/claude`).
+   If you already have hooks, merge them with yours.
+
+```json
+{
+  "hooks": {
+    "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "sh '$SCRIPT' working '$FOLDER'", "timeout": 5 }] }],
+    "PostToolUse": [{ "matcher": "*", "hooks": [{ "type": "command", "command": "sh '$SCRIPT' working '$FOLDER'", "timeout": 5 }] }],
+    "PreToolUse": [{ "matcher": "AskUserQuestion|ExitPlanMode", "hooks": [{ "type": "command", "command": "sh '$SCRIPT' waiting '$FOLDER'", "timeout": 5 }] }],
+    "PermissionRequest": [{ "matcher": "*", "hooks": [{ "type": "command", "command": "sh '$SCRIPT' waiting '$FOLDER'", "timeout": 5 }] }],
+    "Stop": [{ "hooks": [{ "type": "command", "command": "sh '$SCRIPT' waiting '$FOLDER'", "timeout": 5 }] }],
+    "SessionEnd": [{ "hooks": [{ "type": "command", "command": "sh '$SCRIPT' end '$FOLDER'", "timeout": 5 }] }]
+  }
+}
+```
+
+"Waiting" means Claude has finished or is asking for something; after 30 minutes it no longer counts.
+Interrupting Claude sends no signal, so that session shows as working for up to 15 more minutes.
+
 ## Coming next
 
-- More live information on the keys (server status, Claude Code sessions)
+- More live information on the keys (server status)
 - Ready-made actions for popular apps (Spotify, Discord, browsers, VS Code)
 - Plugins, later
 
