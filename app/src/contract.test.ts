@@ -26,6 +26,7 @@ const ACTIONS: { [K in Action["type"]]: Action & { type: K } } = {
   page_indicator: { type: "page_indicator" },
   clock: { type: "clock" },
   now_playing: { type: "now_playing", cover_only: true },
+  orbital: { type: "orbital", show: "checks" },
   flow: { type: "flow", steps: [mute, { type: "wait", ms: 500 }] },
   wait: { type: "wait", ms: 500 },
   toggle: { type: "toggle", turn_on: mute, turn_off: mute, title: "t", icon: "mic", color: "#000000" },
@@ -93,6 +94,7 @@ const COMMANDS: { [K in Command["type"]]: Command & { type: K } } = {
   set_screen_off_image: { type: "set_screen_off_image", image: "w.png" },
   set_screensaver: { type: "set_screensaver", screensaver: { kind: "image", image: "w.png" }, minutes: 5 },
   try_screensaver: { type: "try_screensaver" },
+  set_orbital: { type: "set_orbital", url: "https://orbital.esempio.it", key: "cifrata" },
   remove_profile: { type: "remove_profile", profile: "a" },
   move_page: { type: "move_page", profile: "a", from: 1, to: 2 },
   remove_page: { type: "remove_page", profile: "a", page: 1 },
@@ -110,7 +112,7 @@ const COMMANDS: { [K in Command["type"]]: Command & { type: K } } = {
 };
 
 // I campi che l'interfaccia legge da quello che manda il motore.
-const SCREEN: Record<keyof Screen, true> = { profile: true, profiles: true, default_profile: true, sleep_when_locked: true, popup_over_games: true, check_updates: true, page: true, pages: true, page_colors: true, wall: true, folders: true, folder_ids: true, location: true, can_undo: true, can_redo: true, keys: true, buttons: true, knobs: true, folder_list: true, brightness: true, dark: true, picture: true, screen_off_image: true, off_preview: true, screensaver: true, screensaver_minutes: true };
+const SCREEN: Record<keyof Screen, true> = { profile: true, profiles: true, default_profile: true, sleep_when_locked: true, popup_over_games: true, check_updates: true, page: true, pages: true, page_colors: true, wall: true, folders: true, folder_ids: true, location: true, can_undo: true, can_redo: true, keys: true, buttons: true, knobs: true, folder_list: true, brightness: true, dark: true, picture: true, screen_off_image: true, off_preview: true, screensaver: true, screensaver_minutes: true, orbital_url: true, orbital_connected: true };
 const KEY_VIEW: Record<keyof KeyView, true> = { title: true, image: true, title_position: true, hide_badge: true, icon: true, color: true, has_image: true, image_name: true, image_fit: true, image_size: true, press: true, double: true, hold: true, folder: true, action: true, texts: true };
 const CONTROL: Record<keyof Control, true> = { title: true, icon: true, color: true, color_name: true, image: true, image_tile: true, image_name: true, icon_name: true, press: true, double: true, hold: true, rotate: true, step: true, acceleration: true, popup: true, local: true, action: true, texts: true };
 const PROFILE: Record<keyof ProfileEntry, true> = { id: true, name: true, app: true, app_name: true, auto: true, pages: true, icon: true, image: true };

@@ -65,6 +65,13 @@ fn command(shared: tauri::State<Shared>, command: Command) -> Result<(), String>
 }
 
 /// Cifra una password con Windows: nel profilo si salva solo il risultato.
+/// Prova indirizzo e chiave salvati: dice solo se Orbital risponde.
+#[tauri::command(async)]
+fn orbital_check() -> Result<(), String> {
+    let settings = Store::new(options().data_dir).load()?.settings;
+    opendocky_actions::orbital_check(&settings.orbital_url, &settings.orbital_key)
+}
+
 #[tauri::command]
 fn seal_secret(plain: String) -> Result<String, String> {
     opendocky_actions::seal_secret(&plain)
@@ -433,7 +440,7 @@ fn main() {
                 let _ = window.hide();
             }
         })
-        .invoke_handler(tauri::generate_handler![snapshot, command, icon_list, output_list, seal_secret, import_image, image_bytes, app_list, app_icon, app_image, autostart, set_autostart, export_profiles, import_profiles, export_secrets, bundle_locked, preview_profiles, import_wall, update::update_check, update::update_install, update::update_page])
+        .invoke_handler(tauri::generate_handler![snapshot, command, icon_list, output_list, seal_secret, orbital_check, import_image, image_bytes, app_list, app_icon, app_image, autostart, set_autostart, export_profiles, import_profiles, export_secrets, bundle_locked, preview_profiles, import_wall, update::update_check, update::update_install, update::update_page])
         .build(tauri::generate_context!())
         .expect("avvio di OpenDocky")
         .run(|app, event| {

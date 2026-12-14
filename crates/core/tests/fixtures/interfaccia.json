@@ -43,6 +43,10 @@
    "cover_only": true
   },
   {
+   "type": "orbital",
+   "show": "checks"
+  },
+  {
    "type": "flow",
    "steps": [
     {
@@ -231,6 +235,10 @@
   {
    "type": "media",
    "key": "play_pause"
+  },
+  {
+   "type": "orbital",
+   "show": "pull_requests"
   },
   {
    "type": "mouse",
@@ -679,6 +687,11 @@
    "type": "try_screensaver"
   },
   {
+   "type": "set_orbital",
+   "url": "https://orbital.esempio.it",
+   "key": "cifrata"
+  },
+  {
    "type": "remove_profile",
    "profile": "a"
   },
@@ -793,6 +806,7 @@
   "music",
   "next",
   "openapp",
+  "orbit",
   "outswitch",
   "pagenext",
   "pageprev",
@@ -841,6 +855,8 @@
   "knobs",
   "location",
   "off_preview",
+  "orbital_connected",
+  "orbital_url",
   "page",
   "page_colors",
   "pages",

@@ -73,6 +73,31 @@ pub fn secret_readable(secret: &str) -> bool {
 #[cfg(windows)]
 pub use window::find as window_of;
 #[cfg(windows)]
+mod orbital;
+#[cfg(windows)]
+pub use orbital::check as orbital_check;
+#[cfg(not(windows))]
+mod orbital {
+    use std::sync::mpsc::{Sender, channel};
+
+    use opendocky_core::orbital::Count;
+
+    #[allow(dead_code)]
+    pub struct Request {
+        pub url: String,
+        pub key: String,
+        pub wanted: Vec<Count>,
+    }
+
+    pub fn spawn(_report: Sender<super::Report>) -> Sender<Request> {
+        channel().0
+    }
+}
+#[cfg(not(windows))]
+pub fn orbital_check(_url: &str, _key: &str) -> Result<(), String> {
+    Err("si può solo su Windows".into())
+}
+#[cfg(windows)]
 mod media;
 #[cfg(not(windows))]
 mod media {
@@ -310,12 +335,14 @@ pub enum Report {
     /// Un passaggio di un flusso che deve fare il motore (pagine, profili, luminosità).
     Step(Action),
     NowPlaying(Option<opendocky_core::render::NowPlaying>),
+    Orbital(opendocky_core::orbital::Status),
 }
 
 /// Mette in coda le richieste e le esegue una alla volta, nell'ordine.
 pub struct Runner {
     queue: Sender<Job>,
     media: Sender<media::Request>,
+    orbital: Sender<orbital::Request>,
     reports: Receiver<Report>,
     report: Sender<Report>,
 }
@@ -352,6 +379,7 @@ impl Default for Runner {
         let (report, reports) = channel();
         let to_flows = report.clone();
         let media = media::spawn(report.clone());
+        let orbital = orbital::spawn(report.clone());
         thread::spawn(move || {
             let mut jobs = VecDeque::new();
             loop {
@@ -395,7 +423,7 @@ impl Default for Runner {
                 }
             }
         });
-        Self { queue, media, reports, report: to_flows }
+        Self { queue, media, orbital, reports, report: to_flows }
     }
 }
 
@@ -465,6 +493,11 @@ impl Runner {
         let _ = self.queue.send(Job::Front(candidates));
     }
 
+    /// Chiede a Orbital i conteggi; `key` è la chiave cifrata.
+    pub fn orbital(&self, url: String, key: String, wanted: Vec<opendocky_core::orbital::Count>) {
+        let _ = self.orbital.send(orbital::Request { url, key, wanted });
+    }
+
     /// Chiede cosa si sta ascoltando.
     pub fn now_playing(&self) {
         let _ = self.media.send(media::Request::Read);
@@ -514,6 +547,17 @@ mod tests {
             thread::sleep(Duration::from_millis(20));
         }
         assert_eq!((microphone, media), (2, 1));
+    }
+
+    /// Ogni prova del collegamento usa un thread suo: finito il primo, quello che Windows aveva
+    /// preparato non deve sparire, altrimenti alla prova dopo il programma si chiude di colpo.
+    #[cfg(windows)]
+    #[test]
+    fn checking_orbital_more_than_once_does_not_crash() {
+        let key = seal_secret("chiave finta").expect("la cifratura di Windows");
+        for _ in 0..3 {
+            assert!(orbital_check("https://non-esiste.invalid", &key).is_err());
+        }
     }
 
     #[test]

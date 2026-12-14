@@ -79,6 +79,10 @@ export const CATALOGUE: { group: string; entries: Entry[] }[] = [
     ],
   },
   {
+    group: "Orbital",
+    entries: [{ type: "orbital", label: "Orbital", desc: "PR aperte, controlli falliti, Dependabot o task; premendolo apre Orbital", icon: "orbit", color: "#2346D6", lcd: true }],
+  },
+  {
     group: "Mouse",
     entries: [
       { rotate: "actions", cardOnly: true, label: "Scorrimento", desc: "Girando una manopola scorri la pagina", icon: "scroll", color: GREY },
@@ -183,6 +187,8 @@ export function fresh(value: string, screen: Screen): Action {
   if (kind === "window" || kind === "front") return { type: "window", op: op as WindowOp, path: "", name: "", front: kind === "front" };
   const type = value as ActionType;
   switch (type) {
+    case "orbital":
+      return { type, show: "pull_requests" };
     case "now_playing":
       return { type, cover_only: false };
     case "open_folder":

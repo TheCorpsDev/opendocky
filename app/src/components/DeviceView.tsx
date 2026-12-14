@@ -6,6 +6,7 @@ import type { Updates as UpdateState } from "../useUpdate";
 import { send } from "../commands";
 import type { Screen, Status } from "../types";
 import { Brightness } from "./Brightness";
+import { OrbitalSettings } from "./OrbitalSettings";
 import { ProfileIcon } from "./ProfileIcon";
 import { ScreenOffImage } from "./ScreenOffImage";
 import { ScreensaverSettings } from "./Screensaver";
@@ -62,6 +63,9 @@ export function DeviceView({ screen, status, icons, preview, updates }: Props) {
         </label>
         <ScreenOffImage chosen={screen.screen_off_image} onError={setError} />
         <ScreensaverSettings chosen={screen.screensaver} minutes={screen.screensaver_minutes} onError={setError} />
+
+        <h2>Orbital</h2>
+        <OrbitalSettings url={screen.orbital_url} connected={screen.orbital_connected} />
 
         <h2>Popup del volume</h2>
         <label className="check">

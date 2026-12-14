@@ -17,6 +17,7 @@ use std::{
 
 use opendocky_actions::{local_time, running_programs, session_locked, show_popup, Report, Runner};
 use opendocky_core::{
+    orbital::{Count, Problem},
     conflict, popup,
     controller::{AudioChange, device_brightness, Controller, Level, Out},
     edit::Command,
@@ -42,6 +43,8 @@ const OUTPUT_EVERY: Duration = Duration::from_millis(1500);
 /// Il microfono si può silenziare anche da altre app: il suo tasto lo segue.
 const MICROPHONE_EVERY: Duration = Duration::from_millis(1000);
 const PLAYING_EVERY: Duration = Duration::from_secs(1);
+const ORBITAL_LOOK: Duration = Duration::from_millis(500);
+const ORBITAL_EVERY: Duration = Duration::from_secs(90);
 /// Per quanto resta in vista il riquadro del volume di Windows dopo l'ultimo tasto.
 const WINDOWS_FLYOUT: Duration = Duration::from_secs(3);
 /// Ogni quanto si guarda l'ora.
@@ -152,6 +155,9 @@ struct Engine<F: FnMut(Event)> {
     flyout: Option<Instant>,
     clock_read: Option<Instant>,
     playing_read: Option<Instant>,
+    orbital_read: Option<Instant>,
+    /// L'ultima richiesta a Orbital: quando, e con che indirizzo, chiave e conteggi.
+    orbital_asked: Option<(Instant, String, String, Vec<Count>)>,
     /// Volume in attesa di finire nel registro: nome, riga e ultimo cambio.
     level_log: Option<(String, String, Instant)>,
     backed_up: HashMap<String, Instant>,
@@ -205,6 +211,32 @@ impl<F: FnMut(Event)> Engine<F> {
         screen.can_undo = self.controller.history.can_undo();
         screen.can_redo = self.controller.history.can_redo();
         (self.sink)(Event::Screen(Box::new(screen)));
+    }
+
+    async fn ask_orbital(&mut self) {
+        let wanted = self.controller.orbital_wanted();
+        if wanted.is_empty() {
+            return;
+        }
+        let settings = &self.controller.library.settings;
+        let (url, key) = (settings.orbital_url.clone(), settings.orbital_key.clone());
+        let moved = self.orbital_asked.as_ref().is_some_and(|(_, u, k, _)| *u != url || *k != key);
+        let due = self.orbital_asked.as_ref().is_none_or(|(at, _, _, w)| at.elapsed() >= ORBITAL_EVERY || *w != wanted);
+        if !moved && !due {
+            return;
+        }
+        self.orbital_asked = Some((Instant::now(), url.clone(), key.clone(), wanted.clone()));
+        if url.is_empty() || key.is_empty() {
+            if self.renderer.set_orbital(Some(Err(Problem::NotConnected))) {
+                self.redraw().await;
+            }
+            return;
+        }
+        // con un altro indirizzo o un'altra chiave i numeri di prima non valgono
+        if moved && self.renderer.set_orbital(None) {
+            self.redraw().await;
+        }
+        self.runner.orbital(url, key, wanted);
     }
 
     async fn redraw(&mut self) {
@@ -417,6 +449,8 @@ pub async fn run(
         flyout: None,
         clock_read: None,
         playing_read: None,
+        orbital_read: None,
+        orbital_asked: None,
         level_log: None,
         backed_up: HashMap::new(),
         place: String::new(),
@@ -561,10 +595,32 @@ pub async fn run(
             }
         }
 
+        // Orbital si interroga solo se un suo tasto è in vista, e di rado: i suoi dati cambiano piano
+        if engine.orbital_read.is_none_or(|at| at.elapsed() >= ORBITAL_LOOK) && !engine.controller.dark {
+            engine.orbital_read = Some(Instant::now());
+            engine.ask_orbital().await;
+        }
+
         let reports: Vec<Report> = engine.runner.reports().collect();
         for report in reports {
             match report {
                 Report::Failed(error) => engine.log(format!("Non riuscito: {error}")),
+                Report::Orbital(status) => {
+                    let problem = match &status {
+                        Err(Problem::KeyRefused) => Some("Orbital ha rifiutato la chiave".to_string()),
+                        Err(Problem::Unreachable(why)) => Some(format!("Orbital non risponde: {why}")),
+                        _ => None,
+                    };
+                    if engine.renderer.set_orbital(Some(status)) {
+                        // una volta per cambiamento, non a ogni giro
+                        if let Some(problem) = problem {
+                            engine.log(problem);
+                        }
+                        if !engine.controller.dark {
+                            engine.redraw().await;
+                        }
+                    }
+                }
                 Report::NowPlaying(found) => {
                     if engine.renderer.set_now_playing(found) && !engine.controller.dark {
                         engine.redraw().await;

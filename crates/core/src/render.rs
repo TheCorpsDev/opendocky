@@ -17,6 +17,7 @@ use crate::{
     icons, import,
     model::{Action, ImageFit, Key, TitlePosition, WALL_EMBLEM},
 };
+use crate::orbital::{self, Count, Problem};
 
 /// Il disegno è su una griglia 64×64, poi scalata alla dimensione richiesta.
 const GRID: f32 = 64.0;
@@ -107,6 +108,8 @@ pub struct Renderer {
     time: Mutex<Option<(String, String)>>,
     /// Il brano per i tasti «In ascolto».
     playing: Mutex<Option<NowPlaying>>,
+    /// I conteggi per i tasti di Orbital; `None`: non ancora chiesti.
+    orbital: Mutex<Option<orbital::Status>>,
 }
 
 impl Renderer {
@@ -121,7 +124,7 @@ impl Renderer {
             }
         }
         db.set_sans_serif_family("Segoe UI");
-        Self { options, images_dir: images_dir.into(), colors: Mutex::default(), output: Mutex::default(), walls: Mutex::default(), muted: Mutex::default(), time: Mutex::default(), playing: Mutex::default() }
+        Self { options, images_dir: images_dir.into(), colors: Mutex::default(), output: Mutex::default(), walls: Mutex::default(), muted: Mutex::default(), time: Mutex::default(), playing: Mutex::default(), orbital: Mutex::default() }
     }
 
     /// Immagine `size`×`size` del tasto; `None` è un tasto libero (nero).
@@ -160,6 +163,14 @@ impl Renderer {
         let mut current = self.playing.lock().unwrap_or_else(|e| e.into_inner());
         let changed = *current != found;
         *current = found;
+        changed
+    }
+
+    /// Segna cosa ha risposto Orbital. `true` se cambia.
+    pub fn set_orbital(&self, status: Option<orbital::Status>) -> bool {
+        let mut current = self.orbital.lock().unwrap_or_else(|e| e.into_inner());
+        let changed = *current != status;
+        *current = status;
         changed
     }
 
@@ -272,6 +283,16 @@ impl Renderer {
                 s.push_str("</svg>");
                 return s;
             }
+        }
+
+        if let Action::Orbital { show } = key.action {
+            let status = self.orbital.lock().unwrap_or_else(|e| e.into_inner()).clone();
+            s.push_str(&orbital_face(status.as_ref(), show, walled));
+            if overlay.folder_badge {
+                s.push_str(&folder_badge());
+            }
+            s.push_str("</svg>");
+            return s;
         }
 
         // con l'orologio, al posto del titolo che manca c'è la data
@@ -597,6 +618,56 @@ fn now_playing(found: Option<&NowPlaying>, cover_only: bool, walled: bool, pixel
         }
     }
     s
+}
+
+/// Il tasto di Orbital: l'icona di cosa conta, il numero e due parole. Senza niente da segnalare, una
+/// spunta; senza risposta, niente numeri vecchi.
+fn orbital_face(status: Option<&orbital::Status>, what: Count, walled: bool) -> String {
+    let halo = if walled { HALO } else { "" };
+    let text = |y: u32, size: f32, color: &str, weight: u32, value: &str| {
+        format!(r##"<text x="32" y="{y}" text-anchor="middle" font-family="Segoe UI, sans-serif" font-weight="{weight}" font-size="{size}" fill="{color}"{halo}>{}</text>"##, escape(value))
+    };
+    let picture = |name: &str, x: f32, y: f32, size: f32| icons::markup(name).map(|markup| icon(markup, x, y, size, 1.8)).unwrap_or_default();
+    let back = |color: &str| if walled { String::new() } else { background(color) };
+    let symbol = match what {
+        Count::PullRequests => "branch",
+        Count::Checks => "shield",
+        Count::Dependabot => "refresh",
+        Count::Tasks => "list",
+    };
+    // senza un numero da mostrare: l'icona al centro, in grigio, e sotto cosa succede
+    let quiet = |top: &str, bottom: &str, name: &str| {
+        format!(r##"{}<g opacity="0.55">{}</g>{}{}"##, back("#1E2230"), picture(name, 20.0, 9.0, 24.0), text(46, 9.5, "#c9cfdd", 600, top), text(57, 8.0, "#8b93a7", 400, bottom))
+    };
+    let counts = match status {
+        None => return quiet("…", "Orbital", symbol),
+        Some(Err(Problem::NotConnected)) => return quiet("Collega", "Orbital", "orbit"),
+        Some(Err(Problem::KeyRefused)) => return quiet("Chiave", "rifiutata", "lock"),
+        Some(Err(Problem::Unreachable(_))) => return quiet("Orbital", "non risponde", "orbit"),
+        Some(Ok(counts)) => counts,
+    };
+    let Some(number) = counts.get(what) else { return quiet("…", "Orbital", symbol) };
+    if number == 0 {
+        let label = match what {
+            Count::PullRequests => "Nessuna PR",
+            Count::Checks => "Tutto a posto",
+            Count::Dependabot => "Aggiornato",
+            Count::Tasks => "Nessun task",
+        };
+        let check = r##"<path d="M20 27l8 8 16-17" fill="none" stroke="#35d07f" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>"##;
+        return format!("{}{check}{}", back("#10241a"), text(55, 9.5, "#9fd9b8", 600, label));
+    }
+    let label = match (what, number) {
+        (Count::PullRequests, 1) => "PR aperta",
+        (Count::PullRequests, _) => "PR aperte",
+        (Count::Checks, 1) => "CI fallita",
+        (Count::Checks, _) => "CI fallite",
+        (Count::Dependabot, _) => "Dependabot",
+        (Count::Tasks, _) => "Task",
+    };
+    let value = if number > 99 { "99+".to_string() } else { number.to_string() };
+    let fill = if what == Count::Checks { "#3a1519" } else { "#14171D" };
+    format!("{}{}{}{}", back(fill), picture(symbol, 4.0, 4.0, 15.0), text(41, if number > 99 { 20.0 } else { 27.0 }, "#fff", 700, &value), text(56, 9.0, "#aab2c5", 600, label))
 }
 
 fn solid(color: [u8; 3]) -> String {
@@ -960,5 +1031,23 @@ mod tests {
         renderer.set_now_playing(Some(NowPlaying { playing: false, cover: None, ..found }));
         assert_ne!(draw(false), full);
         assert_ne!(draw(true), only);
+    }
+
+    #[test]
+    fn the_orbital_key_shows_numbers_only_when_they_are_fresh() {
+        let renderer = Renderer::new("images");
+        let draw = |show: Count| {
+            let key = Key { action: Action::Orbital { show }, ..Default::default() };
+            renderer.key(Some(&key), &Overlay::default(), 64)
+        };
+        let waiting = draw(Count::Checks);
+        assert!(renderer.set_orbital(Some(Ok([(Count::Checks, 2), (Count::Tasks, 0)].into_iter().collect()))));
+        let (broken, clear) = (draw(Count::Checks), draw(Count::Tasks));
+        // rosso se qualcosa è rotto, verde se non c'è niente
+        assert!(broken.get_pixel(60, 2)[0] > 40 && broken.get_pixel(60, 2)[1] < 40);
+        assert!(clear.get_pixel(60, 2)[1] > clear.get_pixel(60, 2)[0]);
+        assert_ne!(broken, waiting);
+        renderer.set_orbital(Some(Err(Problem::Unreachable("x".into()))));
+        assert_eq!(draw(Count::Checks).get_pixel(60, 2), waiting.get_pixel(60, 2), "senza risposta niente rosso vecchio");
     }
 }

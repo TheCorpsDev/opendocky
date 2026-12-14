@@ -71,6 +71,9 @@ Folders hold six more keys. Profiles can switch automatically when an app comes 
 
 ![Inside a folder](docs/img/folder.png)
 
+Keys can also show **counts from Orbital** (a personal GitHub dashboard): open pull requests, failing
+checks, Dependabot updates or tasks. It needs your Orbital address and a read-only key.
+
 ### Device settings
 
 Brightness, what to show when the displays are off, turning them off when the PC is locked, start with
@@ -109,7 +112,7 @@ You will find `opendocky-app.exe` in `target\release` and the installer in `targ
 
 ## Coming next
 
-- More live information on the keys (project and server status)
+- More live information on the keys (server status, Claude Code sessions)
 - Ready-made actions for popular apps (Spotify, Discord, browsers, VS Code)
 - Plugins, later
 

@@ -12,6 +12,9 @@ export interface ProfileEntry {
   image: string | null;
 }
 
+/** Cosa conta un tasto di Orbital. */
+export type OrbitalCount = "pull_requests" | "checks" | "dependabot" | "tasks";
+
 /** Cosa mostrano i display dopo un po' che il dispositivo non si tocca. */
 export type Screensaver = { kind: "never" } | { kind: "clock" } | { kind: "image"; image: string } | { kind: "dark" };
 
@@ -43,6 +46,8 @@ export interface Screen {
   screen_off_image: string | null;
   screensaver: Screensaver;
   screensaver_minutes: number;
+  orbital_url: string;
+  orbital_connected: boolean;
   off_preview: string[];
 }
 
@@ -87,6 +92,8 @@ export type Action =
   | { type: "page_goto"; page: number }
   | { type: "page_indicator" }
   | { type: "clock" }
+  /** Un conteggio di Orbital; premendolo si apre la sua pagina. */
+  | { type: "orbital"; show: OrbitalCount }
   /** Il brano in ascolto; `cover_only`: solo la copertina. */
   | { type: "now_playing"; cover_only: boolean }
   | { type: "flow"; steps: Action[] }
@@ -162,6 +169,7 @@ export type Command =
   | { type: "set_screen_off_image"; image: string | null }
   | { type: "set_screensaver"; screensaver: Screensaver; minutes: number }
   | { type: "try_screensaver" }
+  | { type: "set_orbital"; url: string; key: string | null }
   | { type: "remove_profile"; profile: string }
   | { type: "move_page"; profile: string; from: number; to: number }
   | { type: "remove_page"; profile: string; page: number }
