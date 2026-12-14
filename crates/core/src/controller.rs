@@ -1076,6 +1076,7 @@ impl Controller {
                 | Action::StopSounds
                 | Action::SwitchAudioOutput { .. }
                 | Action::Microphone
+                | Action::NowPlaying { .. }
                 | Action::OpenMixer
                 | Action::OpenSettings { .. }
                 | Action::Media { .. } => {

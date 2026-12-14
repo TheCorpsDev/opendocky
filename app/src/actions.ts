@@ -71,6 +71,7 @@ export const CATALOGUE: { group: string; entries: Entry[] }[] = [
   {
     group: "Media",
     entries: [
+      { type: "now_playing", label: "In ascolto", desc: "Copertina e titolo del brano; premendolo, play/pausa", icon: "music", color: "#14171D", lcd: true },
       { type: "media", key: "play_pause", cardOnly: true, label: "Play / Pausa", desc: "Qualsiasi player", icon: "playpause", color: GREY },
       { type: "media", key: "next", cardOnly: true, label: "Successivo", desc: "Il brano dopo", icon: "next", color: GREY },
       { type: "media", key: "previous", cardOnly: true, label: "Precedente", desc: "Il brano prima", icon: "prev", color: GREY },
@@ -182,6 +183,8 @@ export function fresh(value: string, screen: Screen): Action {
   if (kind === "window" || kind === "front") return { type: "window", op: op as WindowOp, path: "", name: "", front: kind === "front" };
   const type = value as ActionType;
   switch (type) {
+    case "now_playing":
+      return { type, cover_only: false };
     case "open_folder":
       return { type, folder: screen.folder_list[0]?.id ?? "" };
     case "page_goto":

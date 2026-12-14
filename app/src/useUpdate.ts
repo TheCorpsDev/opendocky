@@ -15,12 +15,17 @@ export function useUpdate(automatic: boolean) {
   const [found, setFound] = useState<Found | null>(null);
   const [busy, setBusy] = useState<"check" | "install" | null>(null);
   const [error, setError] = useState("");
+  // l'ora dell'ultima risposta: senza, un controllo che trova le cose come prima pare non aver fatto niente
+  const [checked, setChecked] = useState("");
 
   const check = useCallback((asked: boolean) => {
     setBusy("check");
     setError("");
     invoke<Found>("update_check")
-      .then(setFound)
+      .then((answer) => {
+        setFound(answer);
+        setChecked(new Date().toLocaleTimeString("it-IT"));
+      })
       // un controllo non chiesto che non riesce (PC senza rete) resta in silenzio
       .catch((problem) => asked && setError(String(problem)))
       .finally(() => setBusy(null));
@@ -41,5 +46,5 @@ export function useUpdate(automatic: boolean) {
       .finally(() => setBusy(null));
   }, []);
 
-  return { found, busy, error, check, install };
+  return { found, busy, error, checked, check, install };
 }

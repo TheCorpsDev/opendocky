@@ -11,6 +11,7 @@ import { COLORS } from "./Appearance";
 import { PasswordInput } from "./PasswordInput";
 import { ColorPicker } from "./ColorPicker";
 import { Draft } from "./Draft";
+import { Segments } from "./Appearance";
 
 interface Props {
   label: string;
@@ -80,6 +81,20 @@ function Settings({ action, screen, onChange, onAssign, folders, app, only }: Om
       return <Flow action={action} screen={screen} onChange={onChange} folders={folders} app={app} />;
     case "toggle":
       return <Toggle action={action} screen={screen} onChange={onChange} folders={folders} app={app} />;
+    case "now_playing":
+      return (
+        <>
+          <Segments
+            options={[
+              ["full", "Titolo e artista"],
+              ["cover", "Solo copertina"],
+            ]}
+            value={action.cover_only ? "cover" : "full"}
+            onChange={(look) => onChange({ ...action, cover_only: look === "cover" })}
+          />
+          <p className="note">Mostra quello che suona sul PC (Spotify, browser, lettori video). Premendo il tasto metti in pausa o riprendi.</p>
+        </>
+      );
     case "open_folder": {
       const current = screen.folder_list.find((f) => f.id === action.folder);
       return (

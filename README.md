@@ -35,6 +35,9 @@ folders and profiles; clock and page indicator.
 
 ![The action catalogue](docs/img/actions.png)
 
+A key can also show **what is playing** (Spotify, the browser, video players): small cover with title and
+artist, or the cover alone. Pressing it pauses and resumes.
+
 Each LCD key and round button can have a different action on tap, double tap and long press.
 
 ### Make it yours
@@ -103,7 +106,7 @@ You will find `opendocky-app.exe` in `target\release` and the installer in `targ
 
 ## Coming next
 
-- Live information on the keys (what's playing, project and server status)
+- More live information on the keys (project and server status)
 - Screensaver
 - Ready-made actions for popular apps (Spotify, Discord, browsers, VS Code)
 - Plugins, later

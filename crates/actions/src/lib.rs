@@ -73,6 +73,23 @@ pub fn secret_readable(secret: &str) -> bool {
 #[cfg(windows)]
 pub use window::find as window_of;
 #[cfg(windows)]
+mod media;
+#[cfg(windows)]
+pub use media::Player;
+#[cfg(not(windows))]
+mod media {
+    #[derive(Default)]
+    pub struct Player;
+    impl Player {
+        pub fn now(&mut self) -> Option<opendocky_core::render::NowPlaying> {
+            None
+        }
+        pub fn play_pause(&mut self) -> Result<(), String> {
+            Err("si può solo su Windows".into())
+        }
+    }
+}
+#[cfg(windows)]
 mod session;
 #[cfg(windows)]
 pub use session::{session_locked, set_startup_command, startup_command};
@@ -276,6 +293,8 @@ enum Job {
     Output,
     /// Il microfono è silenziato?
     Microphone,
+    /// Cosa si sta ascoltando.
+    NowPlaying,
 }
 
 /// Quello che il motore deve sapere a lavoro fatto.
@@ -293,6 +312,7 @@ pub enum Report {
     Microphone { muted: Option<bool>, toggled: bool },
     /// Un passaggio di un flusso che deve fare il motore (pagine, profili, luminosità).
     Step(Action),
+    NowPlaying(Option<opendocky_core::render::NowPlaying>),
 }
 
 /// Mette in coda le richieste e le esegue una alla volta, nell'ordine.
@@ -335,6 +355,7 @@ impl Default for Runner {
         let to_flows = report.clone();
         thread::spawn(move || {
             let mut jobs = VecDeque::new();
+            let mut player = media::Player::default();
             loop {
                 if jobs.is_empty() {
                     let Ok(job) = waiting.recv() else { break };
@@ -349,6 +370,9 @@ impl Default for Runner {
                         system::toggle_microphone().map(|muted| Some(Report::Microphone { muted: Some(muted), toggled: true }))
                     }
                     Job::Microphone => Ok(Some(Report::Microphone { muted: system::microphone_muted(), toggled: false })),
+                    Job::NowPlaying => Ok(Some(Report::NowPlaying(player.now()))),
+                    // il tasto deve mostrare subito la pausa o la ripresa
+                    Job::Action(Action::NowPlaying { .. }) => player.play_pause().map(|()| Some(Report::NowPlaying(player.now()))),
                     // cambiata l'uscita, il tasto deve mostrarlo subito
                     Job::Action(action) => execute(&action).map(|()| {
                         matches!(action, Action::SwitchAudioOutput { .. }).then(|| Report::Output(current_output()))
@@ -440,6 +464,11 @@ impl Runner {
     /// Chiede quale delle app che attivano un profilo è in primo piano.
     pub fn front(&self, candidates: Vec<(String, AppRef)>) {
         let _ = self.queue.send(Job::Front(candidates));
+    }
+
+    /// Chiede cosa si sta ascoltando.
+    pub fn now_playing(&self) {
+        let _ = self.queue.send(Job::NowPlaying);
     }
 
     /// Chiede se il microfono è muto.
