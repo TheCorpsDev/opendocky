@@ -30,7 +30,7 @@ interface Props {
 export function Popover({ screen, target, lit, onLit, tab, onTab, icons, onClose, onError }: Props) {
   const all = useContext(Icons);
   const box = useRef<HTMLDivElement>(null);
-  const [place, setPlace] = useState({ left: -999, top: 0, side: "below", arrow: 0 });
+  const [place, setPlace] = useState({ left: -999, top: 0, side: "below", arrow: 0, tall: 0 });
   const at = screen.location;
 
   // di fianco al dispositivo, che per fargli posto si sposta; con la finestra stretta, di fianco al controllo
@@ -55,12 +55,13 @@ export function Popover({ screen, target, lit, onLit, tab, onTab, icons, onClose
         side = r.right + 18 + WIDTH < vw - 8 ? "right" : "left";
         left = side === "right" ? r.right + 18 : fit(r.left - WIDTH - 18, vw - WIDTH - 8);
       }
-      const tall = Math.min(height, vh - 76);
-      // a metà altezza del banco, qualunque sia il controllo: cambia la freccia, non il menu
+      // dentro il banco, con lo stesso margine sopra e sotto; se il contenuto è più alto scorre
+      const room = Math.min(Math.max(f.height - 36, 340), vh - 76);
+      const tall = Math.min(height, room);
       const top = Math.max(64, Math.min(f.top + f.height / 2 - tall / 2, vh - tall - 10));
       const arrow = fit(r.top + r.height / 2 - top - 6, tall - 24);
       // la pendenza del dispositivo muove di poco il controllo: il menu resta fermo
-      setPlace((p) => (p.side === side && Math.abs(p.left - left) < 8 && Math.abs(p.top - top) < 8 && Math.abs(p.arrow - arrow) < 8 ? p : { left, top, side, arrow }));
+      setPlace((p) => (p.side === side && Math.abs(p.left - left) < 8 && Math.abs(p.top - top) < 8 && Math.abs(p.arrow - arrow) < 8 && Math.abs(p.tall - tall) < 4 ? p : { left, top, side, arrow, tall }));
     };
     move();
     return () => cancelAnimationFrame(frame);
@@ -122,7 +123,7 @@ export function Popover({ screen, target, lit, onLit, tab, onTab, icons, onClose
   return (
     <div className={`pop ${place.side}`} style={{ left: place.left, top: place.top, width: WIDTH }} role="dialog" aria-label={name}>
       <i className="arrow" style={{ top: place.arrow }} />
-      <div className="inside" ref={box}>
+      <div className="inside" ref={box} style={place.tall ? { maxHeight: place.tall } : undefined}>
         <div className="editor-head">
           {key ? <img src={key.image} alt="" /> : <RoundPreview control={control!} />}
           <div>

@@ -105,6 +105,8 @@ try {
 
     // il catalogo sta a destra; cliccando un tasto si apre il suo menu, con le righe dei gesti
     await shown("Flusso di azioni");
+    // con «Modifica» spenta (com'è all'avvio) un clic sul tasto lo preme davvero: si accende prima
+    await click("header .btn.edit");
     await click(".ctl.key");
     await until("il menu del tasto", () => run("document.querySelector('.pop .slots') !== null"));
     await click("button[aria-label=Dispositivo]");

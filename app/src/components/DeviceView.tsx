@@ -55,7 +55,6 @@ export function DeviceView({ screen, preview, updates }: Props) {
   return (
     <div className="device-view menu-view">
       <section className="card menu" aria-label="Dispositivo">
-        <h2>Dispositivo</h2>
         <ul className="profile-list">
           {GROUPS.map(([group, items]) => [
             <li key={group} className="group">

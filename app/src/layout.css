@@ -378,3 +378,36 @@ body {
   min-width: 960px;
   min-height: 640px;
 }
+
+/* il × che toglie un'azione dalla riga: un bersaglio vero, che si vede */
+.slot-clear {
+  width: 32px;
+  height: 32px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--panel-2);
+  font-size: 20px;
+  color: var(--muted);
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.slot-clear:hover,
+.slot-clear:focus-visible {
+  background: rgba(255, 107, 107, 0.18);
+  color: #ff8a80;
+}
+/* le schede del catalogo hanno tutte la stessa misura, qualunque sia la descrizione */
+.app > aside .items {
+  grid-auto-rows: 88px;
+}
+.app > aside .item {
+  height: 100%;
+  overflow: hidden;
+}
+.app > aside .item .in,
+.app > aside .item .id {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}

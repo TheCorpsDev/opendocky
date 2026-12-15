@@ -250,7 +250,11 @@ export function Device({ screen, motion, selected, onSelect, onPick, onRun, onTu
       "data-selected": on || undefined,
       // le azioni trascinate dal catalogo riconoscono il controllo da qui
       "data-control": `${kind}:${index}`,
-      onClick: () => onSelect({ kind, index }),
+      onClick: (e: { currentTarget: HTMLElement }) => {
+        onSelect({ kind, index });
+        // tasti e tondi non tengono il cerchio del focus dopo il clic; le manopole sì, per le frecce
+        if (kind !== "knob") e.currentTarget.blur();
+      },
       onDoubleClick: () => onRun({ kind, index }),
       onDragOver: (e: DragEvent) => e.preventDefault(),
       onDrop: (e: DragEvent) => {

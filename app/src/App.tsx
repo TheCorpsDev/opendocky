@@ -35,7 +35,7 @@ export function App() {
   const [menu, setMenu] = useState<"profiles" | "brightness" | null>(null);
   const [drawer, setDrawer] = useState(false);
   /** Con «Modifica» accesa un controllo si apre per cambiarlo; spenta si usa e basta. */
-  const [editing, setEditing] = useState(true);
+  const [editing, setEditing] = useState(false);
   /** La colonna delle azioni è aperta o ridotta a una maniglia. Si ricorda nel file delle impostazioni;
    * la copia nel browser serve solo a non vederla muoversi all'avvio, prima che arrivi la schermata. */
   const [side, setSide] = useState(() => {
