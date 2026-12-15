@@ -17,8 +17,8 @@ const WIDTH = 340;
 interface Props {
   screen: Screen;
   target: Target;
-  lit: Slot;
-  onLit: (slot: Slot) => void;
+  lit: Slot | null;
+  onLit: (slot: Slot | null) => void;
   tab: Tab;
   onTab: (tab: Tab) => void;
   icons: [string, string][];
@@ -56,7 +56,8 @@ export function Popover({ screen, target, lit, onLit, tab, onTab, icons, onClose
         left = side === "right" ? r.right + 18 : fit(r.left - WIDTH - 18, vw - WIDTH - 8);
       }
       const tall = Math.min(height, vh - 76);
-      const top = Math.max(64, Math.min(r.top + r.height / 2 - 150, vh - tall - 10));
+      // a metà altezza del banco, qualunque sia il controllo: cambia la freccia, non il menu
+      const top = Math.max(64, Math.min(f.top + f.height / 2 - tall / 2, vh - tall - 10));
       const arrow = fit(r.top + r.height / 2 - top - 6, tall - 24);
       // la pendenza del dispositivo muove di poco il controllo: il menu resta fermo
       setPlace((p) => (p.side === side && Math.abs(p.left - left) < 8 && Math.abs(p.top - top) < 8 && Math.abs(p.arrow - arrow) < 8 ? p : { left, top, side, arrow }));
@@ -90,10 +91,12 @@ export function Popover({ screen, target, lit, onLit, tab, onTab, icons, onClose
   const text = (slot: Slot) => (slot === "rotate" ? (control && control.rotate.type !== "none" ? control.action : "") : data.texts[["tap", "double", "hold"].indexOf(slot)]);
   const clear = (slot: Slot) => edit(slot === "rotate" ? { field: "rotate", value: { type: "none" } } : { field: "action", value: { trigger: slot, action: { type: "none" } } });
   const slots = zonesFor(target).map(([slot]) => slot);
-  const chosen = slots.includes(lit) ? lit : slots[0];
+  // nessuna riga è aperta finché non la scegli; sceglierla di nuovo la richiude
+  const chosen = lit && slots.includes(lit) ? lit : null;
   const set = (value: Action) => edit({ field: "action", value: { trigger: chosen as Gesture, action: value } });
 
   const settings = () => {
+    if (!chosen) return null;
     if (chosen === "rotate") {
       if (!control || control.rotate.type === "none") return <p className="libhint">Trascina qui dal catalogo un volume, la luminosità o «Azioni a sinistra e a destra».</p>;
       return <Rotation control={control} edit={edit} screen={screen} folders={folders("tap")} />;
@@ -156,7 +159,7 @@ export function Popover({ screen, target, lit, onLit, tab, onTab, icons, onClose
                 return (
                   <div key={slot} className="step">
                     <div className={`slot${slot === chosen ? " on" : ""}`} data-slot={slot}>
-                      <button type="button" className="slot-pick" role="radio" aria-checked={slot === chosen} onClick={() => onLit(slot)}>
+                      <button type="button" className="slot-pick" role="radio" aria-checked={slot === chosen} onClick={() => onLit(slot === chosen ? null : slot)}>
                         <span className="gi">
                           <svg viewBox="0 0 24 24" aria-hidden="true" dangerouslySetInnerHTML={{ __html: all.get(entry?.icon ?? GESTURE_ICONS[slot]) ?? "" }} />
                         </span>

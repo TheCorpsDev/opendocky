@@ -158,7 +158,10 @@ interface Props {
   screen: Screen;
   motion: Motion;
   selected: Target | null;
+  /** Un clic sul controllo: con «Modifica» accesa lo apre, spenta lo preme. */
   onSelect: (target: Target) => void;
+  /** Girando un controllo lo si sceglie, ma non lo si preme mai (anche con «Modifica» spenta). */
+  onPick: (target: Target) => void;
   /** Eseguire il controllo, come toccandolo sul dispositivo. */
   onRun: (target: Target) => void;
   /** Ghiera girata: di quanti punti cambia il valore e di quanti gradi gira. */
@@ -178,7 +181,7 @@ interface Props {
 /** La pagina di una miniatura; `null` = il «+». */
 const pageOf = (place: HTMLElement) => (place.dataset.pageDrop === "new" ? null : Number(place.dataset.pageDrop));
 
-export function Device({ screen, motion, selected, onSelect, onRun, onTurn, level, dials, onDropImage, onSwap, onMoveKey, onOpenPage }: Props) {
+export function Device({ screen, motion, selected, onSelect, onPick, onRun, onTurn, level, dials, onDropImage, onSwap, onMoveKey, onOpenPage }: Props) {
   const pressed = (id: string) => (motion.pressed.has(id) ? " down" : "");
   const lcd = screen.dark && !screen.picture ? 0 : 0.25 + (screen.brightness / 100) * 0.85;
   // cambiando pagina, cartella o profilo i tasti si ribaltano: la faccia è un elemento nuovo
@@ -289,7 +292,7 @@ export function Device({ screen, motion, selected, onSelect, onRun, onTurn, leve
         // senza un valore da mostrare la ghiera gira libera
         const angle = dial ? SWEEP_START + (percent * SWEEP) / 100 : motion.rotation[i];
         const turn = (points: number, degrees: number) => {
-          onSelect({ kind: "knob", index: i });
+          onPick({ kind: "knob", index: i });
           onTurn(i, points, degrees);
         };
         return (

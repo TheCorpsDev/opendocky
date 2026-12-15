@@ -30,7 +30,8 @@ export function App() {
   const [icons, setIcons] = useState<[string, string][]>([]);
   const [profileDialog, setProfileDialog] = useState(false);
   const [open, setOpen] = useState(false);
-  const [lit, setLit] = useState<Slot>("tap");
+  /** La riga del menu aperta nel suo dettaglio; nessuna finché non la scegli tu. */
+  const [lit, setLit] = useState<Slot | null>(null);
   const [menu, setMenu] = useState<"profiles" | "brightness" | null>(null);
   const [drawer, setDrawer] = useState(false);
   /** Con «Modifica» accesa un controllo si apre per cambiarlo; spenta si usa e basta. */
@@ -44,6 +45,15 @@ export function App() {
       return true;
     }
   });
+  /** Sceglie un controllo e apre il suo menu. */
+  const pick = (target: Target) => {
+    if (!open || selected?.kind !== target.kind || selected.index !== target.index) {
+      setLit(null);
+      setTab("actions");
+    }
+    setSelected(target);
+    setOpen(true);
+  };
   const toggleSide = () => {
     const next = !side;
     setSide(next);
@@ -380,19 +390,12 @@ export function App() {
                   screen={screen}
                   motion={motion}
                   selected={shown}
-                  onSelect={(target) => {
-                    if (!editing) {
-                      send({ type: "press", target });
-                      return;
-                    }
-                    if (!open || selected?.kind !== target.kind || selected.index !== target.index) {
-                      setLit(first(target));
-                      setTab("actions");
-                    }
-                    setSelected(target);
-                    setOpen(true);
-                  }}
-                  onRun={(target) => send({ type: "press", target })}
+                  // con «Modifica» spenta un clic preme il controllo, come sul dispositivo
+                  onSelect={(target) => (editing ? pick(target) : send({ type: "press", target }))}
+                  // girando si sceglie il controllo, ma non lo si preme mai: ogni scatto sarebbe una pressione
+                  onPick={(target) => editing && pick(target)}
+                  // il doppio clic serve a «Modifica» accesa; spenta, i due clic hanno già premuto
+                  onRun={(target) => editing && send({ type: "press", target })}
                   // a display spenti il primo giro li riaccende soltanto
                   onTurn={(knob, points, degrees) => turnDial(knob, screen.dark ? 0 : points, degrees)}
                   level={level}
@@ -494,7 +497,7 @@ export function App() {
               {error} ✕
             </button>
           )}
-          {screen && <Library screen={screen} selected={shown} lit={lit} icons={glyphs} onPut={put} onClear={() => {}} />}
+          {screen && <Library screen={screen} selected={shown} lit={lit ?? first(shown)} icons={glyphs} onPut={put} onClear={() => {}} />}
         </div>
       </aside>
 
@@ -548,7 +551,7 @@ export function App() {
           updates={updates}
           status={status}
           icons={new Map(icons)}
-          preview={<Device screen={emptyBoard(screen)} motion={motion} selected={null} onSelect={() => {}} onRun={() => {}} onTurn={() => {}} level={null} dials={[null, null, null]} onDropImage={() => {}} onSwap={() => {}} />}
+          preview={<Device screen={emptyBoard(screen)} motion={motion} selected={null} onSelect={() => {}} onPick={() => {}} onRun={() => {}} onTurn={() => {}} level={null} dials={[null, null, null]} onDropImage={() => {}} onSwap={() => {}} />}
         />
       )}
     </div>
