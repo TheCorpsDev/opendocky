@@ -79,7 +79,7 @@ test("le azioni di un plugin spento escono dal catalogo, tranne quella già scel
   const groups = (off: PluginId[], keep?: string) => catalogue(off, keep).map((g) => g.group);
   expect(groups([])).toHaveLength(CATALOGUE.length);
   expect(groups(["orbital", "discord"])).not.toContain("Orbital");
-  expect(groups(["orbital"], "orbital")).toContain("Orbital");
+  expect(groups(["orbital"], "orbital:checks")).toContain("Orbital");
   expect(search("casuale", ["spotify"])).toEqual([]);
   expect(pluginOf({ type: "discord", op: "mute" })).toBe("discord");
   expect(pluginOf({ type: "mute" })).toBeUndefined();

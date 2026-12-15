@@ -296,6 +296,18 @@
    "show": "pull_requests"
   },
   {
+   "type": "orbital",
+   "show": "checks"
+  },
+  {
+   "type": "orbital",
+   "show": "dependabot"
+  },
+  {
+   "type": "orbital",
+   "show": "tasks"
+  },
+  {
    "type": "mouse",
    "op": "click",
    "amount": 1,
@@ -866,6 +878,8 @@
   "apps",
   "back",
   "bluetooth",
+  "box",
+  "branch",
   "brush",
   "claude",
   "click",
@@ -896,7 +910,6 @@
   "music",
   "next",
   "openapp",
-  "orbital",
   "outswitch",
   "pagenext",
   "pageprev",

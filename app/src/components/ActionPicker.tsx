@@ -122,16 +122,6 @@ function Settings({ action, screen, onChange, onAssign, bare, folders, app, only
     case "orbital":
       return (
         <>
-          <Segments
-            options={[
-              ["pull_requests", "PR"],
-              ["checks", "Controlli"],
-              ["dependabot", "Dependabot"],
-              ["tasks", "Task"],
-            ]}
-            value={action.show}
-            onChange={(show) => onChange({ ...action, show })}
-          />
           <p className="note">
             {
               {

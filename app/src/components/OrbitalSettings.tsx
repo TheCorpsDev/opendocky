@@ -7,6 +7,8 @@ import { send } from "../commands";
 export function OrbitalSettings({ url, connected }: { url: string; connected: boolean }) {
   const [address, setAddress] = useState(url);
   const [key, setKey] = useState("");
+  /** Salvata, la chiave si vede come puntini finché non si tocca il campo: la finestra non la conosce. */
+  const [editing, setEditing] = useState(false);
   const [message, setMessage] = useState("");
 
   const fail = (e: unknown) => setMessage(String(e));
@@ -16,6 +18,7 @@ export function OrbitalSettings({ url, connected }: { url: string; connected: bo
       const sealed = key.trim() ? await invoke<string>("seal_secret", { plain: key.trim() }) : null;
       await send({ type: "set_orbital", url: address, key: sealed });
       setKey("");
+      setEditing(false);
     } catch (e) {
       fail(e);
     }
@@ -39,7 +42,15 @@ export function OrbitalSettings({ url, connected }: { url: string; connected: bo
       </label>
       <label className="field">
         <span>Chiave</span>
-        <input type="password" value={key} autoComplete="off" placeholder={connected ? "salvata: scrivi solo per cambiarla" : "La chiave di Orbital"} onChange={(e) => setKey(e.target.value)} />
+        <input
+          type="password"
+          value={connected && !editing ? "••••••••••••••••" : key}
+          autoComplete="off"
+          placeholder={connected ? "Scrivi la nuova chiave" : "La chiave di Orbital"}
+          onFocus={() => setEditing(true)}
+          onBlur={() => !key && setEditing(false)}
+          onChange={(e) => setKey(e.target.value)}
+        />
       </label>
       <div className="row">
         <button type="button" className="btn" disabled={!address.trim()} onClick={() => void save()}>
