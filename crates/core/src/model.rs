@@ -33,6 +33,10 @@ pub struct Settings {
     pub popup_over_games: bool,
     /// La colonna delle azioni a destra è aperta (altrimenti resta una maniglia sul bordo).
     pub actions_open: bool,
+    /// La guida al primo avvio è già comparsa (o chiusa). Un file di impostazioni di una versione
+    /// precedente non ha il campo: chi aggiorna ha già usato l'app e non la rivede da solo.
+    #[serde(default = "yes")]
+    pub tour_seen: bool,
     /// Immagine divisa sui 6 tasti a display spenti (`WALL_EMBLEM` o un file di `images`); senza,
     /// restano neri.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -61,6 +65,10 @@ pub struct Settings {
     pub discord_camera: Vec<String>,
 }
 
+fn yes() -> bool {
+    true
+}
+
 /// Il salvaschermo scelto. Di partenza non c'è.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -77,7 +85,7 @@ pub enum Screensaver {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { schema: SCHEMA, active_profile: String::new(), profile_order: Vec::new(), default_profile: String::new(), brightness: 80, display_size: 64, sleep_when_locked: true, popup_over_games: false, actions_open: true, screen_off_image: None, check_updates: true, screensaver: Screensaver::Never, screensaver_minutes: 5, orbital_url: String::new(), orbital_key: String::new(), plugins_off: Default::default(), discord_mute: Vec::new(), discord_deafen: Vec::new(), discord_camera: Vec::new() }
+        Self { schema: SCHEMA, active_profile: String::new(), profile_order: Vec::new(), default_profile: String::new(), brightness: 80, display_size: 64, sleep_when_locked: true, popup_over_games: false, actions_open: true, tour_seen: false, screen_off_image: None, check_updates: true, screensaver: Screensaver::Never, screensaver_minutes: 5, orbital_url: String::new(), orbital_key: String::new(), plugins_off: Default::default(), discord_mute: Vec::new(), discord_deafen: Vec::new(), discord_camera: Vec::new() }
     }
 }
 
@@ -642,6 +650,8 @@ mod tests {
         let settings: Settings = serde_json::from_str(old).unwrap();
         assert!(settings.check_updates);
         assert!(settings.actions_open);
+        assert!(settings.tour_seen, "chi aggiorna non rivede la guida");
+        assert!(!Settings::default().tour_seen, "una prima installazione la vede");
         assert_eq!((settings.brightness, settings.default_profile.as_str()), (35, "windows"));
     }
 }

@@ -94,9 +94,9 @@ fn windows() -> Profile {
         pages: vec![
             page([
                 folder("Terminale", "terminal", "#1C2B4A", "terminale"),
-                folder("Discord", "chat", "#5865F2", "discord"),
+                folder("Discord", "discord", "#5865F2", "discord"),
                 folder("Streaming", "film", "#7A0A10", "streaming"),
-                app("Spotify", "music", "#12633F", "spotify"),
+                app("Spotify", "spotify", "#12633F", "spotify"),
                 key("Avanti", "pagenext", "#2B3140", Action::PageNext),
                 folder("Dev", "code", "#C9702E", "dev"),
             ]),
@@ -133,7 +133,7 @@ fn windows() -> Profile {
                 "discord",
                 folder_of("Discord", [
                     back(),
-                    app("Discord", "chat", "#5865F2", "discord"),
+                    app("Discord", "discord", "#5865F2", "discord"),
                     hotkey("Webcam", "camera", "#2E5C8A", &["Ctrl", "Shift", "V"]),
                     hotkey("Microfono", "mic", "#1E7A4E", &["Ctrl", "Shift", "M"]),
                     hotkey("Audio", "headphones", "#2A6F6A", &["Ctrl", "Shift", "D"]),
@@ -156,9 +156,9 @@ fn windows() -> Profile {
                 folder_of("Dev", [
                     back(),
                     app("Linux", "terminal", "#2A2A2A", "wsl.exe"),
-                    url("Claude", "spark", "#C2603C", "https://claude.ai"),
+                    url("Claude", "claude", "#C2603C", "https://claude.ai"),
                     url("GitHub", "branch", "#161B22", "https://github.com"),
-                    url("Orbital", "orbit", "#2440C9", "https://github.com"),
+                    url("Orbital", "orbital", "#2440C9", "https://github.com"),
                     url("VPS", "server", "#13502F", "https://github.com"),
                 ]),
             ),
@@ -184,7 +184,7 @@ fn music() -> Profile {
         image: None,
         pages: vec![page([
             key("Windows", "monitor", "#2B3140", Action::SwitchProfile { profile: "windows".into() }),
-            app("Spotify", "music", "#12633F", "spotify"),
+            app("Spotify", "spotify", "#12633F", "spotify"),
             key("Playlist", "list", "#1F6B45", Action::None),
             key("Mi piace", "heart", "#7A1F3D", Action::None),
             None,

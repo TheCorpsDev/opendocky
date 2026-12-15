@@ -100,15 +100,23 @@ Manopola:
 
 ## 3. Vista Configura
 
-**Profili (menu in alto)**: il pulsante col nome del profilo apre l'elenco, con badge **AUTO** se il
+**Profili (menu in alto a sinistra, sopra il dispositivo)**: il pulsante col nome del profilo apre l'elenco, con badge **AUTO** se il
 profilo ha un'app che lo attiva; da lì si crea un profilo, si duplica, si elimina (in due tempi) e si
 apre la finestra delle impostazioni del profilo (nome, icona, app che lo attiva, profilo di sistema).
 Realizzati; resta da fare l'esportazione.
 
-**Barra in alto**: logo, stato del dispositivo, menu del profilo, **Cerca** (Ctrl+K: tavolozza dei
-comandi), luminosità, **Modifica** (interruttore: con la modifica spenta un tocco sul tasto lo preme
-davvero invece di aprire il suo menu), Annulla e Ripristina (solo icone) e **Log** (cassetto con gli
-ultimi eventi). A sinistra una barra di icone passa tra Configura, Plugin e Dispositivo.
+**Barra in alto**: logo, stato del dispositivo, **Cerca** (Ctrl+K: tavolozza dei
+comandi), luminosità, Annulla e Ripristina (solo icone) e **Log** (cassetto con gli ultimi eventi). A
+sinistra una barra di icone passa tra Configura, Plugin e Dispositivo.
+
+**Modifica** è una matita in alto a destra sopra il dispositivo, spenta all'avvio: spenta, un clic sul
+tasto lo preme davvero; accesa, apre il suo menu e sopra il dispositivo compare la scritta «Modalità modifica
+attiva».
+
+**Guida al primo avvio**: sette passi che oscurano la finestra e illuminano un pezzo alla volta (tasti,
+colonna delle azioni, Modifica, Plugin, Dispositivo). «Salta» o Esc la chiudono; non torna più, e si rivede
+da Dispositivo › Informazioni. Chi aggiorna da una versione precedente non la vede da solo
+(`tour_seen` nelle impostazioni).
 
 **Banco con il dispositivo (centro)**
 - Riproduzione frontale fedele dell'AKP03E (geometria in `DISPOSITIVO.md`), leggermente inclinata

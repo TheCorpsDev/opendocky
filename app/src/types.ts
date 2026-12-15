@@ -32,6 +32,7 @@ export interface Screen {
   popup_over_games: boolean;
   /** La colonna delle azioni a destra è aperta. */
   actions_open: boolean;
+  tour_seen: boolean;
   check_updates: boolean;
   page: number;
   pages: number;
@@ -184,6 +185,7 @@ export type Command =
   | { type: "set_wall"; at: Location; wall: string | null }
   | { type: "set_popup_over_games"; on: boolean }
   | { type: "set_actions_open"; on: boolean }
+  | { type: "set_tour_seen"; on: boolean }
   | { type: "set_check_updates"; on: boolean }
   | { type: "set_screen_off_image"; image: string | null }
   | { type: "set_screensaver"; screensaver: Screensaver; minutes: number }

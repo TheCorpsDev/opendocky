@@ -91,6 +91,8 @@ pub enum Command {
     SetPopupOverGames { on: bool },
     /// Apre o riduce la colonna delle azioni.
     SetActionsOpen { on: bool },
+    /// La guida al primo avvio è stata vista (o chiusa con «Salta»).
+    SetTourSeen { on: bool },
     SetCheckUpdates { on: bool },
     SetScreensaver { screensaver: Screensaver, minutes: u16 },
     /// Mostra subito il salvaschermo scelto, per vederlo.

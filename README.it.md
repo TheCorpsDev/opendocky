@@ -20,8 +20,12 @@ versione nuova, e si può spegnere.
 
 ### Si configura guardando il dispositivo
 
+Al primo avvio una breve guida illumina un pezzo della finestra alla volta; si salta con Esc e si rivede da
+Dispositivo › Informazioni.
+
 La finestra rispecchia il dispositivo in tempo reale: pagine, cartelle, pressioni e rotazioni. Le
-modifiche valgono e si salvano subito, con annulla e ripristina. Le azioni si trascinano sui tasti, pagine
+modifiche valgono e si salvano subito, con annulla e ripristina. La matita in alto a destra accende la
+modifica: da spenta un clic preme il tasto, da accesa (lo dice una scritta sopra il dispositivo) ne apre il menu. Le azioni si trascinano sui tasti, pagine
 e profili si riordinano, i tasti si scambiano e si portano su un'altra
 pagina lasciandoli sulla sua miniatura (o sul «+», che ne crea una e lo mette al primo posto; fermandosi sulla miniatura la pagina si
 apre e si sceglie il tasto con cui scambiarli), e con Ctrl+K si cerca tutto.
@@ -31,7 +35,8 @@ apre e si sceglie il tasto con cui scambiarli), e con Ctrl+K si cerca tutto.
 Aprire app, file e cartelle; siti (anche in una finestra nuova); scorciatoie da tastiera; scrivere o
 incollare un testo; password cifrate col tuo account Windows; tasti multimediali; clic e rotella del mouse;
 comandi sulle finestre; suoni con volume, uscita e ripetizione; muto, microfono e cambio dell'uscita audio;
-luminosità; pagine, cartelle e profili; orologio e indicatore di pagina.
+luminosità; pagine, cartelle e profili; orologio e indicatore di pagina. Il catalogo è una colonna a destra
+che parte ridotta; fermandosi su una scheda si legge cosa fa.
 
 ![Il catalogo delle azioni](docs/img/actions.png)
 
@@ -47,7 +52,8 @@ solo).
 
 ![Aspetto di un tasto: titolo, colore, immagine e icone](docs/img/appearance.png)
 
-Si può anche dividere un'immagine sola sui sei tasti, o dipingerli tutti con un solo colore.
+Si può anche dividere un'immagine sola sui sei tasti, o dipingerli tutti con un solo colore, da
+Dispositivo › Aspetto.
 
 ![Uno sfondo unico sui sei tasti](docs/img/wallpaper.png)
 
@@ -75,11 +81,12 @@ Spotify, Discord, Orbital, Claude Code e le Impostazioni di Windows sono **plugi
 impostano. Spento un plugin, le sue azioni escono dal catalogo e i suoi tasti restano, segnati «Spento». Sono
 inclusi nell'app: non si scarica niente.
 
-**Discord** ha due tasti, muto e audio, che premono la scorciatoia scelta da te: aggiungila in Discord
-(assegnazioni dei tasti, «Keybinds») e scrivi la stessa nel plugin. Il tasto non mostra se sei muto.
+**Discord** ha tre tasti, muto, audio e webcam. Muto e audio premono le scorciatoie di Discord
+(Ctrl+Maiusc+M e Ctrl+Maiusc+D), se non ne scegli altre; la webcam non ne ha una, quindi aggiungila in
+Discord (assegnazioni dei tasti, «Keybinds») e scrivi la stessa nel plugin. I tasti non mostrano se sei muto.
 
 I tasti possono mostrare anche i **conteggi di Orbital** (una dashboard personale per GitHub): pull request
-aperte, controlli falliti, aggiornamenti di Dependabot o task. Servono l'indirizzo del tuo Orbital e una
+aperte, controlli falliti, aggiornamenti di Dependabot o task, ognuno con la sua scheda. Servono l'indirizzo del tuo Orbital e una
 chiave di sola lettura.
 
 **Spotify** ha i suoi tasti: casuale (spenta, casuale, casuale intelligente, come il suo pulsante) e ripeti, «mi piace» al brano in ascolto, la tua sezione playlist,
@@ -191,6 +198,8 @@ dati), utili per provare modifiche accanto a quella installata.
 ## Riconoscimenti
 
 - [mirajazz](https://github.com/4ndv/mirajazz) (MPL-2.0), il protocollo del dispositivo
+- [Simple Icons](https://simpleicons.org) (CC0) per i loghi di Spotify, Discord e Claude, che restano dei
+  rispettivi proprietari
 - [Phosphor Icons](https://phosphoricons.com) (MIT), vedi `assets/phosphor/LICENSE`
 - [Tauri](https://tauri.app) e [resvg](https://github.com/linebender/resvg)
 

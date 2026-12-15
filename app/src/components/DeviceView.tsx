@@ -14,6 +14,8 @@ import { ScreensaverSettings } from "./Screensaver";
 import { Wall } from "./Wall";
 
 interface Props {
+  /** Riapre la guida al primo avvio. */
+  onTour: () => void;
   screen: Screen;
   status: Status;
   icons: Map<string, string>;
@@ -41,7 +43,7 @@ const LEDE: Record<string, string> = {
 };
 
 /** La vista «Dispositivo»: a sinistra il menu a gruppi, a destra un argomento alla volta. */
-export function DeviceView({ screen, preview, updates }: Props) {
+export function DeviceView({ screen, preview, updates, onTour }: Props) {
   const icons = useContext(Icons);
   const [at, setAt] = useState("aspetto");
   const [error, setError] = useState("");
@@ -200,6 +202,11 @@ export function DeviceView({ screen, preview, updates }: Props) {
                 </Row>
                 <Row title="Versione di OpenDocky">
                   <span className="val mono">{version || updates.found?.current}</span>
+                </Row>
+                <Row title="Guida al primo avvio" desc="Un giro dell'app, un pezzo alla volta.">
+                  <button type="button" className="btn" onClick={onTour}>
+                    Rivedi la guida
+                  </button>
                 </Row>
               </Group>
             </>

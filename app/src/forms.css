@@ -103,7 +103,7 @@ header .btn.edit.on {
   background: color-mix(in srgb, var(--accent) 14%, var(--panel-2));
   color: var(--accent);
 }
-header .anchor > .btn > .ic:last-child {
+:is(header, .path) .anchor > .btn > .ic:last-child {
   width: 13px;
   height: 13px;
   margin-left: -2px;

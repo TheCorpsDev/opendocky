@@ -29,7 +29,7 @@ wheelup=caret-double-up wheeldown=caret-double-down pointer=arrows-out-cardinal 
 goto=hash pages=files profiles=user-switch power wmin=minus-square wmax=arrows-out-simple wclose=x-circle wcloseall=stack-minus
 fmin=arrow-square-down fmax=frame-corners fclose=x-square fcloseall=browsers laptop wave=waveform mixer=faders apps=dots-nine
 shield=shield-check datetime=calendar-dots scroll=mouse
-discordmic discorddeaf discordcam claude orbital
+discordmic discorddeaf discordcam claude orbital spotify discord
 """.split()
 
 def logo(name):
@@ -53,6 +53,8 @@ OWN = {
     "film": '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/>',
     "double": '<circle cx="8" cy="12" r="4"/><circle cx="16" cy="12" r="4"/>',
     "claude": f'<g fill="currentColor" stroke="none"><path d="{logo("claude")}"/></g>',
+    "spotify": f'<g fill="currentColor" stroke="none"><path d="{logo("spotify")}"/></g>',
+    "discord": f'<g fill="currentColor" stroke="none"><path d="{logo("discord")}"/></g>',
     "orbital": '<g transform="scale(0.5)" fill="currentColor" stroke="none"><circle cx="24" cy="24" r="19" fill="none" stroke="currentColor" stroke-width="2.5" opacity="0.55"/><circle cx="24" cy="24" r="11.5" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="24" cy="24" r="5.5"/><circle cx="32.8" cy="16.6" r="3.2" fill="#F2B95B"/><circle cx="11.8" cy="38.6" r="3"/></g>',
     "discordmic": f'<g fill="currentColor" stroke="none">{MARK}<g transform="translate(3.2 1.6) scale(0.07)">{phosphor("microphone")}</g></g>',
     "discorddeaf": f'<g fill="currentColor" stroke="none">{MARK}<g transform="translate(0.6 2.2) scale(0.0625)">{phosphor("microphone")}</g>{HEADSET}</g>',
