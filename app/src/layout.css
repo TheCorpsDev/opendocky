@@ -488,3 +488,61 @@ header .anchor > .btn .pi img {
   height: 20px;
   border-radius: 5px;
 }
+
+/* le schede con una loro immagine la mostrano intera nel quadratino */
+.item .ii.pic {
+  overflow: hidden;
+}
+.item .ii.pic img {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* Modifica: solo la matita, in alto a destra sul palco; il suggerimento si allinea al bordo */
+.path > .btn.edit {
+  margin-left: auto;
+  width: 38px;
+  min-height: 36px;
+  padding: 0;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r);
+  background: var(--panel-2);
+  color: var(--fg);
+  font-size: 13px;
+}
+.path > .btn.edit:hover {
+  border-color: var(--muted);
+}
+.tip.tip-end::after {
+  left: auto;
+  right: 0;
+  translate: 0 4px;
+}
+.tip.tip-end:hover::after,
+.tip.tip-end:focus-visible::after {
+  translate: 0 0;
+}
+.path > .btn.edit.on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--panel-2));
+  color: var(--accent);
+}
+.path > .btn.edit .ic {
+  width: 16px;
+  height: 16px;
+}
+/* lo sfondo nella pagina Aspetto: le stesse scelte del menu, già aperte */
+.wall-inline {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(100%, 360px);
+}
+.wall-inline .btn[aria-pressed="true"] {
+  border-color: var(--accent);
+}
+.wall-inline small {
+  font-size: 11.5px;
+  line-height: 1.45;
+}

@@ -20,7 +20,7 @@ const CLASSIC: [string, string][] = [
 ];
 
 /** Lo sfondo unico della pagina (o cartella) in vista: un'immagine divisa sui 6 tasti. */
-export function Wall({ at, wall, onError }: { at: Location; wall: string | null; onError: (message: string) => void }) {
+export function Wall({ at, wall, onError, inline }: { at: Location; wall: string | null; onError: (message: string) => void; inline?: boolean }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const file = useRef<HTMLInputElement>(null);
@@ -54,46 +54,60 @@ export function Wall({ at, wall, onError }: { at: Location; wall: string | null;
     }
   };
 
+  const options = (
+    <>
+      <button type="button" className="btn" aria-pressed={wall === "emblem"} onClick={() => set("emblem")}>
+        Emblema di OpenDocky
+      </button>
+      <button type="button" className="btn" aria-pressed={!!wall && wall !== "emblem" && !color} onClick={() => file.current?.click()}>
+        Scegli un'immagine
+      </button>
+      <div className="field">
+        <span>Tinta unita</span>
+        <div className="swatches">
+          {CLASSIC.map(([value, name]) => (
+            <button key={value} type="button" className={color?.toUpperCase() === value ? "on" : ""} style={{ background: value }} aria-label={name} title={name} onClick={() => send({ type: "set_wall", at, wall: `color:${value}` }).catch((e) => onError(String(e)))} />
+          ))}
+          <ColorPicker value={color ?? "#2B3140"} custom={!!color && !CLASSIC.some(([value]) => value === color.toUpperCase())} onChange={(next) => send({ type: "set_wall", at, wall: `color:${next}` }).catch((e) => onError(String(e)))} />
+        </div>
+      </div>
+      {wall && (
+        <button type="button" className="btn danger" onClick={() => set(null)}>
+          Togli lo sfondo
+        </button>
+      )}
+      {!inline && <small className="muted">Un'immagine sola divisa sui 6 tasti di questa pagina: prende il posto dei colori, icone e titoli restano sopra.</small>}
+    </>
+  );
+  const picker = (
+    <input
+      ref={file}
+      type="file"
+      hidden
+      accept="image/*"
+      onChange={(e) => {
+        void choose(e.target.files?.[0]);
+        e.target.value = "";
+      }}
+    />
+  );
+
+  if (inline) {
+    return (
+      <div className="wall-inline">
+        {options}
+        {picker}
+      </div>
+    );
+  }
+
   return (
     <div className="wall" ref={box}>
       <button type="button" className={`btn${wall ? " on" : ""}`} aria-expanded={open} onClick={() => setOpen(!open)}>
         {wall ? "Sfondo unico: attivo" : "Sfondo unico sui 6 tasti"}
       </button>
-      {open && (
-        <div className="wall-menu">
-          <button type="button" className="btn" aria-pressed={wall === "emblem"} onClick={() => set("emblem")}>
-            Emblema di OpenDocky
-          </button>
-          <button type="button" className="btn" aria-pressed={!!wall && wall !== "emblem" && !color} onClick={() => file.current?.click()}>
-            Scegli un'immagine
-          </button>
-          <div className="field">
-            <span>Tinta unita</span>
-            <div className="swatches">
-              {CLASSIC.map(([value, name]) => (
-                <button key={value} type="button" className={color?.toUpperCase() === value ? "on" : ""} style={{ background: value }} aria-label={name} title={name} onClick={() => send({ type: "set_wall", at, wall: `color:${value}` }).catch((e) => onError(String(e)))} />
-              ))}
-              <ColorPicker value={color ?? "#2B3140"} custom={!!color && !CLASSIC.some(([value]) => value === color.toUpperCase())} onChange={(next) => send({ type: "set_wall", at, wall: `color:${next}` }).catch((e) => onError(String(e)))} />
-            </div>
-          </div>
-          {wall && (
-            <button type="button" className="btn danger" onClick={() => set(null)}>
-              Togli lo sfondo
-            </button>
-          )}
-          <small className="muted">Un'immagine sola divisa sui 6 tasti di questa pagina: prende il posto dei colori, icone e titoli restano sopra.</small>
-        </div>
-      )}
-      <input
-        ref={file}
-        type="file"
-        hidden
-        accept="image/*"
-        onChange={(e) => {
-          void choose(e.target.files?.[0]);
-          e.target.value = "";
-        }}
-      />
+      {open && <div className="wall-menu">{options}</div>}
+      {picker}
     </div>
   );
 }

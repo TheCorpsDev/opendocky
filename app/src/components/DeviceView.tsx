@@ -11,6 +11,7 @@ import { Icons } from "./drop";
 import { Group, Icon, Lede, Row, SwitchRow } from "./kit";
 import { ScreenOffImage } from "./ScreenOffImage";
 import { ScreensaverSettings } from "./Screensaver";
+import { Wall } from "./Wall";
 
 interface Props {
   screen: Screen;
@@ -22,13 +23,14 @@ interface Props {
 }
 
 const GROUPS: [string, [string, string, string][]][] = [
-  ["Schermo", [["display", "Display", "monitor"], ["salva", "Salvaschermo", "moon"], ["popup", "Popup del volume", "speaker"]]],
+  ["Schermo", [["aspetto", "Aspetto", "brush"], ["display", "Display", "monitor"], ["salva", "Salvaschermo", "moon"], ["popup", "Popup del volume", "speaker"]]],
   ["Applicazione", [["avvio", "Avvio", "rocket"], ["aggiorna", "Aggiornamenti", "refresh"]]],
   ["Dati", [["copie", "Backup", "save"], ["info", "Informazioni", "device"]]],
 ];
 
 /** Sotto ogni titolo, a cosa serve la pagina. */
 const LEDE: Record<string, string> = {
+  aspetto: "Lo sfondo unico dei tasti della pagina (o della cartella) che hai aperto in Configura.",
   display: "Luminosità dei display e cosa succede quando il PC si blocca.",
   salva: "Cosa mostrano i display quando non tocchi il dispositivo.",
   popup: "La finestrella che compare sul PC quando regoli il volume di un'app.",
@@ -41,7 +43,7 @@ const LEDE: Record<string, string> = {
 /** La vista «Dispositivo»: a sinistra il menu a gruppi, a destra un argomento alla volta. */
 export function DeviceView({ screen, preview, updates }: Props) {
   const icons = useContext(Icons);
-  const [at, setAt] = useState("display");
+  const [at, setAt] = useState("aspetto");
   const [error, setError] = useState("");
   const [autostart, setAutostart] = useState<boolean | null>(null);
   const [version, setVersion] = useState("");
@@ -86,6 +88,13 @@ export function DeviceView({ screen, preview, updates }: Props) {
             <button type="button" className="error" onClick={() => setError("")}>
               {error} ✕
             </button>
+          )}
+          {at === "aspetto" && (
+            <Group>
+              <Row stack title="Sfondo unico" desc="Un'immagine sola, divisa sui 6 tasti: prende il posto dei colori, icone e titoli restano sopra.">
+                <Wall inline at={screen.location} wall={screen.wall} onError={setError} />
+              </Row>
+            </Group>
           )}
           {at === "display" && (
             <>

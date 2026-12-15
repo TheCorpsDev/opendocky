@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import { putImage, send } from "./commands";
+import { pictureName, putImage, send } from "./commands";
 import { Brightness } from "./components/Brightness";
 import { Device } from "./components/Device";
 import { DeviceView } from "./components/DeviceView";
@@ -16,7 +16,6 @@ import { Profiles } from "./components/Profiles";
 import { Osd } from "./components/Osd";
 import { useUpdate } from "./useUpdate";
 import { ProfilePanel } from "./components/ProfilePanel";
-import { Wall } from "./components/Wall";
 import type { Change, Command, Gesture, Screen, Target } from "./types";
 import { entryOf, entryValue, fresh, SCROLL, type Entry, catalogue } from "./actions";
 import { useDrag } from "./useDrag";
@@ -174,7 +173,13 @@ export function App() {
       run({ type: "new_folder", at: screen.location, target, trigger: gesture });
     } else if (entry.type) {
       const action = entry.key ? { type: "media" as const, key: entry.key } : fresh(entryValue(entry), screen);
-      edit(plain ? { field: "dressed", value: { trigger: gesture, action, icon: entry.icon, color: entry.color } } : { field: "action", value: { trigger: gesture, action } });
+      if (entry.picture && plain && target.kind !== "knob") {
+        // la sua immagine: il tasto la prende insieme all'azione; se non si riesce a salvarla, resta l'icona
+        const fallback = () => edit({ field: "dressed", value: { trigger: gesture, action, icon: entry.icon, color: entry.color } });
+        pictureName(entry.picture).then((image) => edit({ field: "assign", value: { trigger: gesture, action, title: null, image } }), fallback);
+      } else {
+        edit(plain ? { field: "dressed", value: { trigger: gesture, action, icon: entry.icon, color: entry.color } } : { field: "action", value: { trigger: gesture, action } });
+      }
       more = ["open_app", "open_url", "hotkey", "text", "password", "play_sound", "page_goto", "switch_profile", "toggle", "flow"].includes(entry.type) || entry.op === "move";
     }
     if (more) setOpen(editing);
@@ -306,19 +311,6 @@ export function App() {
             )}
           </div>
         )}
-        <button
-          type="button"
-          className={`btn edit${editing ? " on" : ""}`}
-          aria-pressed={editing}
-          title={editing ? "Spegnila per usare i tasti senza aprire il menu" : "Accendila per cambiare i controlli"}
-          onClick={() => {
-            setEditing(!editing);
-            setOpen(false);
-          }}
-        >
-          <Icon name="pencil" />
-          Modifica
-        </button>
         <button type="button" className="btn ico tip" aria-label="Annulla" data-tip="Annulla (Ctrl+Z)" disabled={!screen?.can_undo} onClick={() => send({ type: "undo" })}>
           <Icon name="undo" />
         </button>
@@ -360,7 +352,19 @@ export function App() {
                   › {name}
                 </button>
               ))}
-              <Wall at={screen.location} wall={screen.wall} onError={setError} />
+              <button
+                type="button"
+                className={`btn ico edit tip tip-end${editing ? " on" : ""}`}
+                aria-label="Modifica"
+                aria-pressed={editing}
+                data-tip={editing ? "Modifica accesa: toccala per usare i tasti senza aprire il menu" : "Modifica: accendila per cambiare i controlli"}
+                onClick={() => {
+                  setEditing(!editing);
+                  setOpen(false);
+                }}
+              >
+                <Icon name="pencil" />
+              </button>
             </div>
             <div className="floor" {...tilt}>
               <div className="tilt">

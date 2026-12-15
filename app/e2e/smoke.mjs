@@ -107,7 +107,7 @@ try {
     await click(".side-handle");
     await shown("Flusso di azioni");
     // con «Modifica» spenta (com'è all'avvio) un clic sul tasto lo preme davvero: si accende prima
-    await click("header .btn.edit");
+    await click(".path .btn.edit");
     await click(".ctl.key");
     await until("il menu del tasto", () => run("document.querySelector('.pop .slots') !== null"));
     await click("button[aria-label=Dispositivo]");

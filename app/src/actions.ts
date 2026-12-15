@@ -1,3 +1,6 @@
+import cameraPicture from "./assets/discord-camera.png";
+import deafenPicture from "./assets/discord-deafen.png";
+import mutePicture from "./assets/discord-mute.png";
 import type { Action, DiscordOp, MouseOp, OrbitalCount, PluginId, Rotate, Screen, SettingsPage, SpotifyOp, WindowOp } from "./types";
 
 export type ActionType = Action["type"];
@@ -19,6 +22,8 @@ export interface Entry {
   cardOnly?: boolean;
   /** Solo per i tasti con il display. */
   lcd?: boolean;
+  /** L'immagine che un tasto senza un aspetto suo prende insieme all'azione. */
+  picture?: string;
   label: string;
   /** Il nome sulla scheda, se diverso da quello nel menu. */
   name?: string;
@@ -105,9 +110,9 @@ export const CATALOGUE: Group[] = [
     group: "Discord",
     plugin: "discord",
     entries: [
-      { type: "discord", op: "mute", label: "Muto di Discord", name: "Muto", desc: "Preme la scorciatoia di Discord per il microfono", icon: "discordmic", color: "#5865F2" },
-      { type: "discord", op: "deafen", label: "Audio di Discord", name: "Audio", desc: "Non senti più nessuno, e viceversa", icon: "discorddeaf", color: "#5865F2" },
-      { type: "discord", op: "camera", label: "Webcam di Discord", name: "Webcam", desc: "Accende o spegne la webcam, con la scorciatoia scelta nel plugin", icon: "discordcam", color: "#5865F2" },
+      { type: "discord", op: "mute", label: "Muto di Discord", name: "Muto", desc: "Preme la scorciatoia di Discord per il microfono", icon: "discordmic", color: "#5865F2", picture: mutePicture },
+      { type: "discord", op: "deafen", label: "Audio di Discord", name: "Audio", desc: "Non senti più nessuno, e viceversa", icon: "discorddeaf", color: "#5865F2", picture: deafenPicture },
+      { type: "discord", op: "camera", label: "Webcam di Discord", name: "Webcam", desc: "Accende o spegne la webcam, con la scorciatoia scelta nel plugin", icon: "discordcam", color: "#5865F2", picture: cameraPicture },
     ],
   },
   {

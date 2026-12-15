@@ -266,9 +266,13 @@ export function Library({ screen, selected, icons, onPut, lit }: Props) {
 
   const face = (entry: Entry) => (
     <>
-      <span className="ii" style={{ background: entry.color }}>
-        {/* icone integrate nell'app, non provengono dall'esterno */}
-        <svg viewBox="0 0 24 24" aria-hidden="true" dangerouslySetInnerHTML={{ __html: icons.get(entry.icon) ?? "" }} />
+      <span className={`ii${entry.picture ? " pic" : ""}`} style={{ background: entry.color }}>
+        {entry.picture ? (
+          <img src={entry.picture} alt="" draggable={false} />
+        ) : (
+          /* icone integrate nell'app, non provengono dall'esterno */
+          <svg viewBox="0 0 24 24" aria-hidden="true" dangerouslySetInnerHTML={{ __html: icons.get(entry.icon) ?? "" }} />
+        )}
       </span>
       <span className="text">
         <span className="in">{entry.name ?? entry.label}</span>
