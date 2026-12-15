@@ -283,6 +283,11 @@ impl Controller {
                 out.push(Out::SaveSettings);
                 out.push(Out::Refresh);
             }
+            Command::SetActionsOpen { on } => {
+                self.library.settings.actions_open = on;
+                out.push(Out::SaveSettings);
+                out.push(Out::Refresh);
+            }
             Command::SetCheckUpdates { on } => {
                 self.library.settings.check_updates = on;
                 out.push(Out::SaveSettings);
@@ -1980,6 +1985,27 @@ mod tests {
         assert!(!out.contains(&Out::Redraw), "{out:?}");
         c.command(Command::Undo, 20);
         assert_eq!(c.nav.wall(&c.library), None);
+    }
+
+    #[test]
+    fn lo_sfondo_a_tinta_unita_accetta_solo_colori_scritti_bene() {
+        let mut c = Controller::new(crate::example::library());
+        let at = Location { profile: c.nav.profile.clone(), page: 0, folder: None };
+        let set = |c: &mut Controller, wall: &str| c.command(Command::SetWall { at: at.clone(), wall: Some(wall.into()) }, 0).contains(&Out::Redraw);
+        assert!(set(&mut c, "color:#1E5BD8"));
+        assert_eq!(c.nav.wall(&c.library), Some("color:#1E5BD8"));
+        for bad in ["color:", "color:#12345", "color:1E5BD8", "color:#GG0000", "color:#1E5BD8ff"] {
+            assert!(!set(&mut c, bad), "{bad}");
+        }
+        assert_eq!(c.nav.wall(&c.library), Some("color:#1E5BD8"));
+    }
+
+    #[test]
+    fn la_colonna_delle_azioni_si_ricorda() {
+        let mut c = Controller::new(crate::example::library());
+        assert!(c.library.settings.actions_open);
+        let out = c.command(Command::SetActionsOpen { on: false }, 0);
+        assert!(out.contains(&Out::SaveSettings) && !c.library.settings.actions_open);
     }
 
     #[test]

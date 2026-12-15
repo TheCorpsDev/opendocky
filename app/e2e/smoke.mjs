@@ -103,15 +103,43 @@ try {
     await see("la pagina", (s) => s.folders.length === 0);
     step("pagine e cartelle");
 
-    await click(".ctl.key");
-    await click("[role=tab]", "Azioni");
+    // il catalogo sta a destra; cliccando un tasto si apre il suo menu, con le righe dei gesti
     await shown("Flusso di azioni");
-    await click("[role=tab]", "Proprietà");
+    await click(".ctl.key");
+    await until("il menu del tasto", () => run("document.querySelector('.pop .slots') !== null"));
     await click("button[aria-label=Dispositivo]");
-    await shown("Aggiornamenti");
-    await shown("Copie dei profili");
+    await click(".menu-view .pick", "Aggiornamenti");
+    await shown("Controlla da solo");
+    await click(".menu-view .pick", "Backup");
+    await shown("Esporta tutti i profili");
+    await click(".menu-view .pick", "Informazioni");
+    await shown("AKP03E rev. 2");
+    await click("button[aria-label=Plugin]");
+    await shown("Aggiungono azioni al catalogo");
     await click("button[aria-label=Configura]");
     step("le viste si aprono senza errori");
+
+    // la colonna delle azioni si riduce a una maniglia e si riapre; lo stato resta nelle impostazioni
+    await click(".side-toggle");
+    await until("la maniglia", () => run("document.querySelector('.side-handle') !== null"));
+    await see("la colonna ridotta salvata", (s) => s.actions_open === false);
+    await click(".side-handle");
+    await until("la colonna aperta", () => run("document.querySelector('.side-handle') === null"));
+    await see("la colonna aperta salvata", (s) => s.actions_open === true);
+    await click(".side-toggle");
+    await see("di nuovo ridotta", (s) => s.actions_open === false);
+    step("colonna delle azioni ridotta e ricordata");
+
+    // sfondo a tinta unita: il colore si salva e i tasti liberi lo prendono
+    await command({ type: "set_wall", at: now.location, wall: "color:#1E5BD8" });
+    await see("lo sfondo a tinta unita", (s) => s.wall === "color:#1E5BD8");
+    // un colore scritto male non cambia lo sfondo
+    await command({ type: "set_wall", at: now.location, wall: "color:blu" });
+    await sleep(500);
+    assert.equal((await screen()).wall, "color:#1E5BD8");
+    await command({ type: "set_wall", at: now.location, wall: null });
+    await see("senza sfondo", (s) => s.wall === null);
+    step("sfondo a tinta unita");
 
     const sealed = await invoke("seal_secret", { plain: "segreto-di-prova" });
     assert.ok(sealed && !sealed.includes("segreto-di-prova"), "la password è cifrata");
@@ -141,6 +169,7 @@ try {
   await withApp(async ({ screen }) => {
     const now = await screen();
     assert.deepEqual([now.keys[0].title, now.keys[1].press.type, now.brightness, now.check_updates], ["Prova CI", "password", 35, false]);
+    assert.equal(now.actions_open, false, "la colonna ridotta si ricorda");
     step("chiusa e riaperta, ritrova tutto");
   });
 

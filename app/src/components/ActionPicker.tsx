@@ -1,9 +1,12 @@
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
+import { entryOf } from "../actions";
+import { useDrag } from "../useDrag";
+import { DropZone, Icons, type Into } from "./drop";
 import { fill } from "../fill";
 
-import { CATALOGUE, catalogue, choice, entryValue, fresh, MEDIA, pluginOf, turnable } from "../actions";
+import { CATALOGUE, choice, entryValue, fresh, MEDIA, pluginOf, turnable } from "../actions";
 import { pluginName } from "../plugins";
 import type { Action, Screen } from "../types";
 import { send } from "../commands";
@@ -14,6 +17,7 @@ import { ColorPicker } from "./ColorPicker";
 import { Draft } from "./Draft";
 import { SpotifyLink } from "./SpotifyLink";
 import { Segments } from "./Appearance";
+import { Icon, IconGrid, Select } from "./kit";
 
 interface Props {
   label: string;
@@ -35,6 +39,8 @@ interface Props {
   step?: boolean;
   /** Solo questi tipi di azione (scatti di una manopola). */
   only?: string[];
+  /** La scelta si vede già nella riga sopra: qui restano le sue impostazioni. */
+  quiet?: boolean;
 }
 
 export interface FolderControls {
@@ -45,35 +51,34 @@ export interface FolderControls {
   remove: (folder: string) => void;
 }
 
-export function ActionPicker({ label, action, screen, onChange, onAssign, bare, folders, app, lcd, nested, step, only }: Props) {
+export function ActionPicker({ label, action, screen, onChange, onAssign, bare, folders, app, lcd, nested, step, only, quiet }: Props) {
+  const icons = useContext(Icons);
+  const now = entryOf(action);
+  const into: Into = {
+    accepts: (e) => !!e.type && e.type !== "open_folder" && !e.soon && !(step && e.type === "flow") && !(nested && (e.type === "toggle" || e.type === "flow")) && !(only && (!only.includes(e.type) || !turnable(e))) && (lcd || !e.lcd || e.type === action.type),
+    put: (e) => onChange(e.key ? { type: "media", key: e.key } : fresh(entryValue(e), screen)),
+  };
   const soon = CATALOGUE.flatMap((g) => g.entries).find((e) => e.type === action.type)?.soon;
   const plugin = pluginOf(action);
   const off = plugin && screen.plugins_off.includes(plugin) ? plugin : null;
   return (
     <div className="field block">
-      <span>{label}</span>
-      <select
-        aria-label={label}
-        value={choice(action)}
-        onChange={(e) => {
-          const value = e.target.value;
-          // senza cartelle da scegliere se ne crea una
-          if (value === "open_folder" && !screen.folder_list.length) folders.create();
-          else onChange(fresh(value, screen));
-        }}
-      >
-        <option value="none">Niente</option>
-        {catalogue(screen.plugins_off, choice(action)).filter((g) => !only || g.entries.some((e) => e.type && only.includes(e.type))).map((g) => (
-          <optgroup key={g.group} label={g.group}>
-            {g.entries.filter((e) => !e.cardOnly && (!only || (!!e.type && only.includes(e.type) && turnable(e))) && !(nested && e.type === "open_folder") && !(step && e.type === "flow") && (lcd || !e.lcd || e.type === action.type)).map((e) => (
-              <option key={entryValue(e)} value={entryValue(e)} className={e.soon ? "soon" : undefined}>
-                {e.label}
-                {e.soon ? " (presto)" : ""}
-              </option>
-            ))}
-          </optgroup>
-        ))}
-      </select>
+      {!quiet && !step && <span>{label}</span>}
+      {!quiet && (
+        <DropZone into={into} className="slot">
+          <div className="slot-pick">
+            <span className="gi">{now && <svg viewBox="0 0 24 24" dangerouslySetInnerHTML={{ __html: icons.get(now.icon) ?? "" }} />}</span>
+            <span className="text">
+              <span className={`gv${action.type === "none" ? " empty" : ""}`}>{action.type === "none" ? "Trascina qui un'azione" : (now?.name ?? now?.label ?? action.type)}</span>
+            </span>
+          </div>
+          {action.type !== "none" && (
+            <button type="button" className="slot-clear" aria-label={`Togli: ${label}`} title="Togli" onClick={() => onChange({ type: "none" })}>
+              ×
+            </button>
+          )}
+        </DropZone>
+      )}
       {off && <p className="note">Il plugin {pluginName(off)} è spento: questa azione non parte finché non lo riaccendi in «Plugin».</p>}
       <Settings key={choice(action)} action={action} screen={screen} onChange={onChange} onAssign={onAssign} bare={bare} folders={folders} app={app} only={only} />
       {soon && <small className="muted">Si salva già, ma verrà eseguita in una fase successiva.</small>}
@@ -159,13 +164,13 @@ function Settings({ action, screen, onChange, onAssign, bare, folders, app, only
       const current = screen.folder_list.find((f) => f.id === action.folder);
       return (
         <>
-          <select aria-label="Cartella" value={action.folder} onChange={(e) => onChange({ ...action, folder: e.target.value })}>
+          <Select aria-label="Cartella" value={action.folder} onChange={(e) => onChange({ ...action, folder: e.target.value })}>
             {screen.folder_list.map((f) => (
               <option key={f.id} value={f.id}>
                 {f.name}
               </option>
             ))}
-          </select>
+          </Select>
           {current && (
             // la chiave: cambiando cartella, quello che si stava scrivendo resta alla precedente
             <label key={current.id} className="named">
@@ -189,30 +194,30 @@ function Settings({ action, screen, onChange, onAssign, bare, folders, app, only
     }
     case "page_goto":
       return (
-        <select aria-label="Pagina" value={action.page} onChange={(e) => onChange({ ...action, page: Number(e.target.value) })}>
+        <Select aria-label="Pagina" value={action.page} onChange={(e) => onChange({ ...action, page: Number(e.target.value) })}>
           {Array.from({ length: Math.max(screen.pages, action.page) }, (_, i) => (
             <option key={i} value={i + 1}>
               Pagina {i + 1}
             </option>
           ))}
-        </select>
+        </Select>
       );
     case "switch_profile":
       return (
-        <select aria-label="Profilo" value={action.profile} onChange={(e) => onChange({ ...action, profile: e.target.value })}>
+        <Select aria-label="Profilo" value={action.profile} onChange={(e) => onChange({ ...action, profile: e.target.value })}>
           {screen.profiles.map((p) => (
             <option key={p.id} value={p.id}>
               {p.name}
             </option>
           ))}
-        </select>
+        </Select>
       );
     case "brightness": {
       const fixed = action.value ?? null;
       const pick = (v: string) =>
         onChange(v.startsWith("=") ? { type: "brightness", change: action.change, value: Number(v.slice(1)) } : { type: "brightness", change: Number(v) });
       return (
-        <select aria-label="Di quanto" value={fixed === null ? action.change : `=${fixed}`} onChange={(e) => pick(e.target.value)}>
+        <Select aria-label="Di quanto" value={fixed === null ? action.change : `=${fixed}`} onChange={(e) => pick(e.target.value)}>
           {[...new Set([-30, -20, -10, 10, 20, 30, action.change])].sort((a, b) => a - b).map((v) => (
             <option key={v} value={v}>
               {v > 0 ? `Aumenta di ${v}` : `Diminuisci di ${-v}`}
@@ -227,23 +232,23 @@ function Settings({ action, screen, onChange, onAssign, bare, folders, app, only
                   Imposta al {v}%
                 </option>
               ))}
-        </select>
+        </Select>
       );
     }
     case "media":
       return (
-        <select aria-label="Tasto multimediale" value={action.key} onChange={(e) => onChange({ ...action, key: e.target.value })}>
+        <Select aria-label="Tasto multimediale" value={action.key} onChange={(e) => onChange({ ...action, key: e.target.value })}>
           {MEDIA.map(([value, name]) => (
             <option key={value} value={value}>
               {name}
             </option>
           ))}
-        </select>
+        </Select>
       );
     case "open_url":
       return (
         <>
-          <Draft value={action.url} placeholder="https://…" onCommit={(url) => onChange({ ...action, url })} />
+          <Draft value={action.url} placeholder="https://esempio.it" onCommit={(url) => onChange({ ...action, url })} />
           <label className="check">
             <input type="checkbox" checked={action.new_window} onChange={(e) => onChange({ ...action, new_window: e.target.checked })} /> In una finestra nuova
           </label>
@@ -309,54 +314,63 @@ function Flow({ action, screen, onChange, folders, app }: { action: Extract<Acti
   const { steps } = action;
   const save = (next: Action[]) => onChange({ type: "flow", steps: next });
   const set = (i: number, step: Action) => save(steps.map((old, j) => (j === i ? step : old)));
-  const move = (i: number, by: number) => {
-    const next = [...steps];
-    [next[i], next[i + by]] = [next[i + by], next[i]];
-    save(next);
+  const order = useDrag({
+    mode: "list",
+    version: screen,
+    onDrop: (from, to) => {
+      const next = [...steps];
+      next.splice(to, 0, ...next.splice(from, 1));
+      save(next);
+    },
+  });
+  const next: Into = {
+    accepts: (e) => !!e.type && e.type !== "open_folder" && e.type !== "flow" && e.type !== "toggle" && !e.soon && steps.length < MAX_STEPS,
+    put: (e) => save([...steps, e.key ? { type: "media", key: e.key } : fresh(entryValue(e), screen)]),
   };
   return (
     <div className="flow">
       <ol>
         {steps.map((step, i) => (
-          <li key={`${i}-${step.type}`}>
-            <div className="step-bar">
-              <b>{i + 1}</b>
-              <button type="button" aria-label={`Sposta su il passaggio ${i + 1}`} title="Sposta su" disabled={i === 0} onClick={() => move(i, -1)}>
-                ↑
-              </button>
-              <button type="button" aria-label={`Sposta giù il passaggio ${i + 1}`} title="Sposta giù" disabled={i === steps.length - 1} onClick={() => move(i, 1)}>
-                ↓
-              </button>
-              <button type="button" aria-label={`Togli il passaggio ${i + 1}`} title="Togli" onClick={() => save(steps.filter((_, j) => j !== i))}>
-                ✕
+          <li key={`${i}-${step.type}`} className="movable" {...order.item(i)}>
+            <div className="step-bar" title="Trascina per spostare il passaggio">
+              <b>
+                <Icon name="grip" />
+                Passaggio {i + 1}
+              </b>
+              <button type="button" data-nodrag aria-label={`Togli il passaggio ${i + 1}`} title="Togli" onClick={() => save(steps.filter((_, j) => j !== i))}>
+                <Icon name="x" />
               </button>
             </div>
-            {step.type === "wait" ? (
-              <select aria-label={`Attesa del passaggio ${i + 1}`} value={step.ms} onChange={(e) => set(i, { type: "wait", ms: Number(e.target.value) })}>
-                {[...new Set([...WAITS, step.ms])].sort((a, b) => a - b).map((ms) => (
-                  <option key={ms} value={ms}>
-                    Aspetta {(ms / 1000).toLocaleString("it-IT")} {ms === 1000 ? "secondo" : "secondi"}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <ActionPicker nested step label={`Passaggio ${i + 1}`} action={step} screen={screen} onChange={(next) => set(i, next)} folders={folders} app={app} />
-            )}
+            <div data-nodrag>
+              {step.type === "wait" ? (
+                <Select aria-label={`Attesa del passaggio ${i + 1}`} value={step.ms} onChange={(e) => set(i, { type: "wait", ms: Number(e.target.value) })}>
+                  {[...new Set([...WAITS, step.ms])].sort((a, b) => a - b).map((ms) => (
+                    <option key={ms} value={ms}>
+                      Aspetta {(ms / 1000).toLocaleString("it-IT")} {ms === 1000 ? "secondo" : "secondi"}
+                    </option>
+                  ))}
+                </Select>
+              ) : (
+                <ActionPicker nested step label={`Passaggio ${i + 1}`} action={step} screen={screen} onChange={(n) => set(i, n)} folders={folders} app={app} />
+              )}
+            </div>
           </li>
         ))}
       </ol>
+      <DropZone into={next} className="libhint">
+        Trascina qui il prossimo passaggio
+      </DropZone>
       <div className="flow-add">
-        <button type="button" disabled={steps.length >= MAX_STEPS} onClick={() => save([...steps, { type: "none" }])}>
-          + Passaggio
+        <button type="button" className="btn" disabled={steps.length >= MAX_STEPS} onClick={() => save([...steps, { type: "wait", ms: 1000 }])}>
+          <Icon name="plus" />
+          Attesa
         </button>
-        <button type="button" disabled={steps.length >= MAX_STEPS} onClick={() => save([...steps, { type: "wait", ms: 1000 }])}>
-          + Attesa
-        </button>
-        <button type="button" disabled={!steps.length} onClick={() => void send({ type: "try_flow", steps })}>
-          ▶ Prova
+        <button type="button" className="btn" disabled={!steps.length} onClick={() => void send({ type: "try_flow", steps })}>
+          <Icon name="play" />
+          Prova
         </button>
       </div>
-      {!steps.length && <small className="muted">Aggiungi i passaggi: partono uno dopo l'altro. Se uno non riesce, il flusso si ferma lì.</small>}
+      {!steps.length && <small className="muted">I passaggi partono uno dopo l'altro. Se uno non riesce, il flusso si ferma lì.</small>}
     </div>
   );
 }
@@ -371,11 +385,16 @@ function Toggle({ action, screen, onChange, folders, app }: { action: Extract<Ac
   const shown = action.color ?? "#13502F";
   return (
     <div className="toggle">
-      <p className="hint">
-        Un tasto con due stati: premendolo si accende, ripremendolo si spegne. Per esempio con OBS: da spento Ctrl+F9 avvia la registrazione e il tasto diventa
-        rosso con «REC», da acceso Ctrl+F10 la ferma.
-      </p>
-      <p className="hint">Se fermi la registrazione da OBS, il tasto resta acceso: premilo per rimetterlo in pari.</p>
+      <details className="hint">
+        <summary>
+          <Icon name="info" />
+          Come funziona un interruttore
+        </summary>
+        <p>
+          Un tasto con due stati: premendolo si accende, ripremendolo si spegne. Per esempio con OBS: da spento Ctrl+F9 avvia la registrazione e il tasto diventa rosso con «REC», da acceso Ctrl+F10 la ferma. Se fermi la
+          registrazione da OBS, il tasto resta acceso: premilo per rimetterlo in pari.
+        </p>
+      </details>
       <ActionPicker nested label="Premendo da spento" action={action.turn_on} screen={screen} onChange={part("turn_on")} folders={folders} app={app} />
       <ActionPicker nested label="Premendo da acceso" action={action.turn_off} screen={screen} onChange={part("turn_off")} folders={folders} app={app} />
       <div className="field">
@@ -396,17 +415,7 @@ function Toggle({ action, screen, onChange, folders, app }: { action: Extract<Ac
       </div>
       <div className="field">
         <span>Icona da acceso</span>
-        <div className="icons" role="group" aria-label="Icona da acceso">
-          <button type="button" className={action.icon ? "" : "on"} aria-pressed={!action.icon} title="Come da spento" onClick={() => onChange({ ...action, icon: null })}>
-            =
-          </button>
-          {icons.map(([name, markup]) => (
-            <button key={name} type="button" className={action.icon === name ? "on" : ""} aria-pressed={action.icon === name} aria-label={`Icona ${name}`} onClick={() => onChange({ ...action, icon: name })}>
-              {/* icone integrate nell'app, non provengono dall'esterno */}
-              <svg viewBox="0 0 24 24" dangerouslySetInnerHTML={{ __html: markup }} />
-            </button>
-          ))}
-        </div>
+        <IconGrid icons={icons} chosen={action.icon ?? null} none="=" onNone={() => onChange({ ...action, icon: null })} onPick={(name) => onChange({ ...action, icon: name })} group="Icona da acceso" />
       </div>
     </div>
   );
@@ -421,7 +430,8 @@ function FilePath({ value, placeholder, extensions, onChange }: { value: string;
     <div className="row">
       <Draft value={value} placeholder={placeholder} onCommit={onChange} />
       <button type="button" className="btn" onClick={browse}>
-        Sfoglia…
+        <Icon name="folder" />
+        Sfoglia
       </button>
     </div>
   );
@@ -444,7 +454,7 @@ function Sound({ action, onChange }: { action: Extract<Action, { type: "play_sou
       </label>
       <label className="named">
         Esce da
-        <select value={output} onChange={(e) => onChange({ ...action, output: e.target.value })}>
+        <Select value={output} onChange={(e) => onChange({ ...action, output: e.target.value })}>
           <option value="">Uscita predefinita di Windows</option>
           {list.map(([id, name]) => (
             <option key={id} value={id}>
@@ -452,7 +462,7 @@ function Sound({ action, onChange }: { action: Extract<Action, { type: "play_sou
             </option>
           ))}
           {output && !list.some(([id]) => id === output) && <option value={output}>Uscita non collegata (si usa la predefinita)</option>}
-        </select>
+        </Select>
       </label>
       <label className="check">
         <input type="checkbox" checked={action.repeat} onChange={(e) => onChange({ ...action, repeat: e.target.checked })} /> Ripeti finché non lo fermi

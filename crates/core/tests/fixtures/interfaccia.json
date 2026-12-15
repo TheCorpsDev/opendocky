@@ -730,6 +730,10 @@
    "on": true
   },
   {
+   "type": "set_actions_open",
+   "on": false
+  },
+  {
    "type": "set_check_updates",
    "on": true
   },
@@ -925,6 +929,7 @@
   "wmin"
  ],
  "screen": [
+  "actions_open",
   "brightness",
   "buttons",
   "can_redo",

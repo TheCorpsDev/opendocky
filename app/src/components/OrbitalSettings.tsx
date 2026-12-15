@@ -21,7 +21,7 @@ export function OrbitalSettings({ url, connected }: { url: string; connected: bo
     }
   };
   const test = () => {
-    setMessage("Provo…");
+    setMessage("Provo il collegamento");
     invoke("orbital_check").then(() => setMessage("Orbital risponde."), fail);
   };
   const forget = () => {
@@ -32,14 +32,14 @@ export function OrbitalSettings({ url, connected }: { url: string; connected: bo
   };
 
   return (
-    <div className="screen-off">
+    <div className="plugin-form">
       <label className="field">
         <span>Indirizzo</span>
         <input value={address} placeholder="https://orbital.esempio.it" onChange={(e) => setAddress(e.target.value)} />
       </label>
       <label className="field">
         <span>Chiave</span>
-        <input type="password" value={key} autoComplete="off" placeholder={connected ? "salvata: scrivi solo per cambiarla" : "orb_…"} onChange={(e) => setKey(e.target.value)} />
+        <input type="password" value={key} autoComplete="off" placeholder={connected ? "salvata: scrivi solo per cambiarla" : "La chiave di Orbital"} onChange={(e) => setKey(e.target.value)} />
       </label>
       <div className="row">
         <button type="button" className="btn" disabled={!address.trim()} onClick={() => void save()}>

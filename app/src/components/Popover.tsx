@@ -1,0 +1,191 @@
+import { useContext, useLayoutEffect, useRef, useState } from "react";
+
+import { send } from "../commands";
+import type { Action, Change, Command, Gesture, Screen, Target } from "../types";
+import { entryOf } from "../actions";
+import { ActionPicker, type FolderControls } from "./ActionPicker";
+import { ControlAppearance, KeyAppearance, Segments } from "./Appearance";
+import { Icon, Tabs } from "./kit";
+import { Icons } from "./drop";
+import { BUTTON_NAMES, KNOB_NAMES, Rotation, RoundPreview, type Tab } from "./Editor";
+import { zonesFor, type Slot } from "./Library";
+
+const LABELS: Record<Slot, string> = { rotate: "Rotazione", tap: "Tocco", double: "Doppio tocco", hold: "Pressione lunga" };
+const GESTURE_ICONS: Record<Slot, string> = { rotate: "rotate", tap: "press", double: "double", hold: "hold" };
+const WIDTH = 340;
+
+interface Props {
+  screen: Screen;
+  target: Target;
+  lit: Slot;
+  onLit: (slot: Slot) => void;
+  tab: Tab;
+  onTab: (tab: Tab) => void;
+  icons: [string, string][];
+  onClose: () => void;
+  onError: (message: string) => void;
+}
+
+/** Il menu del controllo, agganciato a lui: i gesti, le impostazioni di quello acceso, l'aspetto. */
+export function Popover({ screen, target, lit, onLit, tab, onTab, icons, onClose, onError }: Props) {
+  const all = useContext(Icons);
+  const box = useRef<HTMLDivElement>(null);
+  const [place, setPlace] = useState({ left: -999, top: 0, side: "below", arrow: 0 });
+  const at = screen.location;
+
+  // di fianco al dispositivo, che per fargli posto si sposta; con la finestra stretta, di fianco al controllo
+  useLayoutEffect(() => {
+    let frame = 0;
+    const move = () => {
+      frame = requestAnimationFrame(move);
+      const control = document.querySelector(`main [data-control="${target.kind}:${target.index}"]`);
+      const floor = document.querySelector<HTMLElement>("main .floor");
+      const device = floor?.querySelector<HTMLElement>(".device");
+      const node = box.current;
+      if (!control || !floor || !device || !node) return;
+      const r = control.getBoundingClientRect();
+      const f = floor.getBoundingClientRect();
+      const height = node.scrollHeight;
+      const vw = window.innerWidth, vh = window.innerHeight;
+      const fit = (v: number, max: number) => Math.max(8, Math.min(v, max));
+      const edge = f.left + f.width / 2 + device.offsetWidth / 2;
+      let side = "right";
+      let left = edge + 18;
+      if (left + WIDTH > vw - 8) {
+        side = r.right + 18 + WIDTH < vw - 8 ? "right" : "left";
+        left = side === "right" ? r.right + 18 : fit(r.left - WIDTH - 18, vw - WIDTH - 8);
+      }
+      const tall = Math.min(height, vh - 76);
+      const top = Math.max(64, Math.min(r.top + r.height / 2 - 150, vh - tall - 10));
+      const arrow = fit(r.top + r.height / 2 - top - 6, tall - 24);
+      // la pendenza del dispositivo muove di poco il controllo: il menu resta fermo
+      setPlace((p) => (p.side === side && Math.abs(p.left - left) < 8 && Math.abs(p.top - top) < 8 && Math.abs(p.arrow - arrow) < 8 ? p : { left, top, side, arrow }));
+    };
+    move();
+    return () => cancelAnimationFrame(frame);
+  });
+
+  const key = target.kind === "key" ? screen.keys[target.index] : undefined;
+  const control = target.kind === "button" ? screen.buttons[target.index] : target.kind === "knob" ? screen.knobs[target.index] : undefined;
+  const data = key ?? control;
+  if (!data) return null;
+
+  const edit = (change: Change) => {
+    send({ type: "edit", at, target, change }).catch((e) => onError(String(e)));
+  };
+  const run = (command: Command) => {
+    send(command).catch((e) => onError(String(e)));
+  };
+  const folders = (trigger: Gesture): FolderControls => ({
+    create: () => run({ type: "new_folder", at, target, trigger }),
+    open: (folder) => run({ type: "goto", profile: at.profile, page: at.page, folders: [...screen.folder_ids, folder] }),
+    rename: (folder, name) => run({ type: "rename_folder", profile: at.profile, folder, name }),
+    remove: (folder) => run({ type: "remove_folder", profile: at.profile, folder }),
+  });
+  const name = target.kind === "key" ? `Tasto ${target.index + 1}` : (target.kind === "button" ? BUTTON_NAMES : KNOB_NAMES)[target.index];
+  const noun = target.kind === "key" ? "il tasto" : target.kind === "button" ? "il tasto tondo" : "la manopola";
+  const app = [data.press, data.double, data.hold].find((a) => a?.type === "open_app" && a.path.trim());
+  const appName = app?.type === "open_app" ? app.name || app.path : undefined;
+  const action = (slot: Slot): Action => (slot === "double" ? (data.double ?? { type: "none" }) : slot === "hold" ? (data.hold ?? { type: "none" }) : data.press);
+  const text = (slot: Slot) => (slot === "rotate" ? (control && control.rotate.type !== "none" ? control.action : "") : data.texts[["tap", "double", "hold"].indexOf(slot)]);
+  const clear = (slot: Slot) => edit(slot === "rotate" ? { field: "rotate", value: { type: "none" } } : { field: "action", value: { trigger: slot, action: { type: "none" } } });
+  const slots = zonesFor(target).map(([slot]) => slot);
+  const chosen = slots.includes(lit) ? lit : slots[0];
+  const set = (value: Action) => edit({ field: "action", value: { trigger: chosen as Gesture, action: value } });
+
+  const settings = () => {
+    if (chosen === "rotate") {
+      if (!control || control.rotate.type === "none") return <p className="libhint">Trascina qui dal catalogo un volume, la luminosità o «Azioni a sinistra e a destra».</p>;
+      return <Rotation control={control} edit={edit} screen={screen} folders={folders("tap")} />;
+    }
+    const now = action(chosen);
+    if (now.type === "none") return <p className="libhint">Trascina un'azione su questa riga, oppure toccala nel catalogo.</p>;
+    return (
+      <ActionPicker
+        quiet
+        label={LABELS[chosen]}
+        action={now}
+        screen={screen}
+        app={appName}
+        onChange={set}
+        onAssign={chosen === "tap" ? (value, title, image) => edit({ field: "assign", value: { trigger: "tap", action: value, title, image } }) : undefined}
+        bare={!!key && !key.title && !key.has_image}
+        folders={folders(chosen)}
+        lcd={target.kind === "key" && chosen === "tap"}
+      />
+    );
+  };
+
+  return (
+    <div className={`pop ${place.side}`} style={{ left: place.left, top: place.top, width: WIDTH }} role="dialog" aria-label={name}>
+      <i className="arrow" style={{ top: place.arrow }} />
+      <div className="inside" ref={box}>
+        <div className="editor-head">
+          {key ? <img src={key.image} alt="" /> : <RoundPreview control={control!} />}
+          <div>
+            <h3>{name}</h3>
+            <p className="muted">{data.action || "Nessuna azione"}</p>
+          </div>
+          <button type="button" className="btn ico" aria-label="Chiudi" title="Chiudi" onClick={onClose}>
+            <Icon name="x" />
+          </button>
+        </div>
+        {control && (
+          <div className="field">
+            <span>Vale in</span>
+            <Segments
+              options={[["all", "Tutto il profilo"], ["here", `Solo ${at.folder ? "questa cartella" : "questa pagina"}`]]}
+              value={control.local ? "here" : "all"}
+              onChange={(value) => edit({ field: "local", value: value === "here" })}
+            />
+          </div>
+        )}
+        <Tabs options={[["actions", "Azione"], ["look", "Aspetto"]]} value={tab} onChange={onTab} />
+        {tab === "look" ? (
+          key ? (
+            <KeyAppearance at={at} target={target} icons={icons} edit={edit} onError={onError} data={key} walled={false} />
+          ) : (
+            <ControlAppearance at={at} target={target} icons={icons} edit={edit} onError={onError} data={control!} />
+          )
+        ) : (
+          <>
+            <div className="slots">
+              {slots.map((slot) => {
+                const words = text(slot);
+                const entry = slot === "rotate" ? undefined : entryOf(action(slot));
+                return (
+                  <div key={slot} className="step">
+                    <div className={`slot${slot === chosen ? " on" : ""}`} data-slot={slot}>
+                      <button type="button" className="slot-pick" role="radio" aria-checked={slot === chosen} onClick={() => onLit(slot)}>
+                        <span className="gi">
+                          <svg viewBox="0 0 24 24" aria-hidden="true" dangerouslySetInnerHTML={{ __html: all.get(entry?.icon ?? GESTURE_ICONS[slot]) ?? "" }} />
+                        </span>
+                        <span className="text">
+                          <span className="gn">{target.kind === "knob" && slot === "tap" ? "Pressione" : LABELS[slot]}</span>
+                          <span key={words} className={`gv${words ? "" : " empty"}`}>
+                            {words || "Niente"}
+                          </span>
+                        </span>
+                      </button>
+                      {words && (
+                        <button type="button" className="slot-clear" aria-label={`Togli: ${LABELS[slot]}`} title="Togli" onClick={() => clear(slot)}>
+                          ×
+                        </button>
+                      )}
+                    </div>
+                    {slot === chosen && <div className="settings">{settings()}</div>}
+                  </div>
+                );
+              })}
+            </div>
+            {data.double && <small className="muted">Con un doppio tocco impostato, il tocco singolo aspetta un attimo prima di partire.</small>}
+          </>
+        )}
+        <button type="button" className="btn danger wide" onClick={() => edit({ field: "clear" })}>
+          <Icon name="trash" />
+          Svuota {noun}
+        </button>
+      </div>
+    </div>
+  );
+}

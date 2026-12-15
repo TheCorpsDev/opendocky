@@ -7,6 +7,7 @@ import { PluginLogo } from "./PluginLogo";
 import type { PluginId, Screen } from "../types";
 import { ClaudeSettings, DiscordSettings } from "./PluginSettings";
 import { OrbitalSettings } from "./OrbitalSettings";
+import { Icon, SwitchRow } from "./kit";
 
 interface Props {
   screen: Screen;
@@ -33,7 +34,10 @@ export function PluginsView({ screen }: Props) {
             <h1>Plugin</h1>
             <p className="note">Aggiungono azioni al catalogo. Si accendono e spengono senza riavviare.</p>
           </div>
-          <input type="search" aria-label="Cerca un plugin" placeholder="Cerca un plugin" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <label className="searchbox">
+            <Icon name="search" />
+            <input type="search" aria-label="Cerca un plugin" placeholder="Cerca un plugin" value={query} onChange={(e) => setQuery(e.target.value)} />
+          </label>
         </div>
         <div className="filters">
           {FILTERS.map((name) => (
@@ -73,10 +77,9 @@ export function PluginsView({ screen }: Props) {
               <p className="note">Incluso in OpenDocky</p>
             </div>
             <p className="note">{plugin.desc}</p>
-            <label className="check">
-              <input type="checkbox" checked={on(plugin)} onChange={(e) => send({ type: "set_plugin", plugin: plugin.id, on: e.target.checked })} />
-              Acceso
-            </label>
+            <div className="set-group">
+              <SwitchRow title="Acceso" desc="Spento, le sue azioni escono dal catalogo." checked={on(plugin)} onChange={(value) => send({ type: "set_plugin", plugin: plugin.id, on: value })} />
+            </div>
             {!on(plugin) && <p className="note">Le sue azioni sono fuori dal catalogo e i suoi tasti, segnati «Spento», non fanno niente. Riaccendendolo tornano come prima.</p>}
             <h2>Azioni che aggiunge</h2>
             <ul className="chips">

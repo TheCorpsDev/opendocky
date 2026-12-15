@@ -100,9 +100,15 @@ Manopola:
 
 ## 3. Vista Configura
 
-**Profili (colonna sinistra)**: elenco con badge **AUTO** se il profilo ha un'app che lo attiva;
-"Nuovo profilo" e, sotto, il pannello "Il profilo" (nome, app che lo attiva, duplica, elimina in due
-tempi). Realizzati; resta da fare l'esportazione.
+**Profili (menu in alto)**: il pulsante col nome del profilo apre l'elenco, con badge **AUTO** se il
+profilo ha un'app che lo attiva; da lì si crea un profilo, si duplica, si elimina (in due tempi) e si
+apre la finestra delle impostazioni del profilo (nome, icona, app che lo attiva, profilo di sistema).
+Realizzati; resta da fare l'esportazione.
+
+**Barra in alto**: logo, stato del dispositivo, menu del profilo, **Cerca** (Ctrl+K: tavolozza dei
+comandi), luminosità, **Modifica** (interruttore: con la modifica spenta un tocco sul tasto lo preme
+davvero invece di aprire il suo menu), Annulla e Ripristina (solo icone) e **Log** (cassetto con gli
+ultimi eventi). A sinistra una barra di icone passa tra Configura, Plugin e Dispositivo.
 
 **Banco con il dispositivo (centro)**
 - Riproduzione frontale fedele dell'AKP03E (geometria in `DISPOSITIVO.md`), leggermente inclinata
@@ -124,30 +130,33 @@ tempi). Realizzati; resta da fare l'esportazione.
 - **Cartelle**: nelle azioni di un controllo, "Apri cartella" fa scegliere quale (la prima volta la
   crea), con **Nome**, **Apri**, **Nuova** ed **Elimina cartella**. Eliminandola, i tasti che la
   aprivano tornano vuoti (Ctrl+Z riporta tutto); le cartelle che conteneva restano nel profilo.
-- Barra in alto: percorso (Profilo › Cartella › …), pulsante **Sfondo unico sui 6 tasti**.
+- Sopra il banco: percorso (Profilo › Cartella › …) e il pulsante **Sfondo unico sui 6 tasti**, che
+  apre un menu con l'emblema, un'immagine o una **tinta unita** (dodici colori più un selettore
+  libero), oppure toglie lo sfondo. Il menu non si chiude da solo scegliendo un colore.
 - Sotto: **miniature delle pagine** (colori dei tasti), "+" (pagina vuota in fondo, al massimo 99) ed
   **Elimina pagina** (quella che si vede; resta sempre almeno una pagina, i "Vai alla pagina" scalano
   e Ctrl+Z la riporta); dentro una cartella, "Esci dalla cartella".
-- **Registro eventi**: ultimi 5 eventi in stile protocollo (`dialRotate enc 0 +1 → …`,
+- **Log** (cassetto dalla barra in alto): ultimi eventi in stile protocollo (`dialRotate enc 0 +1 → …`,
   `keyDown 0,1 → …`, `willAppear …`).
 
-**Ispettore (colonna destra, scheda Proprietà)**
-- Tasto LCD: anteprima del display, tipo, coordinate (`riga r col c`); sotto-schede
-  - **Azione**: campi specifici del tipo (percorso, URL, registratore di scorciatoie, testo,
-    password, editor dei passaggi del flusso con su/giù/elimina e "Prova il flusso", frequenza
-    di aggiornamento per i display dinamici) + gesti (tocco, tieni premuto, doppio tocco).
-  - **Aspetto**: titolo, posizione, dimensione, simbolo cartella, colore (anche preso con un clic da
-    un punto del logo; dietro un logo è pieno, non sfumato), griglia di icone, "Carica immagine".
-  - **Stati** (solo interruttori): titolo e colore per spento/acceso.
-- Manopola: anteprima, coordinate encoder, livello attuale; app controllate in ordine di precedenza,
-  scelte dall'elenco delle app installate (con ricerca) o da file, con "togli"; la prima dà alla manopola
-  nome e icona se non li ha; sfondo del centro automatico o a scelta, come per i tasti tondi; gesti; passo, accelerazione, popup;
-  **icona nel software** (griglia + caricamento, "torna all'icona automatica").
-- Tasto tondo: gesti, nome dell'etichetta, icona nel software.
+**Menu del controllo**: un clic su un tasto, un tondo o una manopola apre un menu attaccato al
+controllo (si chiude con Esc o con un clic fuori; resta sempre dentro la finestra). In alto
+anteprima, nome e riassunto, e **Svuota**; sotto, due schede.
+- **Azione**: una riga per ogni gesto (tocco, doppio tocco, pressione lunga; per le manopole rotazione,
+  pressione, rotazione tenendo premuto e pressione lunga). Si accende una riga e si sceglie l'azione
+  dalla colonna a destra, oppure si **trascina** l'azione sul controllo: compaiono le zone dei gesti e si
+  rilascia su quella voluta. Ogni azione mostra i suoi campi (percorso, URL, registratore di
+  scorciatoie, testo, password, editor dei passaggi del flusso con "Prova", app controllate da una
+  manopola con passo, accelerazione e popup).
+- **Aspetto**: titolo, posizione, simbolo cartella, colore (anche libero), immagine tua, griglia di
+  icone da espandere; per gli interruttori titolo e colore di spento e acceso.
 - Tasto libero: "Scegli un'azione" o "Solo un'immagine".
 
-**Libreria (scheda Azioni)**: ricerca, categorie, azioni trascinabili o da toccare per assegnarle
-al controllo selezionato; quelle incompatibili col controllo selezionato sono disattivate.
+**Colonna delle azioni (a destra)**: il catalogo, con ricerca per titolo (il pulsante "Cerca anche nelle
+descrizioni" allarga la ricerca), categorie e azioni da trascinare o da toccare per assegnarle al
+controllo aperto; quelle incompatibili con il controllo sono disattivate. Si può **chiudere**: resta
+una maniglia verticale «Azioni» sul bordo destro. Aperta o chiusa si ricorda anche dopo un riavvio
+(`Settings.actions_open`).
 
 | Categoria | Azioni |
 |---|---|
@@ -167,8 +176,8 @@ Evento Mouse, Apri, Aprire un'app, chiusura, Testo, Parola d'ordine, Multimedia)
 
 - **Simbolo cartella**: livello fisso in basso a destra sopra il contenuto, così una cartella si
   distingue da un'app con la stessa icona; non dipende dall'icona o immagine sotto.
-- **Sfondo unico**: un'immagine divisa sui 6 tasti (ogni tasto ne mostra la sua porzione); i tasti
-  liberi mostrano solo lo sfondo.
+- **Sfondo unico**: un'immagine divisa sui 6 tasti (ogni tasto ne mostra la sua porzione) oppure una
+  tinta unita (`color:#RRGGBB`); i tasti liberi mostrano solo lo sfondo.
 - **Display dinamici**: Spotify (copertina, titolo scorrevole, avanzamento, play/pausa), Claude
   (badge pulsante con le sessioni in attesa), GitHub (pallini CI per repo, PR aperte), Orbital
   (task aperti), VPS (CPU con grafico), WUD (container da aggiornare), orologio.
@@ -191,10 +200,16 @@ Disinstalla. Badge con il numero di aggiornamenti sulla barra laterale.
 
 ## 7. Vista Dispositivo
 
-Riproduzione del dispositivo con lo sfondo, stato del firmware, informazioni (modello, USB,
-controlli, encoder); luminosità; salvaschermo (orologio sui 6 tasti / sfondo / spento, dopo N
-minuti, anteprima); regole di cambio profilo automatico (una per profilo con app); opzioni
-applicazione (avvio con Windows, spegnimento con PC bloccato, popup sopra i giochi); backup.
+Un menu a sinistra con sette pagine, in tre gruppi.
+- **Schermo**: **Display** (luminosità, spegnimento con PC bloccato, immagine a display spenti: niente,
+  emblema o un'immagine), **Salvaschermo** (orologio sui 6 tasti / sfondo / spento, dopo N minuti,
+  anteprima), **Popup del volume** (anche sopra i giochi).
+- **Applicazione**: **Avvio** (con Windows) e **Aggiornamenti** (stato dell'ultimo controllo, controllo
+  automatico, scarico dalla pagina del rilascio quando non si installa da soli).
+- **Dati**: **Backup** (esporta o importa i profili) e **Informazioni** (versione, modello, USB,
+  firmware) con la plancia vuota.
+
+Il cambio profilo automatico (un'app che attiva un profilo) si imposta nelle impostazioni del profilo.
 
 ## 8. Trasversali
 

@@ -61,11 +61,11 @@ export function Profiles({ screen, drag, icons, settings, onPick, onOpen, onNew,
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M12 5v14M5 12h14" />
           </svg>
-          Nuovo
+          Nuovo profilo
         </button>
         <button type="button" className="btn" aria-expanded={settings} title="Nome, app che lo attiva, duplica, elimina" onClick={onSettings}>
           {glyph("sliders")}
-          Profilo
+          Impostazioni del profilo
         </button>
       </div>
     </>

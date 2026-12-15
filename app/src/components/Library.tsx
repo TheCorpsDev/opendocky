@@ -1,9 +1,10 @@
+import { Icon } from "./kit";
 import { useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { flushSync } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 
 import { catalogue, entryValue, type Entry } from "../actions";
 import type { Gesture, Screen, Target, PluginId } from "../types";
-import { BUTTON_NAMES, KNOB_NAMES, RoundPreview } from "./Editor";
+import type { Into } from "./drop";
 
 /** Pixel oltre i quali un clic diventa un trascinamento. */
 const THRESHOLD = 5;
@@ -32,7 +33,7 @@ export function canPut(entry: Entry, target: Target, slot: Slot) {
 export const natural = (entry: Entry, target: Target): Slot => (target.kind === "knob" && entry.rotate ? "rotate" : "tap");
 
 /** La riga accesa appena si sceglie un controllo: la prima. */
-const first = (target: Target | null): Slot => (target?.kind === "knob" ? "rotate" : "tap");
+export const first = (target: Target | null): Slot => (target?.kind === "knob" ? "rotate" : "tap");
 
 /** Per cercare senza badare a maiuscole e accenti. */
 export const plain = (text: string) =>
@@ -43,19 +44,34 @@ export const plain = (text: string) =>
 
 const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-export function search(query: string, off: PluginId[] = []) {
+export function search(query: string, off: PluginId[] = [], withDesc = true) {
   const words = plain(query).split(/\s+/).filter(Boolean);
   return catalogue(off).map((g) => ({
     group: g.group,
     entries: g.entries.filter((e) => {
-      const text = plain(`${e.name ?? e.label} ${e.label} ${e.desc ?? ""} ${g.group}`);
+      const text = plain(withDesc ? `${e.name ?? e.label} ${e.label} ${e.desc ?? ""} ${g.group}` : `${e.name ?? e.label}`);
       return words.every((w) => text.includes(w));
     }),
   })).filter((g) => g.entries.length);
 }
 
+/** Le zone che compaiono sopra un controllo mentre gli si porta un'azione. */
+interface Zones {
+  target: Target;
+  box: DOMRect;
+  active: Slot | null;
+  entry: Entry;
+}
+
+export function zonesFor(target: Target): [Slot, string][] {
+  if (target.kind === "knob") return [["rotate", "Rotazione"], ["tap", "Pressione"], ["hold", "Lunga"]];
+  return [["tap", "Tocco"], ["double", "Doppio"], ["hold", "Lunga"]];
+}
+
 interface Props {
   screen: Screen;
+  /** La riga accesa nel menu del controllo aperto. */
+  lit: Slot;
   /** Il controllo che riceve le azioni toccate. */
   selected: Target | null;
   icons: Map<string, string>;
@@ -64,16 +80,10 @@ interface Props {
   onClear: (target: Target, slot: Slot) => void;
 }
 
-const GESTURES: [Gesture, string, string][] = [
-  ["tap", "Tocco", "press"],
-  ["double", "Doppio tocco", "double"],
-  ["hold", "Pressione lunga", "hold"],
-];
-
 /** Il catalogo delle azioni: si toccano per metterle sul controllo scelto, o si trascinano sul dispositivo. */
-export function Library({ screen, selected, icons, onPut, onClear }: Props) {
+export function Library({ screen, selected, icons, onPut, lit }: Props) {
   const [query, setQuery] = useState("");
-  const [lit, setLit] = useState<Slot>(() => first(selected));
+  const [zones, setZones] = useState<Zones | null>(null);
   const [put, setPut] = useState("");
   const [lifted, setLifted] = useState<{ entry: Entry; width: number } | null>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -82,21 +92,16 @@ export function Library({ screen, selected, icons, onPut, onClear }: Props) {
   const before = useRef(new Map<string, DOMRect>());
   const dragged = useRef(false);
 
-  // scelto un altro controllo si ricomincia dalla prima riga
-  const chosen = selected ? `${selected.kind}${selected.index}` : "";
-  const [shown, setShown] = useState(chosen);
-  if (shown !== chosen) {
-    setShown(chosen);
-    setLit(first(selected));
-  }
-
-  const knob = selected?.kind === "knob";
-  const groups = search(query, screen.plugins_off);
+  /** Di partenza si cerca solo nei titoli; le descrizioni su richiesta. */
+  const [inDesc, setInDesc] = useState(false);
+  const groups = search(query, screen.plugins_off, inDesc);
+  const more = !groups.length && !inDesc && query.trim() ? search(query, screen.plugins_off, true).length : 0;
 
   const filter = (next: string) => {
     // si misura adesso, comprese le animazioni a metà: si riparte da dove le cose si vedono
     before.current = new Map([...(list.current?.querySelectorAll<HTMLElement>("[data-flip]") ?? [])].map((e) => [e.dataset.flip!, e.getBoundingClientRect()]));
     setQuery(next);
+    setInDesc(false);
   };
 
   // quello che resta scorre al suo nuovo posto, quello che torna compare
@@ -131,11 +136,15 @@ export function Library({ screen, selected, icons, onPut, onClear }: Props) {
     const box = card.getBoundingClientRect();
     const offset = { x: e.clientX - box.left, y: e.clientY - box.top };
     const from = { x: e.clientX, y: e.clientY };
-    let over: { element: HTMLElement; target: Target; slot: Slot } | null = null;
+    let over: { element: HTMLElement; target: Target; slot: Slot; into?: Into } | null = null;
+    let open: { target: Target; element: HTMLElement } | null = null;
     let moving = false;
 
     const light = (next: typeof over) => {
-      if (over?.element === next?.element) return;
+      if (over?.element === next?.element) {
+        over = next;
+        return;
+      }
       over?.element.removeAttribute("data-drop");
       next?.element.setAttribute("data-drop", "");
       over = next;
@@ -147,23 +156,52 @@ export function Library({ screen, selected, icons, onPut, onClear }: Props) {
         // la copia serve subito, per poterla muovere
         flushSync(() => setLifted({ entry, width: box.width }));
         document.body.style.cursor = "grabbing";
+        document.body.classList.add("dragging");
       }
       // senza ridisegnare: solo la posizione, così segue il puntatore senza scatti
-      if (ghost.current) ghost.current.style.translate = `${event.clientX - offset.x}px ${event.clientY - offset.y}px`;
-      const element = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>("[data-control], [data-slot]") ?? null;
-      const row = element?.dataset.slot as Slot | undefined;
+      const under = document.elementFromPoint(event.clientX, event.clientY);
+      const element = under?.closest<HTMLElement>("[data-zone], [data-into], [data-slot], [data-control]:not(.device-still *)") ?? null;
+      const targetOf = (name: string) => {
+        const [kind, index] = name.split(":");
+        return { kind: kind as Target["kind"], index: Number(index) };
+      };
       let hit: typeof over = null;
-      if (element && row) {
+      if (element?.dataset.zone && open) {
+        const slot = element.dataset.zone as Slot;
+        if (canPut(entry, open.target, slot)) hit = { element: open.element, target: open.target, slot };
+        setZones((z) => z && { ...z, active: hit ? slot : null });
+      } else if (element?.dataset.into !== undefined) {
+        const into = (element as HTMLElement & { into?: Into }).into;
+        if (into && selected && into.accepts(entry)) hit = { element, target: selected, slot: "tap", into };
+        open = null;
+        setZones(null);
+      } else if (element?.dataset.slot) {
+        const row = element.dataset.slot as Slot;
         if (selected && canPut(entry, selected, row)) hit = { element, target: selected, slot: row };
-      } else if (element) {
-        const [kind, index] = element.dataset.control!.split(":");
-        const target = { kind: kind as Target["kind"], index: Number(index) };
-        // sul controllo scelto vale la riga accesa, se l'azione ci può andare
-        const same = target.kind === selected?.kind && target.index === selected.index;
-        const slot = same && canPut(entry, target, lit) ? lit : natural(entry, target);
-        if (canPut(entry, target, slot)) hit = { element, target, slot };
+        open = null;
+        setZones(null);
+      } else if (element?.dataset.control) {
+        const target = targetOf(element.dataset.control);
+        const slot = natural(entry, target);
+        const fits = canPut(entry, target, slot);
+        if (fits) hit = { element, target, slot };
+        open = { target, element };
+        setZones({ target, box: element.getBoundingClientRect(), active: fits ? slot : null, entry });
+      } else if (open) {
+        // tra il controllo e le sue zone c'è un filo di spazio: non devono sparire
+        const a = open.element.getBoundingClientRect();
+        const b = document.querySelector(".zones")?.getBoundingClientRect() ?? a;
+        const x = event.clientX, y = event.clientY, pad = 10;
+        if (x < Math.min(a.left, b.left) - pad || x > Math.max(a.right, b.right) + pad || y < Math.min(a.top, b.top) - pad || y > Math.max(a.bottom, b.bottom) + pad) {
+          open = null;
+          setZones(null);
+        }
       }
       light(hit);
+      if (ghost.current) {
+        ghost.current.style.translate = open ? `${event.clientX + 8}px ${event.clientY + 16}px` : `${event.clientX - offset.x}px ${event.clientY - offset.y}px`;
+        ghost.current.style.scale = open ? "0.72" : "";
+      }
     };
     const end = () => {
       window.removeEventListener("pointermove", move);
@@ -172,6 +210,8 @@ export function Library({ screen, selected, icons, onPut, onClear }: Props) {
       window.removeEventListener("blur", cancel);
       document.body.style.cursor = "";
       document.body.style.userSelect = "";
+      document.body.classList.remove("dragging");
+      setZones(null);
     };
     /** La copia raggiunge il punto d'arrivo e sparisce. */
     const settle = (to: DOMRect, vanish: boolean) => {
@@ -195,7 +235,8 @@ export function Library({ screen, selected, icons, onPut, onClear }: Props) {
       const hit = over;
       light(null);
       if (!hit) return settle(card.getBoundingClientRect(), false);
-      apply(entry, hit.target, hit.slot);
+      if (hit.into) hit.into.put(entry);
+      else apply(entry, hit.target, hit.slot);
       settle(hit.element.getBoundingClientRect(), true);
     };
 
@@ -219,40 +260,6 @@ export function Library({ screen, selected, icons, onPut, onClear }: Props) {
     </>
   );
 
-  const key = selected?.kind === "key" ? screen.keys[selected.index] : undefined;
-  const round = selected?.kind === "button" ? screen.buttons[selected.index] : knob ? screen.knobs[selected!.index] : undefined;
-  const data = key ?? round;
-
-  const row = (slot: Slot, label: string, icon: string, text: string) => {
-    const on = slot === lit;
-    const content = (
-      <>
-        <span className="gi">
-          <svg viewBox="0 0 24 24" aria-hidden="true" dangerouslySetInnerHTML={{ __html: icons.get(icon) ?? "" }} />
-        </span>
-        <span className="text">
-          <span className="gn">{label}</span>
-          {/* cambiando testo rinasce, e si vede che è arrivato */}
-          <span key={text} className={`gv${text ? "" : " empty"}`}>
-            {text || (slot === "rotate" ? "Niente (volume o luminosità)" : "Niente")}
-          </span>
-        </span>
-      </>
-    );
-    return (
-      <div key={slot} className={`slot${on ? " on" : ""}`} data-slot={slot}>
-        <button type="button" className="slot-pick" role="radio" aria-checked={on} onClick={() => setLit(slot)}>
-          {content}
-        </button>
-        {text && selected && (
-          <button type="button" className="slot-clear" aria-label={`Togli: ${label}`} title="Togli" onClick={() => onClear(selected, slot)}>
-            ×
-          </button>
-        )}
-      </div>
-    );
-  };
-
   return (
     <div className="library">
       <div className="library-head">
@@ -275,24 +282,6 @@ export function Library({ screen, selected, icons, onPut, onClear }: Props) {
             }}
           />
         </div>
-
-        {selected && data ? (
-          <div className="target">
-            <div className="target-head">
-              {key ? <img src={key.image} alt="" /> : <RoundPreview control={round!} />}
-              <div>
-                <b>{selected.kind === "key" ? `Tasto ${selected.index + 1}` : (selected.kind === "button" ? BUTTON_NAMES : KNOB_NAMES)[selected.index]}</b>
-                <small>Tocca un'azione: va nella riga accesa.</small>
-              </div>
-            </div>
-            <div className="slots" role="radiogroup" aria-label="Dove va l'azione">
-              {knob && row("rotate", "Rotazione", "rotate", round!.rotate && round!.rotate.type !== "none" ? round!.action : "")}
-              {GESTURES.filter(([g]) => !(knob && g === "double")).map(([g, label, icon]) => row(g, knob && g === "tap" ? "Pressione" : label, icon, data.texts[["tap", "double", "hold"].indexOf(g)]))}
-            </div>
-          </div>
-        ) : (
-          <p className="libhint">Seleziona un controllo sul dispositivo per vedere cosa fa, oppure trascinaci sopra un'azione.</p>
-        )}
       </div>
 
       <div className="cats" ref={list}>
@@ -327,7 +316,17 @@ export function Library({ screen, selected, icons, onPut, onClear }: Props) {
             </div>
           </section>
         ))}
-        {!groups.length && <p className="muted none">Nessuna azione per «{query.trim()}».</p>}
+        {!groups.length && (
+          <div className="none">
+            <p>{more ? "Nessun risultato nei titoli." : `Nessuna azione per «${query.trim()}».`}</p>
+            {more > 0 && (
+              <button type="button" className="btn" onClick={() => setInDesc(true)}>
+                <Icon name="search" />
+                Cerca anche nelle descrizioni
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {lifted && (
@@ -335,6 +334,32 @@ export function Library({ screen, selected, icons, onPut, onClear }: Props) {
           {face(lifted.entry)}
         </div>
       )}
+
+      {zones && createPortal(<ZonePills zones={zones} screen={screen} />, document.body)}
+    </div>
+  );
+}
+
+/** Sopra il controllo: una zona per gesto, con quello che fa adesso. */
+function ZonePills({ zones, screen }: { zones: Zones; screen: Screen }) {
+  const { target, box, active, entry } = zones;
+  const list = zonesFor(target);
+  const control = target.kind === "key" ? screen.keys[target.index] : target.kind === "button" ? screen.buttons[target.index] : screen.knobs[target.index];
+  const now = (slot: Slot) => {
+    if (slot === "rotate") return "rotate" in control && control.rotate.type !== "none" ? control.action.replace("Gira: ", "") : "";
+    return control.texts[["tap", "double", "hold"].indexOf(slot)];
+  };
+  const width = 336;
+  const left = Math.max(8, Math.min(box.left + box.width / 2 - width / 2, window.innerWidth - width - 8));
+  const above = box.top - 66;
+  return (
+    <div className="zones" style={{ left, top: above < 8 ? box.bottom + 8 : above, width }}>
+      {list.map(([slot, label]) => (
+        <div key={slot} data-zone={slot} className={`zone${active === slot ? " on" : ""}${canPut(entry, target, slot) ? "" : " no"}`}>
+          <b>{label}</b>
+          <small>{now(slot) || "Niente"}</small>
+        </div>
+      ))}
     </div>
   );
 }

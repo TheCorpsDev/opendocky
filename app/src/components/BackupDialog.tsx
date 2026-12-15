@@ -180,7 +180,7 @@ export function BackupDialog({ ask, onClose }: { ask: Ask; onClose: () => void }
             </button>
           ) : (
             <button type="submit" className="btn primary" disabled={busy || !password}>
-              {busy ? "Un momento…" : ask.kind === "export" ? "Esporta protetto" : "Avanti"}
+              {busy ? "Un momento" : ask.kind === "export" ? "Esporta protetto" : "Avanti"}
             </button>
           )}
         </div>

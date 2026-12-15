@@ -9,7 +9,7 @@ use crate::{
     plugins::{DiscordOp, Plugin},
     gesture::Gesture,
     icons,
-    model::{WALL_EMBLEM, Action, AppRef, Button, Folder, ImageFit, Key, Knob, WindowOp, Overrides, Page, Profile, Rotate, Screensaver, TitlePosition, BUTTONS, KNOBS, LCD_KEYS},
+    model::{wall_color, WALL_EMBLEM, Action, AppRef, Button, Folder, ImageFit, Key, Knob, WindowOp, Overrides, Page, Profile, Rotate, Screensaver, TitlePosition, BUTTONS, KNOBS, LCD_KEYS},
 };
 
 const MAX_TITLE: usize = 40;
@@ -89,6 +89,8 @@ pub enum Command {
     Undo,
     Redo,
     SetPopupOverGames { on: bool },
+    /// Apre o riduce la colonna delle azioni.
+    SetActionsOpen { on: bool },
     SetCheckUpdates { on: bool },
     SetScreensaver { screensaver: Screensaver, minutes: u16 },
     /// Mostra subito il salvaschermo scelto, per vederlo.
@@ -291,7 +293,7 @@ pub fn move_key(profile: &mut Profile, at: &Location, key: usize, to: Option<usi
 
 /// Un'immagine da dividere sui 6 tasti: quella inclusa o un file di `images`.
 pub(crate) fn is_wall(name: &str) -> bool {
-    name == WALL_EMBLEM || is_file_name(name)
+    name == WALL_EMBLEM || wall_color(name).is_some() || is_file_name(name)
 }
 
 /// Lo sfondo unico della pagina o cartella `at`. `false` se non cambia niente.

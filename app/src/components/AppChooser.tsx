@@ -3,6 +3,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { useEffect, useRef, useState } from "react";
 
 import type { Action, AppRef, Change } from "../types";
+import { Icon } from "./kit";
 
 /** Prefisso con cui sono salvate le app scelte dall'elenco (vedi opendocky-apps). */
 const PREFIX = "shell:AppsFolder\\";
@@ -53,21 +54,24 @@ export function AppChooser({ path, name, onChange, onAssign, folders }: Props) {
   return (
     <>
       {path && (
-        <div className="chosen" title={path}>
-          {hasIcon(path) && <AppIcon path={path} />}
-          {name || path}
+        <div className="chosen app-card" title={path}>
+          {hasIcon(path) ? <AppIcon path={path} name={name} /> : <span className="app-icon ph">{(name || path).slice(0, 1).toUpperCase()}</span>}
+          <span className="name">{name || path}</span>
         </div>
       )}
       <div className="row">
         <button type="button" className="btn" onClick={() => setChoosing(true)}>
-          {path ? "Cambia app…" : "Scegli app…"}
+          <Icon name="app" />
+          {path ? "Cambia app" : "Scegli un'app"}
         </button>
         <button type="button" className="btn" onClick={file}>
-          Altro file…
+          <Icon name="file" />
+          Altro file
         </button>
         {folders && (
           <button type="button" className="btn" onClick={folder}>
-            Cartella…
+            <Icon name="folder" />
+            Cartella
           </button>
         )}
       </div>
@@ -121,7 +125,7 @@ export function VolumeApps({ apps, titled, pictured, edit }: VolumeProps) {
         <ul className="volume-apps">
           {apps.map((app, index) => (
             <li key={index} className="chosen" title={app.path || "Scritta a mano: riconosciuta dal nome del programma"}>
-              {hasIcon(app.path) ? <AppIcon path={app.path} /> : <span className="app-icon" />}
+              {hasIcon(app.path) ? <AppIcon path={app.path} name={app.name} /> : <span className="app-icon ph">{app.name.slice(0, 1).toUpperCase()}</span>}
               <span className="name">{app.name}</span>
               <button type="button" className="remove" aria-label={`Togli ${app.name}`} title="Togli" onClick={() => save(apps.filter((_, i) => i !== index))}>
                 ×
@@ -132,10 +136,12 @@ export function VolumeApps({ apps, titled, pictured, edit }: VolumeProps) {
       )}
       <div className="row">
         <button type="button" className="btn" disabled={apps.length >= MAX_APPS} onClick={() => setChoosing(true)}>
-          {apps.length ? "Aggiungi app…" : "Scegli app…"}
+          <Icon name="app" />
+          {apps.length ? "Aggiungi app" : "Scegli un'app"}
         </button>
         <button type="button" className="btn" disabled={apps.length >= MAX_APPS} onClick={file}>
-          Altro file…
+          <Icon name="file" />
+          Altro file
         </button>
       </div>
       {choosing && (
@@ -188,27 +194,30 @@ function AppList({ onPick, onClose }: { onPick: (app: Entry) => void; onClose: (
     >
       <header>
         <h3>Scegli un'app</h3>
-        <button type="button" className="btn" onClick={onClose}>
-          Chiudi
+        <button type="button" className="btn ico" aria-label="Chiudi" title="Chiudi" onClick={onClose}>
+          <Icon name="x" />
         </button>
       </header>
-      <input
+      <label className="searchbox">
+        <Icon name="search" />
+        <input
         ref={field}
-        placeholder="Cerca…"
+        placeholder="Cerca un'app"
         value={search}
         onChange={(e) => setSearch(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === "Enter" && found?.length) onPick(found[0]);
         }}
-      />
-      {!found && <p className="muted">{error || "Cerco le app installate…"}</p>}
-      {found && !found.length && <p className="muted">Nessuna app con questo nome. Prova con "Altro file…".</p>}
+        />
+      </label>
+      {!found && <p className="muted">{error || "Cerco le app installate"}</p>}
+      {found && !found.length && <p className="muted">Nessuna app con questo nome. Prova con «Altro file».</p>}
       <ul>
         {found?.map((app) => (
           <li key={app.id}>
             <button type="button" onClick={() => onPick(app)}>
-              <AppIcon path={PREFIX + app.id} />
-              {app.name}
+              <AppIcon path={PREFIX + app.id} name={app.name} />
+              <span className="name">{app.name}</span>
             </button>
           </li>
         ))}
@@ -220,8 +229,8 @@ function AppList({ onPick, onClose }: { onPick: (app: Entry) => void; onClose: (
 const icons = new Map<string, Promise<string>>();
 
 /** L'icona si legge solo quando la riga arriva a vedersi: tutte insieme richiederebbero secondi. */
-export function AppIcon({ path }: { path: string }) {
-  const image = useRef<HTMLImageElement>(null);
+export function AppIcon({ path, name }: { path: string; name?: string }) {
+  const image = useRef<HTMLElement>(null);
   const [source, setSource] = useState<string>();
 
   useEffect(() => {
@@ -244,5 +253,12 @@ export function AppIcon({ path }: { path: string }) {
     };
   }, [path]);
 
-  return <img ref={image} className="app-icon" src={source} alt="" style={source ? undefined : { visibility: "hidden" }} />;
+  // finché l'icona non c'è (o se Windows non ne ha una) resta un segno con l'iniziale: niente colonna vuota
+  return source ? (
+    <img ref={image as React.RefObject<HTMLImageElement>} className="app-icon" src={source} alt="" />
+  ) : (
+    <span ref={image as React.RefObject<HTMLSpanElement>} className="app-icon ph" aria-hidden="true">
+      {(name ?? path.split(/[\\/]/).pop() ?? "").slice(0, 1).toUpperCase()}
+    </span>
+  );
 }

@@ -6,8 +6,10 @@ import { Brightness } from "./components/Brightness";
 import { Device } from "./components/Device";
 import { DeviceView } from "./components/DeviceView";
 import { PluginsView } from "./components/PluginsView";
-import { Editor, type Tab } from "./components/Editor";
-import { canPut, Library, natural, type Slot } from "./components/Library";
+import { type Tab } from "./components/Editor";
+import { Icons } from "./components/drop";
+import { Popover } from "./components/Popover";
+import { canPut, first, Library, natural, type Slot } from "./components/Library";
 import { Palette, type PaletteItem } from "./components/Palette";
 import { Profiles } from "./components/Profiles";
 import { Osd } from "./components/Osd";
@@ -19,14 +21,46 @@ import { entryOf, entryValue, fresh, SCROLL, type Entry, catalogue } from "./act
 import { useDrag } from "./useDrag";
 import { useTilt } from "./useTilt";
 import { useEngine } from "./useEngine";
+import { Icon } from "./components/kit";
 
 export function App() {
   const { screen, status, log, motion, level, dials, turnDial } = useEngine();
   const [selected, setSelected] = useState<Target | null>(null);
   const [tab, setTab] = useState<Tab>("actions");
   const [icons, setIcons] = useState<[string, string][]>([]);
-  const [profileOpen, setProfileOpen] = useState(false);
-  const [side, setSide] = useState<"props" | "library">("props");
+  const [profileDialog, setProfileDialog] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [lit, setLit] = useState<Slot>("tap");
+  const [menu, setMenu] = useState<"profiles" | "brightness" | null>(null);
+  const [drawer, setDrawer] = useState(false);
+  /** Con «Modifica» accesa un controllo si apre per cambiarlo; spenta si usa e basta. */
+  const [editing, setEditing] = useState(true);
+  /** La colonna delle azioni è aperta o ridotta a una maniglia. Si ricorda nel file delle impostazioni;
+   * la copia nel browser serve solo a non vederla muoversi all'avvio, prima che arrivi la schermata. */
+  const [side, setSide] = useState(() => {
+    try {
+      return window.localStorage.getItem("opendocky.azioni") !== "chiuse";
+    } catch {
+      return true;
+    }
+  });
+  const toggleSide = () => {
+    const next = !side;
+    setSide(next);
+    send({ type: "set_actions_open", on: next }).catch((e) => setError(String(e)));
+    try {
+      window.localStorage.setItem("opendocky.azioni", next ? "aperte" : "chiuse");
+    } catch {
+      /* il file delle impostazioni resta quello che conta */
+    }
+  };
+  // la prima schermata dice come l'hai lasciata; dopo, vale quello che fai tu
+  const sideSynced = useRef(false);
+  useEffect(() => {
+    if (!screen || sideSynced.current) return;
+    sideSynced.current = true;
+    setSide(screen.actions_open);
+  }, [screen]);
   const [error, setError] = useState("");
   // la scelta segue il controllo spostato, ma solo insieme alla schermata nuova: prima la cornice
   // tornerebbe per un attimo al posto di partenza
@@ -63,14 +97,16 @@ export function App() {
   // scambierebbe per la funzione di pulizia dell'effetto.
   useEffect(() => {
     logEnd.current?.scrollIntoView({ block: "nearest" });
-  }, [log, view]);
+  }, [log, view, drawer]);
 
   useEffect(() => {
     const shortcut = (e: KeyboardEvent) => {
       // se è aperto un elenco o un riquadro, Esc chiude quello e basta
       if (e.key === "Escape" && !document.querySelector("select:open, :popover-open, dialog[open]")) {
-        setSelected(null);
-        setProfileOpen(false);
+        setOpen(false);
+        setProfileDialog(false);
+        setMenu(null);
+        setDrawer(false);
       }
       // nei campi di testo Ctrl+Z annulla quello che si sta scrivendo
       const typing = e.target instanceof HTMLTextAreaElement || (e.target instanceof HTMLInputElement && ["text", "password", "search"].includes(e.target.type));
@@ -99,6 +135,21 @@ export function App() {
     return () => window.removeEventListener("contextmenu", menu);
   }, []);
 
+  // cambiando pagina, cartella o profilo il menu si chiude
+  const where = screen ? `${screen.profile}/${screen.page}/${screen.folder_ids.join("/")}` : "";
+  useEffect(() => setOpen(false), [where]);
+
+  // cliccando fuori si chiudono tendine e menu
+  useEffect(() => {
+    const away = (event: PointerEvent) => {
+      const from = event.target as HTMLElement;
+      if (!from.closest("header .anchor, .veil")) setMenu(null);
+      if (!from.closest(".pop, .zones, main [data-control], aside, .veil, dialog, .modal, .palette")) setOpen(false);
+    };
+    window.addEventListener("pointerdown", away, true);
+    return () => window.removeEventListener("pointerdown", away, true);
+  }, []);
+
   const profile = screen?.profiles.find((p) => p.id === screen.profile);
   const go = (page: number, folders: string[], id = screen?.profile ?? "") => send({ type: "goto", profile: id, page, folders });
   const at = screen?.location;
@@ -122,7 +173,9 @@ export function App() {
     const plain = slot === "tap" && !(key ? key.has_image : button?.image) && (untouched || automatic);
     const edit = (change: Change) => run({ type: "edit", at: screen.location, target, change });
     setSelected(target);
-    setProfileOpen(false);
+    setOpen(editing);
+    setLit(slot);
+    setTab("actions");
     // quello che va completato (quale app, quale indirizzo…) si apre nelle proprietà
     let more = false;
     if (slot === "rotate") {
@@ -136,10 +189,7 @@ export function App() {
       edit(plain ? { field: "dressed", value: { trigger: gesture, action, icon: entry.icon, color: entry.color } } : { field: "action", value: { trigger: gesture, action } });
       more = ["open_app", "open_url", "hotkey", "text", "password", "play_sound", "page_goto", "switch_profile", "toggle", "flow"].includes(entry.type) || entry.op === "move";
     }
-    if (more) {
-      setSide("props");
-      setTab("actions");
-    }
+    if (more) setOpen(editing);
   };
 
   const commands = (): PaletteItem[] => {
@@ -162,7 +212,7 @@ export function App() {
     }));
     const own: PaletteItem[] = [
       { label: "Aggiungi pagina", hint: "comando", icon: "grid", run: configure(() => send({ type: "add_page", profile: screen.profile })) },
-      { label: "Apri le azioni", hint: "comando", icon: "grid", words: "catalogo libreria", run: configure(() => setSide("library")) },
+      { label: "Apri il Log", hint: "comando", icon: "grid", words: "eventi registro", run: () => setDrawer(true) },
       { label: "Vista Configura", hint: "vista", icon: "grid", run: () => setView("configure") },
       { label: "Vista Dispositivo", hint: "vista", icon: "monitor", words: "luminosità avvio impostazioni aggiornamenti versione", run: () => setView("device") },
       { label: "Vista Plugin", hint: "vista", icon: "plug", words: "spotify discord orbital claude integrazioni", run: () => setView("plugins") },
@@ -182,15 +232,20 @@ export function App() {
             icon: e.icon,
             words: e.desc ?? "",
             unfit: !!selected && !fits,
-            run: configure(() => (fits && selected && slot ? put(e, selected, slot) : setSide("library"))),
+            run: configure(() => (fits && selected && slot ? put(e, selected, slot) : setOpen(false))),
           };
         }),
     ).filter((c) => !c.unfit);
     return [...profiles, ...own, ...pages, ...actions];
   };
 
+  const glyphs = new Map(icons);
+  const glyph = (name: string) => <svg viewBox="0 0 24 24" aria-hidden="true" dangerouslySetInnerHTML={{ __html: glyphs.get(name) ?? "" }} />;
+  const shown = open ? selected : null;
+
   return (
-    <div className={`app view-${view}`}>
+    <Icons.Provider value={glyphs}>
+    <div className={`app view-${view}${shown && view === "configure" ? " popped" : ""}${side ? "" : " no-side"}`}>
       <header>
         <div className="brand">
           <svg viewBox="0 0 32 32" aria-hidden="true">
@@ -203,6 +258,44 @@ export function App() {
           <i />
           {status.message}
         </div>
+        {screen && (
+          <div className="anchor">
+            <button type="button" className="btn" aria-label="Profili" aria-expanded={menu === "profiles"} onClick={() => setMenu(menu === "profiles" ? null : "profiles")}>
+              {glyph(profile?.icon ?? (screen.profile === screen.default_profile ? "monitor" : "grid"))}
+              {profile?.name}
+              <Icon name="chevron" />
+            </button>
+            {menu === "profiles" && (
+              <div className="wall-menu drop-menu">
+                <div className="profiles">
+                  <Profiles
+                    screen={screen}
+                    drag={profileDrag}
+                    icons={glyphs}
+                    settings={profileDialog}
+                    onPick={(id) => {
+                      setMenu(null);
+                      go(0, [], id);
+                    }}
+                    onOpen={() => {
+                      setMenu(null);
+                      setProfileDialog(true);
+                    }}
+                    onNew={(name) => {
+                      setMenu(null);
+                      setProfileDialog(true);
+                      send({ type: "new_profile", name }).catch((e) => setError(String(e)));
+                    }}
+                    onSettings={() => {
+                      setMenu(null);
+                      setProfileDialog(true);
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+        )}
         {updates.found?.available && (
           <button type="button" className="btn primary" onClick={() => setView("device")}>
             C'è la versione {updates.found.available}
@@ -212,12 +305,40 @@ export function App() {
         <button type="button" className="btn search" onClick={() => setSearching(true)}>
           Cerca <kbd>Ctrl K</kbd>
         </button>
-        {screen && <Brightness value={screen.brightness} />}
-        <button type="button" className="btn" disabled={!screen?.can_undo} title="Ctrl+Z" onClick={() => send({ type: "undo" })}>
-          ↶ Annulla
+        {screen && (
+          <div className="anchor">
+            <button type="button" className="btn" aria-label="Luminosità" title="Luminosità" aria-expanded={menu === "brightness"} onClick={() => setMenu(menu === "brightness" ? null : "brightness")}>
+              {glyph("sun")}
+              {screen.brightness}%
+            </button>
+            {menu === "brightness" && (
+              <div className="wall-menu drop-menu right">
+                <Brightness value={screen.brightness} />
+              </div>
+            )}
+          </div>
+        )}
+        <button
+          type="button"
+          className={`btn edit${editing ? " on" : ""}`}
+          aria-pressed={editing}
+          title={editing ? "Spegnila per usare i tasti senza aprire il menu" : "Accendila per cambiare i controlli"}
+          onClick={() => {
+            setEditing(!editing);
+            setOpen(false);
+          }}
+        >
+          <Icon name="pencil" />
+          Modifica
         </button>
-        <button type="button" className="btn" disabled={!screen?.can_redo} title="Ctrl+Y" onClick={() => send({ type: "redo" })}>
-          ↷ Ripristina
+        <button type="button" className="btn ico tip" aria-label="Annulla" data-tip="Annulla (Ctrl+Z)" disabled={!screen?.can_undo} onClick={() => send({ type: "undo" })}>
+          <Icon name="undo" />
+        </button>
+        <button type="button" className="btn ico tip" aria-label="Ripristina" data-tip="Ripristina (Ctrl+Y)" disabled={!screen?.can_redo} onClick={() => send({ type: "redo" })}>
+          <Icon name="redo" />
+        </button>
+        <button type="button" className="btn" aria-expanded={drawer} onClick={() => setDrawer(!drawer)}>
+          Log
         </button>
       </header>
 
@@ -239,34 +360,6 @@ export function App() {
         </button>
       </div>
 
-      <nav aria-label="Profili">
-        {screen && (
-          <Profiles
-            screen={screen}
-            drag={profileDrag}
-            icons={new Map(icons)}
-            settings={profileOpen && side === "props"}
-            onPick={(id) => {
-              if (id !== screen.profile) setProfileOpen(false);
-              go(0, [], id);
-            }}
-            onOpen={() => {
-              setProfileOpen(true);
-              setSide("props");
-            }}
-            onNew={(name) => {
-              setProfileOpen(true);
-              setSide("props");
-              send({ type: "new_profile", name }).catch((e) => setError(String(e)));
-            }}
-            onSettings={() => {
-              setProfileOpen(side !== "props" || !profileOpen);
-              setSide("props");
-            }}
-          />
-        )}
-      </nav>
-
       <main>
         {screen && (
           <>
@@ -286,10 +379,18 @@ export function App() {
                 <Device
                   screen={screen}
                   motion={motion}
-                  selected={selected}
+                  selected={shown}
                   onSelect={(target) => {
-                    setProfileOpen(false);
+                    if (!editing) {
+                      send({ type: "press", target });
+                      return;
+                    }
+                    if (!open || selected?.kind !== target.kind || selected.index !== target.index) {
+                      setLit(first(target));
+                      setTab("actions");
+                    }
                     setSelected(target);
+                    setOpen(true);
                   }}
                   onRun={(target) => send({ type: "press", target })}
                   // a display spenti il primo giro li riaccende soltanto
@@ -297,6 +398,7 @@ export function App() {
                   level={level}
                   dials={dials}
                   onSwap={(a, b) => {
+                    setOpen(false);
                     swapped.current = [a, b];
                     // se i due erano uguali non arriva nessuna schermata: non deve valere per la prossima
                     window.setTimeout(() => (swapped.current = null), 800);
@@ -313,7 +415,7 @@ export function App() {
                   }}
                   onDropImage={(target, file) => {
                     setSelected(target);
-                    setSide("props");
+                    setOpen(editing);
                     setTab("look");
                     putImage(screen.location, target, file).catch((e) => setError(String(e)));
                   }}
@@ -324,7 +426,8 @@ export function App() {
             <div className="pages">
               {screen.folders.length > 0 && (
                 <button type="button" className="btn leave" onClick={() => go(screen.page, screen.folder_ids.slice(0, -1))}>
-                  ↶ Esci dalla cartella
+                  <Icon name="undo" />
+                  Esci dalla cartella
                 </button>
               )}
               {screen.folders.length === 0 && screen.page_colors.map((colors, i) => (
@@ -374,68 +477,66 @@ export function App() {
         )}
       </main>
 
-      <aside aria-label="Modifica">
-        <div className="tabs" role="tablist">
-          <button type="button" role="tab" aria-selected={side === "props"} onClick={() => setSide("props")}>
-            Proprietà
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={side === "library"}
-            onClick={() => {
-              setProfileOpen(false);
-              setSide("library");
-            }}
-          >
-            Azioni
-          </button>
-        </div>
-        <div className="pane" key={side}>
-        {error && (
-          <button type="button" className="error" onClick={() => setError("")}>
-            {error} ✕
-          </button>
-        )}
-        {screen && side === "library" ? (
-          <Library
-            screen={screen}
-            selected={selected}
-            icons={new Map(icons)}
-            onPut={put}
-            onClear={(target, slot) => {
-              const change: Change = slot === "rotate" ? { field: "rotate", value: { type: "none" } } : { field: "action", value: { trigger: slot, action: { type: "none" } } };
-              send({ type: "edit", at: screen.location, target, change }).catch((e) => setError(String(e)));
-            }}
-          />
-        ) : screen && profileOpen ? (
-          <ProfilePanel screen={screen} icons={icons} onClose={() => setProfileOpen(false)} onError={setError} />
-        ) : screen && at && selected ? (
-          <Editor
-            key={`${at.profile}/${at.page}/${at.folder}/${selected.kind}/${selected.index}`}
-            screen={screen}
-            at={at}
-            target={selected}
-            tab={tab}
-            onTab={setTab}
-            icons={icons}
-            onError={setError}
-          />
-        ) : (
-          <p className="muted">Clicca un tasto, un tasto tondo o una manopola per scegliere cosa fa e come appare. Doppio clic per eseguirlo; le ghiere si girano trascinandole o con la rotella.</p>
-        )}
+      {!side && view === "configure" && (
+        <button type="button" className="side-handle" aria-label="Apri le azioni" onClick={toggleSide}>
+          <Icon name="chevron" />
+          <span>Azioni</span>
+        </button>
+      )}
+
+      <aside aria-label="Azioni">
+        <button type="button" className="side-toggle tip" aria-label={side ? "Riduci le azioni" : "Apri le azioni"} aria-expanded={side} data-tip={side ? "Riduci le azioni" : "Apri le azioni"} onClick={toggleSide}>
+          <Icon name="panel" />
+        </button>
+        <div className="pane">
+          {error && (
+            <button type="button" className="error" onClick={() => setError("")}>
+              {error} ✕
+            </button>
+          )}
+          {screen && <Library screen={screen} selected={shown} lit={lit} icons={glyphs} onPut={put} onClear={() => {}} />}
         </div>
       </aside>
 
-      <section className="log" aria-label="Eventi">
-        <h2>Eventi</h2>
-        <ol>
-          {log.map((line, i) => (
-            <LogEntry key={i} at={line.at} text={line.text} />
-          ))}
-          <li ref={logEnd} />
-        </ol>
-      </section>
+      {screen && at && shown && view === "configure" && (
+        <Popover
+          key={`${where}/${shown.kind}/${shown.index}`}
+          screen={screen}
+          target={shown}
+          lit={lit}
+          onLit={setLit}
+          tab={tab}
+          onTab={setTab}
+          icons={icons}
+          onClose={() => setOpen(false)}
+          onError={setError}
+        />
+      )}
+
+      {profileDialog && screen && (
+        <div className="veil" onPointerDown={(e) => e.target === e.currentTarget && setProfileDialog(false)}>
+          <div className="dialog" role="dialog" aria-label="Impostazioni del profilo">
+            <ProfilePanel screen={screen} icons={icons} onClose={() => setProfileDialog(false)} onError={setError} />
+          </div>
+        </div>
+      )}
+
+      {drawer && (
+        <section className="log drawer" aria-label="Log">
+          <div className="log-head">
+            <h2>Log</h2>
+            <button type="button" className="btn" onClick={() => setDrawer(false)}>
+              Chiudi
+            </button>
+          </div>
+          <ol>
+            {log.map((line, i) => (
+              <LogEntry key={i} at={line.at} text={line.text} />
+            ))}
+            <li ref={logEnd} />
+          </ol>
+        </section>
+      )}
 
       {searching && <Palette commands={commands()} icons={new Map(icons)} onClose={() => setSearching(false)} />}
 
@@ -447,17 +548,18 @@ export function App() {
           updates={updates}
           status={status}
           icons={new Map(icons)}
-          preview={<Device screen={switchedOff(screen)} motion={motion} selected={null} onSelect={() => {}} onRun={() => {}} onTurn={() => {}} level={null} dials={dials} onDropImage={() => {}} onSwap={() => {}} />}
+          preview={<Device screen={emptyBoard(screen)} motion={motion} selected={null} onSelect={() => {}} onRun={() => {}} onTurn={() => {}} level={null} dials={[null, null, null]} onDropImage={() => {}} onSwap={() => {}} />}
         />
       )}
     </div>
+    </Icons.Provider>
   );
 }
 
-/** I display come li lascia «Spegni i display»: neri, o con le porzioni dell'immagine scelta. */
-function switchedOff(screen: Screen): Screen {
-  const picture = screen.off_preview.length > 0;
-  return { ...screen, dark: !picture, picture, keys: screen.keys.map((key, i) => ({ ...key, title: "", image: screen.off_preview[i] ?? BLACK })) };
+/** Il dispositivo com'è di fabbrica: tasti spenti, tondi e manopole senza segni né nomi, niente di quello che hai assegnato. */
+function emptyBoard(screen: Screen): Screen {
+  const bare = <T extends Screen["buttons"][number]>(c: T): T => ({ ...c, title: "", icon: null, image: null, color_name: null, icon_name: null });
+  return { ...screen, dark: true, picture: false, keys: screen.keys.map((key) => ({ ...key, title: "", image: BLACK })), buttons: screen.buttons.map(bare), knobs: screen.knobs.map(bare) };
 }
 
 const BLACK = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1' height='1'%3E%3Crect width='1' height='1'/%3E%3C/svg%3E";
