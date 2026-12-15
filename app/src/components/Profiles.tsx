@@ -46,7 +46,12 @@ export function Profiles({ screen, drag, icons, settings, onPick, onOpen, onNew,
                   <span className="pn">{p.name}</span>
                   <span className="pl">{detail}</span>
                 </span>
-                {p.auto && (
+                {system && (
+                  <span className="auto main" title="Il profilo di sistema: si usa quando davanti non c'è un'app con il suo">
+                    Main
+                  </span>
+                )}
+                {p.auto && !system && (
                   <span className="auto" title="Si attiva da solo quando l'app è davanti">
                     Auto
                   </span>

@@ -57,8 +57,8 @@ nav h2 { display: flex; justify-content: space-between; margin: 0; padding: 6px 
 .pi img { width: 22px; height: 22px; }
 .pi:has(img[src]) svg { visibility: hidden; }
 .profile-list li.on .pi { background: var(--accent); color: #1b1206; }
-/* un logo resta sul suo fondo scuro: il colore di selezione gli sta attorno */
-.profile-list li.on .pi.logo:has(img[src]) { background: var(--line); box-shadow: 0 0 0 2px var(--accent); }
+/* un logo resta sul suo fondo scuro, senza cerchio: il profilo scelto si riconosce dalla riga */
+.profile-list li.on .pi.logo:has(img[src]) { background: var(--line); }
 .profile-list .text { min-width: 0; }
 .profile-list .pn, .profile-list .pl { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .profile-list .pn { font-size: 13px; font-weight: 600; }
@@ -66,6 +66,7 @@ nav h2 { display: flex; justify-content: space-between; margin: 0; padding: 6px 
 .profile-look { display: flex; align-items: center; gap: 8px; }
 .profile-look .btn.on { border-color: var(--accent); }
 .profile-look + .icons { max-height: 124px; overflow: auto; align-content: start; }
+.profile-list .auto.main { --value: var(--accent); }
 .profile-list .auto { padding: 3px 5px; border-radius: 5px; border: 1px solid color-mix(in srgb, var(--value) 40%, transparent); font: 600 9px/1 var(--display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--value); }
 nav .foot { display: flex; gap: 6px; padding-top: 8px; }
 nav .foot .btn { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; padding-inline: 8px; }
