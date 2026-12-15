@@ -27,6 +27,8 @@ import { Tour, type TourStep } from "./components/Tour";
 export function App() {
   const { screen, status, log, motion, level, dials, turnDial } = useEngine();
   const [tour, setTour] = useState(false);
+  /** Com'era la colonna delle azioni prima che la guida l'aprisse. */
+  const sideBeforeTour = useRef<boolean | null>(null);
   const [selected, setSelected] = useState<Target | null>(null);
   const [tab, setTab] = useState<Tab>("actions");
   const [icons, setIcons] = useState<[string, string][]>([]);
@@ -532,10 +534,20 @@ export function App() {
 
       {screen && (tour || !screen.tour_seen) && (
         <Tour
-          steps={tourSteps(() => setSide(true), setView)}
+          steps={tourSteps(
+            () =>
+              setSide((open) => {
+                sideBeforeTour.current ??= open;
+                return true;
+              }),
+            setView,
+          )}
           onClose={() => {
             setTour(false);
             setView("configure");
+            // la guida rimette la colonna com'era: di partenza è ridotta
+            if (sideBeforeTour.current !== null) setSide(sideBeforeTour.current);
+            sideBeforeTour.current = null;
             if (!screen.tour_seen) send({ type: "set_tour_seen", on: true }).catch((e) => setError(String(e)));
           }}
         />
@@ -564,8 +576,8 @@ function tourSteps(openSide: () => void, setView: (view: "configure" | "plugins"
   const configure = () => setView("configure");
   return [
     { title: "Benvenuto in OpenDocky", body: "Una guida di un minuto: ti mostro dove sono le cose. Puoi chiuderla quando vuoi con «Salta» o con Esc, e rivederla da Dispositivo.", before: configure },
-    { target: ".device", title: "Questi sono i tuoi tasti", body: "Sei tasti con lo schermo, tre tondi e tre manopole, come sul dispositivo. Quando hai finito la guida, toccane uno: si apre il suo menu.", before: configure },
-    { target: "aside", title: "Qui ci sono le azioni", body: "Prendi una scheda dal catalogo e lasciala sul tasto che vuoi. È il solo modo per assegnare: trascinare.", before: () => (configure(), openSide()) },
+    { target: ".device", title: "Questi sono i tuoi tasti", body: "Sei tasti con lo schermo, tre tondi e tre manopole, come sul dispositivo. Per cambiarne uno accendi prima Modifica (la matita): da spenta, un clic lo preme davvero.", before: configure },
+    { target: "aside", title: "Qui ci sono le azioni", body: "Prendi una scheda dal catalogo e trascinala sul tasto che vuoi.", before: () => (configure(), openSide()) },
     { target: ".path .btn.edit", title: "Modifica", body: "Spenta, un clic preme il tasto davvero. Accesa, lo seleziona per cambiarlo.", before: configure },
     { target: ".rail button[aria-label=Plugin]", title: "Plugin", body: "Spotify, Discord, Orbital e gli altri: li accendi qui e si collegano ai tasti.", before: configure },
     { target: ".rail button[aria-label=Dispositivo]", title: "Dispositivo", body: "Sfondo, luminosità, salvaschermo, popup del volume, aggiornamenti e backup.", before: configure },

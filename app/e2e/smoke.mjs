@@ -37,6 +37,7 @@ try {
     await click(".tour .btn.primary", "Fine");
     await until("la guida chiusa", () => run("document.querySelector('.tour') === null"));
     await see("la guida segnata come vista", (s) => s.tour_seen === true);
+    await until("la colonna di nuovo ridotta", () => run("document.querySelector('.side-handle') !== null"));
     step("la guida al primo avvio si percorre e non torna");
 
     const before = now.keys[0].title;
@@ -60,13 +61,14 @@ try {
     step("pagine e cartelle");
 
     // il catalogo sta a destra; cliccando un tasto si apre il suo menu, con le righe dei gesti
-    await run("document.querySelector('.side-handle')?.click()"); // la guida l'ha già aperto
+    await click(".side-handle");
     await shown("Flusso di azioni");
     // con «Modifica» spenta (com'è all'avvio) un clic sul tasto lo preme davvero: si accende prima
     await click(".path .btn.edit");
     await until("la scritta di Modifica", () => run("document.querySelector('.edit-flag') !== null"));
     assert.ok(await run("document.querySelector('.path .anchor [aria-label=Profili]') !== null"), "il profilo si sceglie in cima al palco");
     const pencil = () => run("Math.round(document.querySelector('.path .btn.edit').getBoundingClientRect().right)");
+    await sleep(900); // la colonna appena aperta finisce di muoversi
     const where = await pencil();
     await click(".ctl.key");
     await until("il menu del tasto", () => run("document.querySelector('.pop .slots') !== null"));
