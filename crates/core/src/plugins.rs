@@ -26,6 +26,18 @@ pub enum DiscordOp {
     #[default]
     Mute,
     Deafen,
+    Camera,
+}
+
+impl DiscordOp {
+    /// La scorciatoia che Discord ha già di suo (Windows); la webcam non ne ha.
+    pub fn default_keys(self) -> &'static [&'static str] {
+        match self {
+            DiscordOp::Mute => &["Ctrl", "Shift", "M"],
+            DiscordOp::Deafen => &["Ctrl", "Shift", "D"],
+            DiscordOp::Camera => &[],
+        }
+    }
 }
 
 impl Plugin {

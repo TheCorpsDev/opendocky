@@ -91,7 +91,7 @@ export function PluginsView({ screen }: Props) {
             </ul>
             <h2>Impostazioni</h2>
             {plugin.id === "spotify" && <p className="note">Niente da impostare: funziona con Spotify installato su questo PC, senza accessi.</p>}
-            {plugin.id === "discord" && <DiscordSettings mute={screen.discord_mute} deafen={screen.discord_deafen} />}
+            {plugin.id === "discord" && <DiscordSettings mute={screen.discord_mute} deafen={screen.discord_deafen} camera={screen.discord_camera} />}
             {plugin.id === "orbital" && <OrbitalSettings url={screen.orbital_url} connected={screen.orbital_connected} />}
             {plugin.id === "claude" && <ClaudeSettings />}
             {plugin.id === "windows" && <p className="note">Niente da impostare: ogni azione apre la sua pagina di Windows.</p>}

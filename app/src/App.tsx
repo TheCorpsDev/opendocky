@@ -11,6 +11,7 @@ import { Icons } from "./components/drop";
 import { Popover } from "./components/Popover";
 import { canPut, first, Library, natural, type Slot } from "./components/Library";
 import { Palette, type PaletteItem } from "./components/Palette";
+import { ProfileIcon } from "./components/ProfileIcon";
 import { Profiles } from "./components/Profiles";
 import { Osd } from "./components/Osd";
 import { useUpdate } from "./useUpdate";
@@ -36,15 +37,8 @@ export function App() {
   const [drawer, setDrawer] = useState(false);
   /** Con «Modifica» accesa un controllo si apre per cambiarlo; spenta si usa e basta. */
   const [editing, setEditing] = useState(false);
-  /** La colonna delle azioni è aperta o ridotta a una maniglia. Si ricorda nel file delle impostazioni;
-   * la copia nel browser serve solo a non vederla muoversi all'avvio, prima che arrivi la schermata. */
-  const [side, setSide] = useState(() => {
-    try {
-      return window.localStorage.getItem("opendocky.azioni") !== "chiuse";
-    } catch {
-      return true;
-    }
-  });
+  /** La colonna delle azioni è aperta o ridotta a una maniglia: a ogni avvio parte ridotta. */
+  const [side, setSide] = useState(false);
   /** Sceglie un controllo e apre il suo menu. */
   const pick = (target: Target) => {
     if (!open || selected?.kind !== target.kind || selected.index !== target.index) {
@@ -54,23 +48,7 @@ export function App() {
     setSelected(target);
     setOpen(true);
   };
-  const toggleSide = () => {
-    const next = !side;
-    setSide(next);
-    send({ type: "set_actions_open", on: next }).catch((e) => setError(String(e)));
-    try {
-      window.localStorage.setItem("opendocky.azioni", next ? "aperte" : "chiuse");
-    } catch {
-      /* il file delle impostazioni resta quello che conta */
-    }
-  };
-  // la prima schermata dice come l'hai lasciata; dopo, vale quello che fai tu
-  const sideSynced = useRef(false);
-  useEffect(() => {
-    if (!screen || sideSynced.current) return;
-    sideSynced.current = true;
-    setSide(screen.actions_open);
-  }, [screen]);
+  const toggleSide = () => setSide((open) => !open);
   const [error, setError] = useState("");
   // la scelta segue il controllo spostato, ma solo insieme alla schermata nuova: prima la cornice
   // tornerebbe per un attimo al posto di partenza
@@ -271,7 +249,7 @@ export function App() {
         {screen && (
           <div className="anchor">
             <button type="button" className="btn" aria-label="Profili" aria-expanded={menu === "profiles"} onClick={() => setMenu(menu === "profiles" ? null : "profiles")}>
-              {glyph(profile?.icon ?? (screen.profile === screen.default_profile ? "monitor" : "grid"))}
+              {profile && <ProfileIcon profile={profile} system={screen.profile === screen.default_profile} icons={glyphs} />}
               {profile?.name}
               <Icon name="chevron" />
             </button>
@@ -353,17 +331,17 @@ export function App() {
       </header>
 
       <div className="rail" role="navigation" aria-label="Sezioni">
-        <button type="button" aria-label="Configura" title="Configura" aria-current={view === "configure" ? "page" : undefined} onClick={() => setView("configure")}>
+        <button type="button" aria-label="Configura" data-tip="Configura" aria-current={view === "configure" ? "page" : undefined} onClick={() => setView("configure")}>
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" />
           </svg>
         </button>
-        <button type="button" aria-label="Plugin" title="Plugin" aria-current={view === "plugins" ? "page" : undefined} onClick={() => setView("plugins")}>
+        <button type="button" aria-label="Plugin" data-tip="Plugin" aria-current={view === "plugins" ? "page" : undefined} onClick={() => setView("plugins")}>
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M9 3v5M15 3v5M7 8h10v3a5 5 0 0 1-10 0zM12 16v5" />
           </svg>
         </button>
-        <button type="button" aria-label="Dispositivo" title="Dispositivo" aria-current={view === "device" ? "page" : undefined} onClick={() => setView("device")}>
+        <button type="button" aria-label="Dispositivo" data-tip="Dispositivo" aria-current={view === "device" ? "page" : undefined} onClick={() => setView("device")}>
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M3 7h18v10H3zM7 12h.01M12 12h.01M17 12h.01" />
           </svg>

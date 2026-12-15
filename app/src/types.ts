@@ -21,7 +21,7 @@ export type OrbitalCount = "pull_requests" | "checks" | "dependabot" | "tasks";
 export type Screensaver = { kind: "never" } | { kind: "clock" } | { kind: "image"; image: string } | { kind: "dark" };
 
 export type PluginId = "spotify" | "discord" | "orbital" | "claude" | "windows";
-export type DiscordOp = "mute" | "deafen";
+export type DiscordOp = "mute" | "deafen" | "camera";
 
 export interface Screen {
   profile: string;
@@ -58,6 +58,7 @@ export interface Screen {
   plugins_off: PluginId[];
   discord_mute: string[];
   discord_deafen: string[];
+  discord_camera: string[];
   off_preview: string[];
 }
 

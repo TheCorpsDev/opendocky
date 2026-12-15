@@ -105,19 +105,20 @@ export const CATALOGUE: Group[] = [
     group: "Discord",
     plugin: "discord",
     entries: [
-      { type: "discord", op: "mute", label: "Muto di Discord", name: "Muto", desc: "Preme la scorciatoia scelta nel plugin", icon: "mic", color: "#4752C4" },
-      { type: "discord", op: "deafen", label: "Audio di Discord", name: "Audio", desc: "Non senti più nessuno, e viceversa", icon: "headphones", color: "#4752C4" },
+      { type: "discord", op: "mute", label: "Muto di Discord", name: "Muto", desc: "Preme la scorciatoia di Discord per il microfono", icon: "discordmic", color: "#5865F2" },
+      { type: "discord", op: "deafen", label: "Audio di Discord", name: "Audio", desc: "Non senti più nessuno, e viceversa", icon: "discorddeaf", color: "#5865F2" },
+      { type: "discord", op: "camera", label: "Webcam di Discord", name: "Webcam", desc: "Accende o spegne la webcam, con la scorciatoia scelta nel plugin", icon: "discordcam", color: "#5865F2" },
     ],
   },
   {
     group: "Claude Code",
     plugin: "claude",
-    entries: [{ type: "claude", label: "Sessioni di Claude", desc: "Quante lavorano e quante ti aspettano; premendolo le segni come viste", icon: "spark", color: "#B4532A", lcd: true }],
+    entries: [{ type: "claude", label: "Sessioni di Claude", desc: "Quante lavorano e quante ti aspettano; premendolo le segni come viste", icon: "claude", color: "#C2603C", lcd: true }],
   },
   {
     group: "Orbital",
     plugin: "orbital",
-    entries: [{ type: "orbital", label: "Orbital", desc: "PR aperte, controlli falliti, Dependabot o task; premendolo apre Orbital", icon: "orbit", color: "#2346D6", lcd: true }],
+    entries: [{ type: "orbital", label: "Orbital", desc: "PR aperte, controlli falliti, Dependabot o task; premendolo apre Orbital", icon: "orbital", color: "#2346D6", lcd: true }],
   },
   {
     group: "Mouse",

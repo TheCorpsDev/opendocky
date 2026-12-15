@@ -395,19 +395,96 @@ body {
   background: rgba(255, 107, 107, 0.18);
   color: #ff8a80;
 }
-/* le schede del catalogo hanno tutte la stessa misura, qualunque sia la descrizione */
+/* le schede del catalogo sono basse e tutte uguali, col solo titolo: la descrizione si apre in una
+ * nuvola sopra le altre, senza spostarle */
 .app > aside .items {
-  grid-auto-rows: 88px;
+  grid-auto-rows: 48px;
 }
 .app > aside .item {
+  position: relative;
   height: 100%;
-  overflow: hidden;
 }
-.app > aside .item .in,
-.app > aside .item .id {
+.app > aside .item:hover,
+.app > aside .item:focus-visible {
+  z-index: 6;
+}
+.app > aside .item .in {
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-clamp: 2;
+}
+.app > aside .item .id {
+  display: none;
+}
+/* la nuvola con la descrizione: fissa sulla finestra, così non la taglia lo scorrimento del catalogo */
+.card-tip {
+  position: fixed;
+  z-index: 60;
+  box-sizing: border-box;
+  width: 230px;
+  padding: 10px 12px;
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+  background: var(--panel-2);
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.55);
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--fg);
+  pointer-events: none;
+  animation: bubble 0.16s ease-out backwards;
+}
+@keyframes bubble {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+/* i nomi delle sezioni, nel suggerimento dell'app a destra dell'icona */
+.rail button::after {
+  content: attr(data-tip);
+  position: absolute;
+  top: 50%;
+  left: calc(100% + 12px);
+  z-index: 90;
+  translate: -4px -50%;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line-2);
+  background: #20252f;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.5);
+  color: var(--fg);
+  font: 600 12px/1 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s, translate 0.15s;
+}
+.rail button:hover::after,
+.rail button:focus-visible::after {
+  opacity: 1;
+  translate: 0 -50%;
+  transition-delay: 0.3s;
+}
+
+/* il profilo nel menu in alto: il suo logo, piccolo, al posto dell'icona */
+header .anchor > .btn .pi {
+  width: 22px;
+  height: 22px;
+  margin-left: -4px;
+  border-radius: 6px;
+  background: none;
+  box-shadow: none;
+  color: inherit;
+}
+header .anchor > .btn .pi svg {
+  width: 17px;
+  height: 17px;
+}
+header .anchor > .btn .pi img {
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
 }

@@ -4,20 +4,24 @@ import { useEffect, useState } from "react";
 import { send } from "../commands";
 import { Hotkey } from "./ActionPicker";
 
-/** Le scorciatoie scelte in Discord: il tasto le preme, non sa se si è muti. */
-export function DiscordSettings({ mute, deafen }: { mute: string[]; deafen: string[] }) {
+/** Le scorciatoie di Discord: il tasto le preme, non sa se si è muti. Vuote, vale quella che Discord ha già. */
+export function DiscordSettings({ mute, deafen, camera }: { mute: string[]; deafen: string[]; camera: string[] }) {
   return (
     <>
-      <p className="note">In Discord apri le impostazioni, voce delle assegnazioni dei tasti («Keybinds»), aggiungi muto e audio con due combinazioni libere. Poi scrivi qui le stesse.</p>
+      <p className="note">Di partenza muto e audio usano le scorciatoie che Discord ha già. Se nelle sue impostazioni («Keybinds») ne hai scelte altre, scrivile qui. La webcam in Discord non ne ha: assegnane una e scrivila qui.</p>
       <div className="field">
         <span>Muto</span>
-        <Hotkey placeholder="Nessuna" keys={mute} onChange={(keys) => send({ type: "set_discord", op: "mute", keys })} />
+        <Hotkey placeholder="Ctrl + Maiusc + M" keys={mute} onChange={(keys) => send({ type: "set_discord", op: "mute", keys })} />
       </div>
       <div className="field">
         <span>Audio</span>
-        <Hotkey placeholder="Nessuna" keys={deafen} onChange={(keys) => send({ type: "set_discord", op: "deafen", keys })} />
+        <Hotkey placeholder="Ctrl + Maiusc + D" keys={deafen} onChange={(keys) => send({ type: "set_discord", op: "deafen", keys })} />
       </div>
-      <p className="note">I tasti premono la scorciatoia: non mostrano se sei muto.</p>
+      <div className="field">
+        <span>Webcam</span>
+        <Hotkey placeholder="Nessuna" keys={camera} onChange={(keys) => send({ type: "set_discord", op: "camera", keys })} />
+      </div>
+      <p className="note">I tasti premono la scorciatoia: non mostrano se sei muto o se la webcam è accesa.</p>
     </>
   );
 }

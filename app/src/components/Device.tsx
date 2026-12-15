@@ -250,10 +250,11 @@ export function Device({ screen, motion, selected, onSelect, onPick, onRun, onTu
       "data-selected": on || undefined,
       // le azioni trascinate dal catalogo riconoscono il controllo da qui
       "data-control": `${kind}:${index}`,
-      onClick: (e: { currentTarget: HTMLElement }) => {
+      onClick: (e: { currentTarget: HTMLElement; detail: number }) => {
         onSelect({ kind, index });
-        // tasti e tondi non tengono il cerchio del focus dopo il clic; le manopole sì, per le frecce
-        if (kind !== "knob") e.currentTarget.blur();
+        // il cerchio arancione dura quanto il clic; dopo, tasti e tondi lo lasciano (le manopole no,
+        // per le frecce). Da tastiera (detail 0) il focus resta, per chi naviga con Tab
+        if (kind !== "knob" && e.detail > 0) e.currentTarget.blur();
       },
       onDoubleClick: () => onRun({ kind, index }),
       onDragOver: (e: DragEvent) => e.preventDefault(),

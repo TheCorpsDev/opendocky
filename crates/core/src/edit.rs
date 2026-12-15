@@ -100,7 +100,7 @@ pub enum Command {
     SetOrbital { url: String, key: Option<String> },
     /// Accende o spegne un plugin.
     SetPlugin { plugin: Plugin, on: bool },
-    /// La scorciatoia di Discord per muto o audio; vuota = nessuna.
+    /// La scorciatoia di Discord per muto, audio o webcam; vuota = quella di Discord, se ne ha una.
     SetDiscord { op: DiscordOp, keys: Vec<String> },
     /// L'immagine dei display spenti; `None` = neri.
     SetScreenOffImage { image: Option<String> },

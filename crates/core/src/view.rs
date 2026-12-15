@@ -42,6 +42,7 @@ pub struct Screen {
     pub plugins_off: Vec<String>,
     pub discord_mute: Vec<String>,
     pub discord_deafen: Vec<String>,
+    pub discord_camera: Vec<String>,
     pub page: usize,
     pub pages: usize,
     /// Per ogni pagina i colori dei suoi 6 tasti, in ordine di lettura.
@@ -276,6 +277,7 @@ pub fn screen(library: &Library, nav: &Nav, renderer: &Renderer, dark: bool, lit
         plugins_off: library.settings.plugins_off.iter().cloned().collect(),
         discord_mute: library.settings.discord_mute.clone(),
         discord_deafen: library.settings.discord_deafen.clone(),
+        discord_camera: library.settings.discord_camera.clone(),
         profiles: library
             .profiles
             .iter()
@@ -367,6 +369,7 @@ fn describe(profile: &Profile, action: &Action) -> String {
         Action::Claude => "Mostra le sessioni di Claude Code".into(),
         Action::Discord { op: DiscordOp::Mute } => "Discord: muto".into(),
         Action::Discord { op: DiscordOp::Deafen } => "Discord: audio".into(),
+        Action::Discord { op: DiscordOp::Camera } => "Discord: webcam".into(),
         Action::Spotify { op, .. } => match op {
             spotify::Op::Shuffle => "Spotify: casuale",
             spotify::Op::Repeat => "Spotify: ripeti",

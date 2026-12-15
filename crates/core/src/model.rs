@@ -52,11 +52,13 @@ pub struct Settings {
     /// I plugin spenti (`Plugin::id`): senza, sono tutti accesi.
     #[serde(skip_serializing_if = "std::collections::BTreeSet::is_empty")]
     pub plugins_off: std::collections::BTreeSet<String>,
-    /// Le scorciatoie scelte in Discord per muto e audio.
+    /// Le scorciatoie scelte in Discord per muto, audio e webcam; vuota = quella di Discord, se ce l'ha.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub discord_mute: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub discord_deafen: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub discord_camera: Vec<String>,
 }
 
 /// Il salvaschermo scelto. Di partenza non c'è.
@@ -75,7 +77,7 @@ pub enum Screensaver {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { schema: SCHEMA, active_profile: String::new(), profile_order: Vec::new(), default_profile: String::new(), brightness: 80, display_size: 64, sleep_when_locked: true, popup_over_games: false, actions_open: true, screen_off_image: None, check_updates: true, screensaver: Screensaver::Never, screensaver_minutes: 5, orbital_url: String::new(), orbital_key: String::new(), plugins_off: Default::default(), discord_mute: Vec::new(), discord_deafen: Vec::new() }
+        Self { schema: SCHEMA, active_profile: String::new(), profile_order: Vec::new(), default_profile: String::new(), brightness: 80, display_size: 64, sleep_when_locked: true, popup_over_games: false, actions_open: true, screen_off_image: None, check_updates: true, screensaver: Screensaver::Never, screensaver_minutes: 5, orbital_url: String::new(), orbital_key: String::new(), plugins_off: Default::default(), discord_mute: Vec::new(), discord_deafen: Vec::new(), discord_camera: Vec::new() }
     }
 }
 

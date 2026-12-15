@@ -85,6 +85,23 @@ export function Library({ screen, selected, icons, onPut, lit }: Props) {
   const [query, setQuery] = useState("");
   const [zones, setZones] = useState<Zones | null>(null);
   const [put, setPut] = useState("");
+  /** La descrizione della scheda su cui si sosta, in una nuvola. */
+  const [tip, setTip] = useState<{ text: string; left: number; top?: number; bottom?: number } | null>(null);
+  const tipTimer = useRef(0);
+  const hideTip = () => {
+    window.clearTimeout(tipTimer.current);
+    setTip(null);
+  };
+  const showTip = (entry: Entry, card: HTMLElement) => {
+    window.clearTimeout(tipTimer.current);
+    if (!entry.desc) return;
+    tipTimer.current = window.setTimeout(() => {
+      const r = card.getBoundingClientRect();
+      const left = Math.min(Math.max(8, r.left), window.innerWidth - 238);
+      const below = r.bottom + 110 < window.innerHeight;
+      setTip({ text: entry.desc ?? "", left, ...(below ? { top: r.bottom + 6 } : { bottom: window.innerHeight - r.top + 6 }) });
+    }, 280);
+  };
   const [lifted, setLifted] = useState<{ entry: Entry; width: number } | null>(null);
   const list = useRef<HTMLDivElement>(null);
   const ghost = useRef<HTMLDivElement>(null);
@@ -284,7 +301,7 @@ export function Library({ screen, selected, icons, onPut, lit }: Props) {
         </div>
       </div>
 
-      <div className="cats" ref={list}>
+      <div className="cats" ref={list} onScroll={hideTip}>
         {groups.map((g) => (
           <section key={g.group} className="cat" aria-label={g.group}>
             <h4 data-flip={`group:${g.group}`}>
@@ -301,10 +318,18 @@ export function Library({ screen, selected, icons, onPut, lit }: Props) {
                     type="button"
                     data-flip={id}
                     className={`item${put === id ? " put" : ""}${lifted && cardId(lifted.entry) === id ? " away" : ""}`}
-                    title={off ? (entry.type ? "Si mette su un'altra riga" : "Si regola girando una manopola: riga «Rotazione»") : (entry.desc ?? entry.label)}
+                    title={off ? (entry.type ? "Si mette su un'altra riga" : "Si regola girando una manopola: riga «Rotazione»") : undefined}
+                    aria-description={entry.desc}
                     // non «disabled»: si deve poter trascinare lo stesso su un controllo adatto
                     aria-disabled={off || undefined}
-                    onPointerDown={start(entry)}
+                    onPointerDown={(e) => {
+                      hideTip();
+                      start(entry)(e);
+                    }}
+                    onPointerEnter={(e) => e.pointerType === "mouse" && showTip(entry, e.currentTarget)}
+                    onPointerLeave={hideTip}
+                    onFocus={(e) => e.currentTarget.matches(":focus-visible") && showTip(entry, e.currentTarget)}
+                    onBlur={hideTip}
                     onClick={() => {
                       if (!dragged.current && selected && !off) apply(entry, selected, lit);
                     }}
@@ -328,6 +353,12 @@ export function Library({ screen, selected, icons, onPut, lit }: Props) {
           </div>
         )}
       </div>
+
+      {tip && (
+        <div className="card-tip" role="tooltip" style={{ left: tip.left, top: tip.top, bottom: tip.bottom }}>
+          {tip.text}
+        </div>
+      )}
 
       {lifted && (
         <div className="item ghost" ref={ghost} style={{ width: lifted.width }} aria-hidden="true">

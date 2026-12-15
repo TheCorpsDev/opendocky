@@ -111,7 +111,7 @@ function Settings({ action, screen, onChange, onAssign, bare, folders, app, only
       );
     }
     case "discord":
-      return <p className="note">Preme la scorciatoia che hai scelto per Discord, in «Plugin». Il tasto non mostra se sei muto.</p>;
+      return <p className="note">Preme la scorciatoia di Discord (quella di partenza o la tua, scelta in «Plugin»). Il tasto non mostra lo stato.</p>;
     case "claude":
       return (
         <p className="note">

@@ -168,6 +168,9 @@ button.ctl { padding: 0; border: 0; background: none; }
 .kicon img.logo { width: 68%; height: 68%; object-fit: contain; border-radius: 0; }
 .key[data-selected] .glass { box-shadow: 0 0 0 0.14cqw #0a0a0c, 0 0 0 0.55cqw var(--fg), 0 0 2cqw rgba(255,255,255,0.35); }
 .key:focus-visible { outline: 0.4cqw solid var(--accent); outline-offset: 0.5cqw; border-radius: 1.2cqw; }
+/* il cerchio compare mentre il tasto è premuto e se ne va al rilascio */
+.rbtn:active, .knob:active { outline: 0.4cqw solid var(--accent); outline-offset: 0.8cqw; border-radius: 50%; }
+.key:active { outline: 0.4cqw solid var(--accent); outline-offset: 0.5cqw; border-radius: 1.2cqw; }
 
 /* ── Pannello di modifica ──────────────────────────────────────── */
 aside { grid-column: 4; grid-row: 2 / 4; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }

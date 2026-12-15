@@ -285,6 +285,10 @@
    "op": "deafen"
   },
   {
+   "type": "discord",
+   "op": "camera"
+  },
+  {
    "type": "claude"
   },
   {
@@ -863,10 +867,14 @@
   "back",
   "bluetooth",
   "brush",
+  "claude",
   "click",
   "clock",
   "datetime",
   "dclick",
+  "discordcam",
+  "discorddeaf",
+  "discordmic",
   "fclose",
   "fcloseall",
   "flow",
@@ -877,7 +885,6 @@
   "gear",
   "globe",
   "goto",
-  "headphones",
   "heart",
   "laptop",
   "list",
@@ -889,7 +896,7 @@
   "music",
   "next",
   "openapp",
-  "orbit",
+  "orbital",
   "outswitch",
   "pagenext",
   "pageprev",
@@ -911,7 +918,6 @@
   "shortcut",
   "shuffle",
   "sliders",
-  "spark",
   "speaker",
   "speakerx",
   "stopall",
@@ -937,6 +943,7 @@
   "check_updates",
   "dark",
   "default_profile",
+  "discord_camera",
   "discord_deafen",
   "discord_mute",
   "folder_ids",

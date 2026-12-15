@@ -104,6 +104,7 @@ try {
     step("pagine e cartelle");
 
     // il catalogo sta a destra; cliccando un tasto si apre il suo menu, con le righe dei gesti
+    await click(".side-handle");
     await shown("Flusso di azioni");
     // con «Modifica» spenta (com'è all'avvio) un clic sul tasto lo preme davvero: si accende prima
     await click("header .btn.edit");
@@ -121,16 +122,12 @@ try {
     await click("button[aria-label=Configura]");
     step("le viste si aprono senza errori");
 
-    // la colonna delle azioni si riduce a una maniglia e si riapre; lo stato resta nelle impostazioni
+    // la colonna delle azioni si riapre e si riduce di nuovo
     await click(".side-toggle");
     await until("la maniglia", () => run("document.querySelector('.side-handle') !== null"));
-    await see("la colonna ridotta salvata", (s) => s.actions_open === false);
     await click(".side-handle");
     await until("la colonna aperta", () => run("document.querySelector('.side-handle') === null"));
-    await see("la colonna aperta salvata", (s) => s.actions_open === true);
-    await click(".side-toggle");
-    await see("di nuovo ridotta", (s) => s.actions_open === false);
-    step("colonna delle azioni ridotta e ricordata");
+    step("colonna delle azioni aperta e ridotta");
 
     // sfondo a tinta unita: il colore si salva e i tasti liberi lo prendono
     await command({ type: "set_wall", at: now.location, wall: "color:#1E5BD8" });
@@ -171,7 +168,6 @@ try {
   await withApp(async ({ screen }) => {
     const now = await screen();
     assert.deepEqual([now.keys[0].title, now.keys[1].press.type, now.brightness, now.check_updates], ["Prova CI", "password", 35, false]);
-    assert.equal(now.actions_open, false, "la colonna ridotta si ricorda");
     step("chiusa e riaperta, ritrova tutto");
   });
 
