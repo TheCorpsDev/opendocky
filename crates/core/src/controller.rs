@@ -283,6 +283,11 @@ impl Controller {
                 out.push(Out::SaveSettings);
                 out.push(Out::Refresh);
             }
+            Command::SetActionsOpen { on } => {
+                self.library.settings.actions_open = on;
+                out.push(Out::SaveSettings);
+                out.push(Out::Refresh);
+            }
             Command::SetCheckUpdates { on } => {
                 self.library.settings.check_updates = on;
                 out.push(Out::SaveSettings);
@@ -543,6 +548,7 @@ impl Controller {
         match op {
             DiscordOp::Mute => self.library.settings.discord_mute = keys,
             DiscordOp::Deafen => self.library.settings.discord_deafen = keys,
+            DiscordOp::Camera => self.library.settings.discord_camera = keys,
         }
         out.push(Out::SaveSettings);
         out.push(Out::Refresh);
@@ -553,7 +559,11 @@ impl Controller {
         let (keys, what) = match op {
             DiscordOp::Mute => (&self.library.settings.discord_mute, "il muto"),
             DiscordOp::Deafen => (&self.library.settings.discord_deafen, "l'audio"),
+            DiscordOp::Camera => (&self.library.settings.discord_camera, "la webcam"),
         };
+        if keys.is_empty() && !op.default_keys().is_empty() {
+            return Some(Action::Hotkey { keys: op.default_keys().iter().map(|k| (*k).to_string()).collect() });
+        }
         if keys.is_empty() {
             out.push(Out::Log(format!("«Discord» non ha la scorciatoia per {what}\tsi sceglie in «Plugin»")));
             return None;
@@ -1983,6 +1993,27 @@ mod tests {
     }
 
     #[test]
+    fn lo_sfondo_a_tinta_unita_accetta_solo_colori_scritti_bene() {
+        let mut c = Controller::new(crate::example::library());
+        let at = Location { profile: c.nav.profile.clone(), page: 0, folder: None };
+        let set = |c: &mut Controller, wall: &str| c.command(Command::SetWall { at: at.clone(), wall: Some(wall.into()) }, 0).contains(&Out::Redraw);
+        assert!(set(&mut c, "color:#1E5BD8"));
+        assert_eq!(c.nav.wall(&c.library), Some("color:#1E5BD8"));
+        for bad in ["color:", "color:#12345", "color:1E5BD8", "color:#GG0000", "color:#1E5BD8ff"] {
+            assert!(!set(&mut c, bad), "{bad}");
+        }
+        assert_eq!(c.nav.wall(&c.library), Some("color:#1E5BD8"));
+    }
+
+    #[test]
+    fn la_colonna_delle_azioni_si_ricorda() {
+        let mut c = Controller::new(crate::example::library());
+        assert!(c.library.settings.actions_open);
+        let out = c.command(Command::SetActionsOpen { on: false }, 0);
+        assert!(out.contains(&Out::SaveSettings) && !c.library.settings.actions_open);
+    }
+
+    #[test]
     fn sostituendo_restano_solo_i_profili_del_file() {
         let mut c = Controller::new(crate::example::library());
         c.command(Command::NewProfile { name: "Da togliere".into() }, 0);
@@ -2212,24 +2243,32 @@ mod tests {
     #[test]
     fn discord_keys_press_the_shortcut_chosen_in_the_plugin() {
         let mut c = Controller::new(crate::example::library());
-        let mute = Action::Discord { op: DiscordOp::Mute };
-        let out = c.step(mute.clone());
+        let (mute, deafen, camera) = (Action::Discord { op: DiscordOp::Mute }, Action::Discord { op: DiscordOp::Deafen }, Action::Discord { op: DiscordOp::Camera });
+        // muto e audio hanno di partenza le scorciatoie di Discord
+        let keys = |names: &[&str]| Action::Hotkey { keys: names.iter().map(|k| (*k).to_string()).collect() };
+        assert!(c.step(mute.clone()).contains(&Out::RunElsewhere(keys(&["Ctrl", "Shift", "M"]))));
+        assert!(c.step(deafen.clone()).contains(&Out::RunElsewhere(keys(&["Ctrl", "Shift", "D"]))));
+        // la webcam non ne ha: senza, dice dove si sceglie
+        let out = c.step(camera.clone());
         assert!(!out.iter().any(|o| matches!(o, Out::RunElsewhere(_))), "{out:?}");
-        assert!(out.iter().any(|o| matches!(o, Out::Log(line) if line.contains("scorciatoia per il muto"))), "{out:?}");
+        assert!(out.iter().any(|o| matches!(o, Out::Log(line) if line.contains("scorciatoia per la webcam"))), "{out:?}");
         // senza scorciatoia un interruttore non cambia stato
-        let toggle = Action::Toggle { turn_on: Box::new(mute.clone()), turn_off: Box::new(mute.clone()), title: String::new(), icon: None, color: None };
+        let toggle = Action::Toggle { turn_on: Box::new(camera.clone()), turn_off: Box::new(camera.clone()), title: String::new(), icon: None, color: None };
         let id = c.nav.profile.clone();
         c.library.profiles.iter_mut().find(|p| p.id == id).unwrap().pages[0].keys[0] = Some(crate::model::Key { action: toggle, ..Default::default() });
         press(&mut c, 0, 0);
         assert!(!c.lit()[0]);
 
-        let keys: Vec<String> = vec!["ctrl".into(), "shift".into(), "f9".into()];
-        c.command(Command::SetDiscord { op: DiscordOp::Mute, keys: keys.clone() }, 0);
-        let hotkey = Action::Hotkey { keys };
+        // quella scelta nel plugin vince su quella di Discord
+        let mine = vec!["Ctrl".to_string(), "Alt".to_string(), "Shift".to_string(), "M".to_string()];
+        c.command(Command::SetDiscord { op: DiscordOp::Mute, keys: mine.clone() }, 0);
+        let hotkey = Action::Hotkey { keys: mine };
         assert!(c.step(mute.clone()).contains(&Out::RunElsewhere(hotkey.clone())));
-        // l'audio ha la sua, e in un flusso diventa la scorciatoia
-        let out = c.step(Action::Flow { steps: vec![mute.clone(), Action::Discord { op: DiscordOp::Deafen }] });
-        assert!(out.contains(&Out::Flow { steps: vec![hotkey] }), "{out:?}");
+        c.command(Command::SetDiscord { op: DiscordOp::Camera, keys: vec!["F9".into()] }, 0);
+        assert!(c.step(camera.clone()).contains(&Out::RunElsewhere(keys(&["F9"]))));
+        // in un flusso ogni passaggio diventa la sua scorciatoia
+        let out = c.step(Action::Flow { steps: vec![mute.clone(), deafen] });
+        assert!(out.contains(&Out::Flow { steps: vec![hotkey, keys(&["Ctrl", "Shift", "D"])] }), "{out:?}");
 
         c.command(Command::SetPlugin { plugin: Plugin::Discord, on: false }, 0);
         assert!(!c.step(mute).iter().any(|o| matches!(o, Out::RunElsewhere(_))));

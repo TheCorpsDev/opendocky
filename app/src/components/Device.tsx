@@ -105,7 +105,15 @@ function Knob({ onDragged, onNotches, onDoubleClick, move, control, fit, classNa
       className={`${className}${dragging ? " dragging" : ""}`}
       style={style}
       data-lifted={move["data-lifted"]}
-      onClickCapture={move.onClickCapture}
+      onClickCapture={(e) => {
+        // finire un giro trascinando non è un clic: con «Modifica» spenta premerebbe la manopola
+        if (performance.now() - draggedAt.current < 400) {
+          e.preventDefault();
+          e.stopPropagation();
+          return;
+        }
+        move.onClickCapture?.(e);
+      }}
       onDoubleClickCapture={move.onDoubleClickCapture}
       ref={(node) => {
         element.current = node;
@@ -158,7 +166,10 @@ interface Props {
   screen: Screen;
   motion: Motion;
   selected: Target | null;
+  /** Un clic sul controllo: con «Modifica» accesa lo apre, spenta lo preme. */
   onSelect: (target: Target) => void;
+  /** Girando un controllo lo si sceglie, ma non lo si preme mai (anche con «Modifica» spenta). */
+  onPick: (target: Target) => void;
   /** Eseguire il controllo, come toccandolo sul dispositivo. */
   onRun: (target: Target) => void;
   /** Ghiera girata: di quanti punti cambia il valore e di quanti gradi gira. */
@@ -178,7 +189,7 @@ interface Props {
 /** La pagina di una miniatura; `null` = il «+». */
 const pageOf = (place: HTMLElement) => (place.dataset.pageDrop === "new" ? null : Number(place.dataset.pageDrop));
 
-export function Device({ screen, motion, selected, onSelect, onRun, onTurn, level, dials, onDropImage, onSwap, onMoveKey, onOpenPage }: Props) {
+export function Device({ screen, motion, selected, onSelect, onPick, onRun, onTurn, level, dials, onDropImage, onSwap, onMoveKey, onOpenPage }: Props) {
   const pressed = (id: string) => (motion.pressed.has(id) ? " down" : "");
   const lcd = screen.dark && !screen.picture ? 0 : 0.25 + (screen.brightness / 100) * 0.85;
   // cambiando pagina, cartella o profilo i tasti si ribaltano: la faccia è un elemento nuovo
@@ -239,7 +250,12 @@ export function Device({ screen, motion, selected, onSelect, onRun, onTurn, leve
       "data-selected": on || undefined,
       // le azioni trascinate dal catalogo riconoscono il controllo da qui
       "data-control": `${kind}:${index}`,
-      onClick: () => onSelect({ kind, index }),
+      onClick: (e: { currentTarget: HTMLElement; detail: number }) => {
+        onSelect({ kind, index });
+        // il cerchio arancione dura quanto il clic; dopo, tasti e tondi lo lasciano (le manopole no,
+        // per le frecce). Da tastiera (detail 0) il focus resta, per chi naviga con Tab
+        if (kind !== "knob" && e.detail > 0) e.currentTarget.blur();
+      },
       onDoubleClick: () => onRun({ kind, index }),
       onDragOver: (e: DragEvent) => e.preventDefault(),
       onDrop: (e: DragEvent) => {
@@ -289,7 +305,7 @@ export function Device({ screen, motion, selected, onSelect, onRun, onTurn, leve
         // senza un valore da mostrare la ghiera gira libera
         const angle = dial ? SWEEP_START + (percent * SWEEP) / 100 : motion.rotation[i];
         const turn = (points: number, degrees: number) => {
-          onSelect({ kind: "knob", index: i });
+          onPick({ kind: "knob", index: i });
           onTurn(i, points, degrees);
         };
         return (

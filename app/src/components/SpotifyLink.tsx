@@ -22,7 +22,7 @@ export function SpotifyLink({ action, bare, onChange, onAssign }: Props) {
 
   const look = async (link: string) => {
     if (!onAssign) return;
-    setMessage("Chiedo a Spotify…");
+    setMessage("Chiedo a Spotify");
     try {
       const { title, image } = await invoke<{ title: string; image: string | null }>("spotify_look", { link });
       onAssign({ ...action, link }, title, image);
@@ -40,7 +40,7 @@ export function SpotifyLink({ action, bare, onChange, onAssign }: Props) {
 
   return (
     <>
-      <Draft label="Link di Spotify" value={link} placeholder="https://open.spotify.com/playlist/…" onCommit={set} />
+      <Draft label="Link di Spotify" value={link} placeholder="Incolla il link di Spotify" onCommit={set} />
       <button type="button" className="btn" onClick={() => set(LIKED)}>
         Brani che ti piacciono
       </button>

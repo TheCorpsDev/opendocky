@@ -285,11 +285,27 @@
    "op": "deafen"
   },
   {
+   "type": "discord",
+   "op": "camera"
+  },
+  {
    "type": "claude"
   },
   {
    "type": "orbital",
    "show": "pull_requests"
+  },
+  {
+   "type": "orbital",
+   "show": "checks"
+  },
+  {
+   "type": "orbital",
+   "show": "dependabot"
+  },
+  {
+   "type": "orbital",
+   "show": "tasks"
   },
   {
    "type": "mouse",
@@ -730,6 +746,10 @@
    "on": true
   },
   {
+   "type": "set_actions_open",
+   "on": false
+  },
+  {
    "type": "set_check_updates",
    "on": true
   },
@@ -858,11 +878,17 @@
   "apps",
   "back",
   "bluetooth",
+  "box",
+  "branch",
   "brush",
+  "claude",
   "click",
   "clock",
   "datetime",
   "dclick",
+  "discordcam",
+  "discorddeaf",
+  "discordmic",
   "fclose",
   "fcloseall",
   "flow",
@@ -873,7 +899,6 @@
   "gear",
   "globe",
   "goto",
-  "headphones",
   "heart",
   "laptop",
   "list",
@@ -885,7 +910,6 @@
   "music",
   "next",
   "openapp",
-  "orbit",
   "outswitch",
   "pagenext",
   "pageprev",
@@ -907,7 +931,6 @@
   "shortcut",
   "shuffle",
   "sliders",
-  "spark",
   "speaker",
   "speakerx",
   "stopall",
@@ -925,6 +948,7 @@
   "wmin"
  ],
  "screen": [
+  "actions_open",
   "brightness",
   "buttons",
   "can_redo",
@@ -932,6 +956,7 @@
   "check_updates",
   "dark",
   "default_profile",
+  "discord_camera",
   "discord_deafen",
   "discord_mute",
   "folder_ids",

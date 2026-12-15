@@ -5,7 +5,7 @@
 Un configuratore open source per l'**Ajazz AKP03E** (6 tasti LCD, 3 tasti tondi, 3 manopole), pensato per
 sostituire il software del produttore. Solo Windows.
 
-![La finestra principale: il dispositivo al centro, i profili a sinistra, le impostazioni del tasto a destra](docs/img/configure.png)
+![La finestra principale: il dispositivo al centro, il catalogo delle azioni a destra e un menu che si apre sul tasto](docs/img/configure.png)
 
 *Le immagini mostrano i profili di esempio inclusi nell'app, senza dispositivo collegato.*
 
@@ -47,7 +47,7 @@ solo).
 
 ![Aspetto di un tasto: titolo, colore, immagine e icone](docs/img/appearance.png)
 
-Si può anche dividere un'immagine sola sui sei tasti.
+Si può anche dividere un'immagine sola sui sei tasti, o dipingerli tutti con un solo colore.
 
 ![Uno sfondo unico sui sei tasti](docs/img/wallpaper.png)
 

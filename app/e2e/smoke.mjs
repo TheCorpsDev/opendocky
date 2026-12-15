@@ -103,15 +103,42 @@ try {
     await see("la pagina", (s) => s.folders.length === 0);
     step("pagine e cartelle");
 
-    await click(".ctl.key");
-    await click("[role=tab]", "Azioni");
+    // il catalogo sta a destra; cliccando un tasto si apre il suo menu, con le righe dei gesti
+    await click(".side-handle");
     await shown("Flusso di azioni");
-    await click("[role=tab]", "Proprietà");
+    // con «Modifica» spenta (com'è all'avvio) un clic sul tasto lo preme davvero: si accende prima
+    await click(".path .btn.edit");
+    await click(".ctl.key");
+    await until("il menu del tasto", () => run("document.querySelector('.pop .slots') !== null"));
     await click("button[aria-label=Dispositivo]");
-    await shown("Aggiornamenti");
-    await shown("Copie dei profili");
+    await click(".menu-view .pick", "Aggiornamenti");
+    await shown("Controlla da solo");
+    await click(".menu-view .pick", "Backup");
+    await shown("Esporta tutti i profili");
+    await click(".menu-view .pick", "Informazioni");
+    await shown("AKP03E rev. 2");
+    await click("button[aria-label=Plugin]");
+    await shown("Aggiungono azioni al catalogo");
     await click("button[aria-label=Configura]");
     step("le viste si aprono senza errori");
+
+    // la colonna delle azioni si riapre e si riduce di nuovo
+    await click(".side-toggle");
+    await until("la maniglia", () => run("document.querySelector('.side-handle') !== null"));
+    await click(".side-handle");
+    await until("la colonna aperta", () => run("document.querySelector('.side-handle') === null"));
+    step("colonna delle azioni aperta e ridotta");
+
+    // sfondo a tinta unita: il colore si salva e i tasti liberi lo prendono
+    await command({ type: "set_wall", at: now.location, wall: "color:#1E5BD8" });
+    await see("lo sfondo a tinta unita", (s) => s.wall === "color:#1E5BD8");
+    // un colore scritto male non cambia lo sfondo
+    await command({ type: "set_wall", at: now.location, wall: "color:blu" });
+    await sleep(500);
+    assert.equal((await screen()).wall, "color:#1E5BD8");
+    await command({ type: "set_wall", at: now.location, wall: null });
+    await see("senza sfondo", (s) => s.wall === null);
+    step("sfondo a tinta unita");
 
     const sealed = await invoke("seal_secret", { plain: "segreto-di-prova" });
     assert.ok(sealed && !sealed.includes("segreto-di-prova"), "la password è cifrata");

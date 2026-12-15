@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { useEffect, useId, useRef, useState, type PointerEvent } from "react";
 import { HexColorInput, HexColorPicker } from "react-colorful";
 
 /** Quanto spesso si manda il colore mentre si trascina: ogni invio salva e ridisegna. */
@@ -17,17 +17,18 @@ interface Props {
 /** Un colore a piacere, al posto della finestrella di Windows. */
 export function ColorPicker({ value, custom, onChange, logo }: Props) {
   const [open, setOpen] = useState(false);
+  const id = useId();
   return (
     <>
       <button
         type="button"
         className={`other${custom ? " on" : ""}`}
-        popoverTarget="color-picker"
+        popoverTarget={id}
         aria-label="Altro colore"
         title="Altro colore"
         style={custom ? { background: value } : undefined}
       />
-      <div id="color-picker" popover="auto" className="color-picker" onToggle={(e) => setOpen(e.newState === "open")}>
+      <div id={id} popover="auto" className="color-picker" onToggle={(e) => setOpen(e.newState === "open")}>
         {open && <Panel value={value} onChange={onChange} logo={logo} />}
       </div>
     </>

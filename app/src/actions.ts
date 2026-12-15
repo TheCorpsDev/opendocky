@@ -1,12 +1,15 @@
-import type { Action, DiscordOp, MouseOp, PluginId, Rotate, Screen, SettingsPage, SpotifyOp, WindowOp } from "./types";
+import cameraPicture from "./assets/discord-camera.png";
+import deafenPicture from "./assets/discord-deafen.png";
+import mutePicture from "./assets/discord-mute.png";
+import type { Action, DiscordOp, MouseOp, OrbitalCount, PluginId, Rotate, Screen, SettingsPage, SpotifyOp, WindowOp } from "./types";
 
 export type ActionType = Action["type"];
 
 export interface Entry {
   /** Assente per le voci che si possono solo girare (volume sulle manopole). */
   type?: ActionType;
-  /** Per le azioni sulle finestre, sul mouse, di Spotify e di Discord: ognuna ha la sua voce. */
-  op?: WindowOp | MouseOp | SpotifyOp | DiscordOp;
+  /** Per le azioni sulle finestre, sul mouse, di Spotify, di Discord e di Orbital: ognuna ha la sua voce. */
+  op?: WindowOp | MouseOp | SpotifyOp | DiscordOp | OrbitalCount;
   /** La finestra in primo piano invece di quella dell'app del controllo. */
   front?: boolean;
   /** Per le Impostazioni di Windows: ogni pagina ha la sua voce. */
@@ -19,6 +22,8 @@ export interface Entry {
   cardOnly?: boolean;
   /** Solo per i tasti con il display. */
   lcd?: boolean;
+  /** L'immagine che un tasto senza un aspetto suo prende insieme all'azione. */
+  picture?: string;
   label: string;
   /** Il nome sulla scheda, se diverso da quello nel menu. */
   name?: string;
@@ -105,19 +110,25 @@ export const CATALOGUE: Group[] = [
     group: "Discord",
     plugin: "discord",
     entries: [
-      { type: "discord", op: "mute", label: "Muto di Discord", name: "Muto", desc: "Preme la scorciatoia scelta nel plugin", icon: "mic", color: "#4752C4" },
-      { type: "discord", op: "deafen", label: "Audio di Discord", name: "Audio", desc: "Non senti più nessuno, e viceversa", icon: "headphones", color: "#4752C4" },
+      { type: "discord", op: "mute", label: "Muto di Discord", name: "Muto", desc: "Preme la scorciatoia di Discord per il microfono", icon: "discordmic", color: "#5865F2", picture: mutePicture },
+      { type: "discord", op: "deafen", label: "Audio di Discord", name: "Audio", desc: "Non senti più nessuno, e viceversa", icon: "discorddeaf", color: "#5865F2", picture: deafenPicture },
+      { type: "discord", op: "camera", label: "Webcam di Discord", name: "Webcam", desc: "Accende o spegne la webcam, con la scorciatoia scelta nel plugin", icon: "discordcam", color: "#5865F2", picture: cameraPicture },
     ],
   },
   {
     group: "Claude Code",
     plugin: "claude",
-    entries: [{ type: "claude", label: "Sessioni di Claude", desc: "Quante lavorano e quante ti aspettano; premendolo le segni come viste", icon: "spark", color: "#B4532A", lcd: true }],
+    entries: [{ type: "claude", label: "Sessioni di Claude", desc: "Quante lavorano e quante ti aspettano; premendolo le segni come viste", icon: "claude", color: "#C2603C", lcd: true }],
   },
   {
     group: "Orbital",
     plugin: "orbital",
-    entries: [{ type: "orbital", label: "Orbital", desc: "PR aperte, controlli falliti, Dependabot o task; premendolo apre Orbital", icon: "orbit", color: "#2346D6", lcd: true }],
+    entries: [
+      { type: "orbital", op: "pull_requests", label: "PR aperte di Orbital", name: "PR aperte", desc: "Le pull request aperte, senza quelle di Dependabot; premendolo apre Orbital", icon: "branch", color: "#2346D6", lcd: true },
+      { type: "orbital", op: "checks", label: "Controlli falliti di Orbital", name: "Controlli falliti", desc: "Workflow falliti su main e pull request con i controlli rossi", icon: "shield", color: "#2346D6", lcd: true },
+      { type: "orbital", op: "dependabot", label: "Dependabot di Orbital", name: "Dependabot", desc: "Le pull request di Dependabot aperte", icon: "box", color: "#2346D6", lcd: true },
+      { type: "orbital", op: "tasks", label: "Task di Orbital", name: "Task", desc: "I task da fare e in corso", icon: "list", color: "#2346D6", lcd: true },
+    ],
   },
   {
     group: "Mouse",
@@ -214,6 +225,7 @@ export function entryValue(e: { type?: string; op?: string; front?: boolean; pag
 /** Il valore della voce dell'elenco che corrisponde a un'azione. */
 export function choice(action: Action): string {
   if (action.type === "window") return entryValue(action);
+  if (action.type === "orbital") return `orbital:${action.show}`;
   return action.type === "mouse" || action.type === "open_settings" || action.type === "spotify" || action.type === "discord" ? entryValue(action) : action.type;
 }
 
@@ -233,6 +245,7 @@ export function fresh(value: string, screen: Screen): Action {
   const [kind, op] = value.split(":");
   if (kind === "spotify") return { type: "spotify", op: op as SpotifyOp };
   if (kind === "discord") return { type: "discord", op: op as DiscordOp };
+  if (kind === "orbital" && op) return { type: "orbital", show: op as OrbitalCount };
   if (kind === "open_settings") return { type: "open_settings", page: op as SettingsPage };
   if (kind === "window" || kind === "front") return { type: "window", op: op as WindowOp, path: "", name: "", front: kind === "front" };
   const type = value as ActionType;

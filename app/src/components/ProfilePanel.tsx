@@ -6,6 +6,7 @@ import { send } from "../commands";
 import type { Action, Screen } from "../types";
 import { AppChooser } from "./AppChooser";
 import { Draft } from "./Draft";
+import { Group, Icon, IconGrid, Row, SwitchRow } from "./kit";
 import { ProfileIcon } from "./ProfileIcon";
 
 interface Props {
@@ -15,7 +16,7 @@ interface Props {
   onError: (message: string) => void;
 }
 
-/** Le impostazioni del profilo che si sta guardando, nel riquadro a destra. */
+/** Le impostazioni del profilo che si sta guardando, nella finestra. */
 export function ProfilePanel({ screen, icons, onClose, onError }: Props) {
   const profile = screen.profiles.find((p) => p.id === screen.profile);
   const [sure, setSure] = useState(false);
@@ -45,6 +46,7 @@ export function ProfilePanel({ screen, icons, onClose, onError }: Props) {
     }
   };
   const automatic = !profile.icon && !profile.image;
+  const system = screen.default_profile === profile.id;
 
   return (
     <>
@@ -53,25 +55,26 @@ export function ProfilePanel({ screen, icons, onClose, onError }: Props) {
           <h3>{profile.name}</h3>
           <p className="muted">Impostazioni del profilo</p>
         </div>
-        <button type="button" className="btn" onClick={onClose}>
-          Chiudi
+        <button type="button" className="btn ico" aria-label="Chiudi" title="Chiudi" onClick={onClose}>
+          <Icon name="x" />
         </button>
       </div>
 
-      <div className="field block">
+      <label className="field">
         <span>Nome</span>
         <Draft key={profile.id} label="Nome del profilo" required maxLength={40} value={profile.name} onCommit={(name) => run({ type: "rename_profile", profile: profile.id, name })} />
-      </div>
+      </label>
 
-      <div className="field block">
+      <div className="field">
         <span>Icona</span>
         <div className="profile-look">
-          <ProfileIcon profile={profile} system={screen.default_profile === profile.id} icons={new Map(icons)} />
+          <ProfileIcon profile={profile} system={system} icons={new Map(icons)} />
           <button type="button" className={`btn${automatic ? " on" : ""}`} aria-pressed={automatic} onClick={() => setLook(null, null)}>
             Automatica
           </button>
           <label className={`btn${profile.image ? " on" : ""}`}>
-            Immagine…
+            <Icon name="image" />
+            Scegli un'immagine
             <input
               type="file"
               accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml,image/bmp,.ico"
@@ -83,47 +86,46 @@ export function ProfilePanel({ screen, icons, onClose, onError }: Props) {
             />
           </label>
         </div>
-        <div className="icons">
-          {icons.map(([name, markup]) => (
-            <button key={name} type="button" title={name} aria-label={`Icona ${name}`} className={profile.icon === name ? "on" : ""} onClick={() => setLook(name, null)}>
-              {/* icone integrate nell'app, non provengono dall'esterno */}
-              <svg viewBox="0 0 24 24" dangerouslySetInnerHTML={{ __html: markup }} />
-            </button>
-          ))}
-        </div>
+        <IconGrid icons={icons} chosen={profile.icon} onPick={(name) => setLook(name, null)} />
         <small className="muted">«Automatica» è il logo dell'app che attiva il profilo, se ne ha una.</small>
       </div>
 
-      <div className="field block">
-        <span>Profilo di sistema</span>
-        {screen.default_profile === profile.id ? (
-          <small className="muted">È questo: si usa quando davanti non c'è un'app con un suo profilo, anche riducendola o chiudendola.</small>
-        ) : profile.app ? (
-          <small className="muted">Un profilo che si attiva con un'app non può esserlo.</small>
-        ) : (
-          <button type="button" className="btn" onClick={() => run({ type: "set_default_profile", profile: profile.id })}>
-            Usa questo come profilo di sistema
-          </button>
+      <Group>
+        <Row title="Profilo di sistema" desc={system ? "Si usa quando davanti non c'è un'app con un suo profilo, anche riducendola o chiudendola." : profile.app ? "Un profilo che si attiva con un'app non può esserlo." : "Si usa quando davanti non c'è un'app con un suo profilo."}>
+          {system ? (
+            <span className="chip ok">
+              <Icon name="check" />
+              È questo
+            </span>
+          ) : (
+            !profile.app && (
+              <button type="button" className="btn" onClick={() => run({ type: "set_default_profile", profile: profile.id })}>
+                Usa questo
+              </button>
+            )
+          )}
+        </Row>
+        <Row stack title="Si attiva con" desc={profile.app ? undefined : "Con un'app scelta, il profilo parte ogni volta che la porti davanti. Lasciandola, riducendola o chiudendola si torna a quello di sistema."}>
+          <AppChooser path={profile.app ?? ""} name={profile.app_name ?? ""} onChange={(action: Action) => action.type === "open_app" && setApp(action.path, action.name)} />
+          {profile.app && (
+            <button type="button" className="btn" onClick={() => setApp(null, null)}>
+              <Icon name="x" />
+              Nessuna app
+            </button>
+          )}
+        </Row>
+        {profile.app && (
+          <SwitchRow title="Passa a questo profilo quando l'app è davanti" checked={profile.auto} onChange={(on) => run({ type: "set_profile_auto", profile: profile.id, on })} />
         )}
-      </div>
+      </Group>
 
-      <div className="field block">
-        <span>Si attiva con</span>
-        <AppChooser path={profile.app ?? ""} name={profile.app_name ?? ""} onChange={(action: Action) => action.type === "open_app" && setApp(action.path, action.name)} />
-        {profile.app ? (
-          <button type="button" className="btn" onClick={() => setApp(null, null)}>
-            Nessuna app
-          </button>
-        ) : (
-          <small className="muted">Con un'app scelta, il profilo parte ogni volta che la porti davanti. Lasciandola, riducendola o chiudendola si torna a quello di sistema.</small>
-        )}
-      </div>
-
-      <div className="row">
+      <div className="foot-actions">
         <button type="button" className="btn" onClick={() => run({ type: "duplicate_profile", profile: profile.id })}>
+          <Icon name="copy" />
           Duplica
         </button>
         <button type="button" className="btn" onClick={() => void backup.exportProfiles(profile.name, [profile.id])}>
+          <Icon name="download" />
           Esporta
         </button>
         <button
@@ -137,6 +139,7 @@ export function ProfilePanel({ screen, icons, onClose, onError }: Props) {
             run({ type: "remove_profile", profile: profile.id });
           }}
         >
+          <Icon name="trash" />
           {sure ? "Sicuro? Elimina" : "Elimina"}
         </button>
       </div>

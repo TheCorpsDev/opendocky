@@ -29,12 +29,34 @@ wheelup=caret-double-up wheeldown=caret-double-down pointer=arrows-out-cardinal 
 goto=hash pages=files profiles=user-switch power wmin=minus-square wmax=arrows-out-simple wclose=x-circle wcloseall=stack-minus
 fmin=arrow-square-down fmax=frame-corners fclose=x-square fcloseall=browsers laptop wave=waveform mixer=faders apps=dots-nine
 shield=shield-check datetime=calendar-dots scroll=mouse
+discordmic discorddeaf discordcam claude orbital
 """.split()
 
-# disegni nostri a tratto, che restano com'erano
+def logo(name):
+    """Il tracciato di un logo, dallo stesso file che lo disegna nell'interfaccia."""
+    text = (root / "app/src/components/PluginLogo.tsx").read_text(encoding="utf-8")
+    return re.search(rf'\b{name}: "([^"]+)"', text).group(1)
+
+
+def phosphor(file):
+    svg = (source / f"{file}.svg").read_text(encoding="utf-8")
+    return re.fullmatch(r"\s*<svg [^>]*>(.*)</svg>\s*", svg, re.S).group(1)
+
+
+# il logo di Discord, appena visibile dietro i tasti dei suoi comandi
+MARK = f'<path transform="translate(-0.5 7) scale(1.05)" fill-opacity="0.22" d="{logo("discord")}"/>'
+HEADSET = '<path d="M17.2 6.2a6.3 6.3 0 0 1 0 11.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><rect x="15.6" y="13.2" width="3.6" height="5.8" rx="1.8"/>'
+SLASH = '<mask id="dcm" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><rect width="24" height="24" fill="white" stroke="none"/><path d="M3.5 21.5 21.5 2.5" stroke="black" stroke-width="4.6" fill="none"/></mask>'
+
+# disegni nostri, che restano com'erano: a tratto i primi due, pieni i loghi e quelli di Discord
 OWN = {
     "film": '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/>',
     "double": '<circle cx="8" cy="12" r="4"/><circle cx="16" cy="12" r="4"/>',
+    "claude": f'<g fill="currentColor" stroke="none"><path d="{logo("claude")}"/></g>',
+    "orbital": '<g transform="scale(0.5)" fill="currentColor" stroke="none"><circle cx="24" cy="24" r="19" fill="none" stroke="currentColor" stroke-width="2.5" opacity="0.55"/><circle cx="24" cy="24" r="11.5" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="24" cy="24" r="5.5"/><circle cx="32.8" cy="16.6" r="3.2" fill="#F2B95B"/><circle cx="11.8" cy="38.6" r="3"/></g>',
+    "discordmic": f'<g fill="currentColor" stroke="none">{MARK}<g transform="translate(3.2 1.6) scale(0.07)">{phosphor("microphone")}</g></g>',
+    "discorddeaf": f'<g fill="currentColor" stroke="none">{MARK}<g transform="translate(0.6 2.2) scale(0.0625)">{phosphor("microphone")}</g>{HEADSET}</g>',
+    "discordcam": f'<g fill="currentColor" stroke="none">{MARK}{SLASH}<g mask="url(#dcm)"><rect x="2.5" y="6" width="14" height="12" rx="2.6"/><path d="M17.6 10.4 21.4 8v8l-3.8-2.4z"/></g><path d="M4 21 21 3" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></g>',
 }
 
 

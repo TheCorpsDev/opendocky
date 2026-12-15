@@ -21,7 +21,7 @@ export type OrbitalCount = "pull_requests" | "checks" | "dependabot" | "tasks";
 export type Screensaver = { kind: "never" } | { kind: "clock" } | { kind: "image"; image: string } | { kind: "dark" };
 
 export type PluginId = "spotify" | "discord" | "orbital" | "claude" | "windows";
-export type DiscordOp = "mute" | "deafen";
+export type DiscordOp = "mute" | "deafen" | "camera";
 
 export interface Screen {
   profile: string;
@@ -30,6 +30,8 @@ export interface Screen {
   default_profile: string;
   sleep_when_locked: boolean;
   popup_over_games: boolean;
+  /** La colonna delle azioni a destra è aperta. */
+  actions_open: boolean;
   check_updates: boolean;
   page: number;
   pages: number;
@@ -56,6 +58,7 @@ export interface Screen {
   plugins_off: PluginId[];
   discord_mute: string[];
   discord_deafen: string[];
+  discord_camera: string[];
   off_preview: string[];
 }
 
@@ -180,6 +183,7 @@ export type Command =
   | { type: "move_key"; at: Location; key: number; to: number | null; slot: number | null }
   | { type: "set_wall"; at: Location; wall: string | null }
   | { type: "set_popup_over_games"; on: boolean }
+  | { type: "set_actions_open"; on: boolean }
   | { type: "set_check_updates"; on: boolean }
   | { type: "set_screen_off_image"; image: string | null }
   | { type: "set_screensaver"; screensaver: Screensaver; minutes: number }

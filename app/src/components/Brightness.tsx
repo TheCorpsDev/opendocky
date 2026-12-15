@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from "react";
 
 import { send } from "../commands";
 import { fill } from "../fill";
+import { Icon } from "./kit";
 
-export function Brightness({ value }: { value: number }) {
+export function Brightness({ value, label = true }: { value: number; label?: boolean }) {
   const [shown, setShown] = useState(value);
   const dragging = useRef(false);
   useEffect(() => {
@@ -11,12 +12,18 @@ export function Brightness({ value }: { value: number }) {
   }, [value]);
   return (
     <label className="brightness">
-      Luminosità
+      {label && (
+        <span className="bl">
+          <Icon name="sun" />
+          Luminosità
+        </span>
+      )}
       <input
         type="range"
         min={10}
         max={100}
         value={shown}
+        aria-label="Luminosità"
         style={fill(shown, 10, 100)}
         onPointerDown={() => (dragging.current = true)}
         onPointerUp={() => (dragging.current = false)}

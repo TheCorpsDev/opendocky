@@ -4,6 +4,7 @@ import { useRef } from "react";
 import { send } from "../commands";
 import type { Screensaver } from "../types";
 import { Segments } from "./Appearance";
+import { Group, Icon, MiniScreen, Row, Select } from "./kit";
 
 const MINUTES = [1, 2, 5, 10, 30, 60];
 
@@ -24,27 +25,33 @@ export function ScreensaverSettings({ chosen, minutes, onError }: { chosen: Scre
   };
 
   return (
-    <div className="screen-off">
-      <span>Salvaschermo</span>
-      <Segments
-        options={[
-          ["never", "Mai"],
-          ["clock", "Orologio"],
-          ["emblem", "Emblema"],
-          ["own", "Un'immagine…"],
-          ["dark", "Spento"],
-        ]}
-        value={value}
-        onChange={(next) => {
-          if (next === "own") file.current?.click();
-          else set(next === "emblem" ? { kind: "image", image: "emblem" } : { kind: next });
-        }}
-      />
+    <>
+      <div className="field wide">
+        <span>Cosa mostrare</span>
+        <Segments
+          options={[
+            ["never", "Mai", <MiniScreen kind="never" />],
+            ["clock", "Orologio", <MiniScreen kind="clock" />],
+            ["emblem", "Emblema", <MiniScreen kind="emblem" />],
+            ["own", "Immagine", <MiniScreen kind="image" />],
+            ["dark", "Spento", <MiniScreen kind="dark" />],
+          ]}
+          value={value}
+          onChange={(next) => {
+            if (next === "own") file.current?.click();
+            else set(next === "emblem" ? { kind: "image", image: "emblem" } : { kind: next });
+          }}
+        />
+        <small className="muted">
+          {value === "never" && "I tasti restano sempre come li hai messi."}
+          {value === "own" && "Per cambiare immagine premi di nuovo «Immagine»."}
+          {value === "dark" && "Si vede come con «Spegni i display»."}
+        </small>
+      </div>
       {value !== "never" && (
-        <div className="row field after">
-          <label className="named">
-            Dopo
-            <select value={minutes} onChange={(e) => set(chosen, Number(e.target.value))}>
+        <Group>
+          <Row title="Dopo" desc="Parte quando non tocchi il dispositivo per questo tempo. Mouse e tastiera del PC non contano.">
+            <Select aria-label="Dopo quanto parte" value={minutes} onChange={(e) => set(chosen, Number(e.target.value))}>
               {[...new Set([...MINUTES, minutes])]
                 .sort((a, b) => a - b)
                 .map((m) => (
@@ -52,19 +59,16 @@ export function ScreensaverSettings({ chosen, minutes, onError }: { chosen: Scre
                     {m === 1 ? "1 minuto" : `${m} minuti`}
                   </option>
                 ))}
-            </select>
-          </label>
-          <button type="button" className="btn" onClick={() => send({ type: "try_screensaver" }).catch((e) => onError(String(e)))}>
-            Prova
-          </button>
-        </div>
+            </Select>
+          </Row>
+          <Row title="Provalo adesso" desc="Il primo tocco lo chiude e basta.">
+            <button type="button" className="btn" onClick={() => send({ type: "try_screensaver" }).catch((e) => onError(String(e)))}>
+              <Icon name="play" />
+              Prova
+            </button>
+          </Row>
+        </Group>
       )}
-      <p className="note">
-        {value === "never"
-          ? "I tasti restano sempre come li hai messi."
-          : "Parte quando non tocchi il dispositivo per questo tempo (mouse e tastiera del PC non contano). Il primo tocco lo chiude e basta."}
-        {value === "dark" && " Si vede come con «Spegni i display»."}
-      </p>
       <input
         ref={file}
         type="file"
@@ -75,6 +79,6 @@ export function ScreensaverSettings({ chosen, minutes, onError }: { chosen: Scre
           e.target.value = "";
         }}
       />
-    </div>
+    </>
   );
 }

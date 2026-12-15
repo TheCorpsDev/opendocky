@@ -46,7 +46,12 @@ export function Profiles({ screen, drag, icons, settings, onPick, onOpen, onNew,
                   <span className="pn">{p.name}</span>
                   <span className="pl">{detail}</span>
                 </span>
-                {p.auto && (
+                {system && (
+                  <span className="auto main" title="Il profilo di sistema: si usa quando davanti non c'è un'app con il suo">
+                    Main
+                  </span>
+                )}
+                {p.auto && !system && (
                   <span className="auto" title="Si attiva da solo quando l'app è davanti">
                     Auto
                   </span>
@@ -61,11 +66,11 @@ export function Profiles({ screen, drag, icons, settings, onPick, onOpen, onNew,
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M12 5v14M5 12h14" />
           </svg>
-          Nuovo
+          Nuovo profilo
         </button>
         <button type="button" className="btn" aria-expanded={settings} title="Nome, app che lo attiva, duplica, elimina" onClick={onSettings}>
           {glyph("sliders")}
-          Profilo
+          Impostazioni del profilo
         </button>
       </div>
     </>

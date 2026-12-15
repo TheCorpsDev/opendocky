@@ -3,6 +3,7 @@ import { useRef } from "react";
 
 import { send } from "../commands";
 import { Segments } from "./Appearance";
+import { MiniScreen } from "./kit";
 
 /** Cosa mostrano i 6 display dopo «Spegni i display»: niente, l'emblema o un'immagine propria. */
 export function ScreenOffImage({ chosen, onError }: { chosen: string | null; onError: (message: string) => void }) {
@@ -21,19 +22,21 @@ export function ScreenOffImage({ chosen, onError }: { chosen: string | null; onE
   };
 
   return (
-    <div className="screen-off">
+    <div className="field wide">
       <span>Con «Spegni i display» mostra</span>
       <Segments
         options={[
-          ["none", "Niente"],
-          ["emblem", "Emblema"],
-          ["own", "Un'immagine…"],
+          ["none", "Niente", <MiniScreen kind="dark" />],
+          ["emblem", "Emblema", <MiniScreen kind="emblem" />],
+          ["own", "Un'immagine", <MiniScreen kind="image" />],
         ]}
         value={!chosen ? "none" : own ? "own" : "emblem"}
         onChange={(value) => (value === "own" ? file.current?.click() : set(value === "emblem" ? "emblem" : null))}
       />
-      <p className="note">{own && "Per cambiare immagine premi di nuovo «Un'immagine…». "}
-        L'immagine è divisa sui 6 tasti e li lascia accesi; un tocco riporta i comandi. Con l'interruttore qui sopra attivo, a PC bloccato restano neri.</p>
+      <small className="muted">
+        {own && "Per cambiare immagine premi di nuovo «Un'immagine». "}
+        L'immagine è divisa sui 6 tasti e li lascia accesi; un tocco riporta i comandi. Con l'interruttore qui sopra attivo, a PC bloccato restano neri.
+      </small>
       <input
         ref={file}
         type="file"

@@ -57,7 +57,7 @@ export function Palette({ commands, icons, onClose }: Props) {
       <input
         type="text"
         autoFocus
-        placeholder="Cerca azioni, profili, comandi…"
+        placeholder="Cerca azioni, profili, comandi"
         value={query}
         onChange={(e) => {
           setQuery(e.target.value);

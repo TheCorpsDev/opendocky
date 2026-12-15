@@ -4,12 +4,13 @@ import { putImage } from "../commands";
 import { fill } from "../fill";
 import type { Change, Control, ImageFit, KeyView, Location, Target, TitlePosition } from "../types";
 import { ColorPicker } from "./ColorPicker";
+import { Icon, IconGrid, MiniFit, MiniKey } from "./kit";
 import { Draft } from "./Draft";
 
 /* Colori proposti dal prototipo. */
 export const COLORS = ["#1C2B4A", "#5865F2", "#B20710", "#0B3D2A", "#E8823A", "#C2603C", "#2440C9", "#13502F", "#6B3FA0", "#2B3140", "#C99A2E", "#030304"];
-const POSITIONS: [TitlePosition, string][] = [["top", "Sopra"], ["bottom", "Sotto"], ["hidden", "Nascosto"]];
-const FITS: [ImageFit, string][] = [["contain", "Intera"], ["fill", "Riempi"]];
+const POSITIONS: [TitlePosition, string, React.ReactNode][] = [["top", "Sopra", <MiniKey where="top" />], ["bottom", "Sotto", <MiniKey where="bottom" />], ["hidden", "Nascosto", <MiniKey where="none" />]];
+const FITS: [ImageFit, string, React.ReactNode][] = [["contain", "Intera", <MiniFit fit="contain" />], ["fill", "Riempi", <MiniFit fit="fill" />]];
 
 interface Common {
   at: Location;
@@ -140,12 +141,14 @@ function Title({ value, edit, hint }: { value: string; edit: Common["edit"]; hin
   );
 }
 
-export function Segments<T extends string>({ options, value, onChange }: { options: [T, string][]; value: T; onChange: (value: T) => void }) {
+export function Segments<T extends string>({ options, value, onChange }: { options: [T, string, React.ReactNode?][]; value: T; onChange: (value: T) => void }) {
+  const tiles = options.some((o) => o[2]);
   return (
-    <div className="seg">
-      {options.map(([option, label]) => (
+    <div className={tiles ? "tiles" : "seg"} role="group">
+      {options.map(([option, label, preview]) => (
         <button key={option} type="button" className={value === option ? "on" : ""} aria-pressed={value === option} onClick={() => onChange(option)}>
-          {label}
+          {preview && <span className="pv">{preview}</span>}
+          <span className="lb">{label}</span>
         </button>
       ))}
     </div>
@@ -170,7 +173,8 @@ function ImageField({ at, target, edit, onError, has, hint, children }: Common &
       <span>Immagine tua</span>
       <div className="row">
         <label className="btn">
-          {busy ? "Carico…" : has ? "Cambia…" : "Scegli…"}
+          <Icon name="image" />
+          {busy ? "Carico" : has ? "Cambia immagine" : "Scegli un'immagine"}
           <input
             type="file"
             accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml,image/bmp,.ico"
@@ -183,6 +187,7 @@ function ImageField({ at, target, edit, onError, has, hint, children }: Common &
         </label>
         {has && (
           <button type="button" className="btn" onClick={() => edit({ field: "image", value: null })}>
+            <Icon name="x" />
             Togli
           </button>
         )}
@@ -197,17 +202,7 @@ function Icons({ icons, chosen, none, edit }: { icons: Common["icons"]; chosen: 
   return (
     <div className="field">
       <span>Icona</span>
-      <div className="icons">
-        <button type="button" className={chosen === null ? "on" : ""} onClick={() => edit({ field: "icon", value: null })}>
-          {none}
-        </button>
-        {icons.map(([name, markup]) => (
-          <button key={name} type="button" title={name} aria-label={`Icona ${name}`} className={chosen === name ? "on" : ""} onClick={() => edit({ field: "icon", value: name })}>
-            {/* icone integrate nell'app, non provengono dall'esterno */}
-            <svg viewBox="0 0 24 24" dangerouslySetInnerHTML={{ __html: markup }} />
-          </button>
-        ))}
-      </div>
+      <IconGrid icons={icons} chosen={chosen} none={none} onNone={() => edit({ field: "icon", value: null })} onPick={(name) => edit({ field: "icon", value: name })} />
     </div>
   );
 }

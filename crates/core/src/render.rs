@@ -15,7 +15,7 @@ use resvg::{tiny_skia, usvg};
 
 use crate::{
     icons, import,
-    model::{Action, ImageFit, Key, TitlePosition, WALL_EMBLEM},
+    model::{wall_color, Action, ImageFit, Key, TitlePosition, WALL_EMBLEM},
 };
 use crate::claude::Sessions;
 use crate::orbital::{self, Count, Problem};
@@ -463,7 +463,9 @@ impl Renderer {
         }
         let width = ((3.0 + 2.0 * WALL_GAP.0) * size as f32).ceil() as u32;
         let height = ((2.0 + WALL_GAP.1) * size as f32).ceil() as u32;
-        let canvas = if wall == WALL_EMBLEM {
+        let canvas = if let Some([r, g, b]) = wall_color(wall) {
+            image::RgbaImage::from_pixel(width, height, image::Rgba([r, g, b, 255]))
+        } else if wall == WALL_EMBLEM {
             let tree = usvg::Tree::from_str(EMBLEM, &self.options).ok()?;
             let mut pixmap = tiny_skia::Pixmap::new(width, height)?;
             let scale = (width as f32 / tree.size().width()).max(height as f32 / tree.size().height());
@@ -955,6 +957,19 @@ mod tests {
         let over = r.key(Some(&key), &Overlay { wall: Some((name.clone(), 0)), ..Default::default() }, 64);
         assert_eq!(over.get_pixel(32, 32).0, [200, 0, 0]);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn lo_sfondo_a_tinta_unita_riempie_tutti_i_tasti() {
+        let r = Renderer::new(std::env::temp_dir());
+        for slot in 0..6 {
+            let tile = r.key(None, &Overlay { wall: Some(("color:#1E5BD8".into(), slot)), ..Default::default() }, 64);
+            assert_eq!(tile.get_pixel(1, 1).0, [0x1E, 0x5B, 0xD8], "tasto {slot}");
+            assert_eq!(tile.get_pixel(62, 62).0, [0x1E, 0x5B, 0xD8], "tasto {slot}");
+        }
+        // un colore scritto male non è uno sfondo: il tasto resta come sempre
+        assert_eq!(r.key(None, &Overlay { wall: Some(("color:rosso".into(), 0)), ..Default::default() }, 64).get_pixel(32, 32).0, [0, 0, 0]);
+        assert_eq!(r.wall_swatch("color:#C62828", 3).as_deref(), Some("#C62828"));
     }
 
     #[test]

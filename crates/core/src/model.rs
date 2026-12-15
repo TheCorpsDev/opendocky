@@ -31,6 +31,8 @@ pub struct Settings {
     pub sleep_when_locked: bool,
     /// Mostrare il popup del volume anche con un gioco o un'app a schermo intero.
     pub popup_over_games: bool,
+    /// La colonna delle azioni a destra è aperta (altrimenti resta una maniglia sul bordo).
+    pub actions_open: bool,
     /// Immagine divisa sui 6 tasti a display spenti (`WALL_EMBLEM` o un file di `images`); senza,
     /// restano neri.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -50,11 +52,13 @@ pub struct Settings {
     /// I plugin spenti (`Plugin::id`): senza, sono tutti accesi.
     #[serde(skip_serializing_if = "std::collections::BTreeSet::is_empty")]
     pub plugins_off: std::collections::BTreeSet<String>,
-    /// Le scorciatoie scelte in Discord per muto e audio.
+    /// Le scorciatoie scelte in Discord per muto, audio e webcam; vuota = quella di Discord, se ce l'ha.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub discord_mute: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub discord_deafen: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub discord_camera: Vec<String>,
 }
 
 /// Il salvaschermo scelto. Di partenza non c'è.
@@ -73,7 +77,7 @@ pub enum Screensaver {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { schema: SCHEMA, active_profile: String::new(), profile_order: Vec::new(), default_profile: String::new(), brightness: 80, display_size: 64, sleep_when_locked: true, popup_over_games: false, screen_off_image: None, check_updates: true, screensaver: Screensaver::Never, screensaver_minutes: 5, orbital_url: String::new(), orbital_key: String::new(), plugins_off: Default::default(), discord_mute: Vec::new(), discord_deafen: Vec::new() }
+        Self { schema: SCHEMA, active_profile: String::new(), profile_order: Vec::new(), default_profile: String::new(), brightness: 80, display_size: 64, sleep_when_locked: true, popup_over_games: false, actions_open: true, screen_off_image: None, check_updates: true, screensaver: Screensaver::Never, screensaver_minutes: 5, orbital_url: String::new(), orbital_key: String::new(), plugins_off: Default::default(), discord_mute: Vec::new(), discord_deafen: Vec::new(), discord_camera: Vec::new() }
     }
 }
 
@@ -105,6 +109,19 @@ pub struct Profile {
 
 /// Lo sfondo unico incluso: l'emblema di OpenDocky.
 pub const WALL_EMBLEM: &str = "emblem";
+
+/// Inizio di uno sfondo a tinta unita: `color:#RRGGBB`.
+pub const WALL_COLOR: &str = "color:";
+
+/// Il colore di uno sfondo a tinta unita, se `name` lo è e il colore è scritto bene.
+pub fn wall_color(name: &str) -> Option<[u8; 3]> {
+    let hex = name.strip_prefix(WALL_COLOR)?.strip_prefix('#')?;
+    if hex.len() != 6 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    let channel = |i: usize| u8::from_str_radix(&hex[i..i + 2], 16).ok();
+    Some([channel(0)?, channel(2)?, channel(4)?])
+}
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -624,6 +641,7 @@ mod tests {
         let old = r#"{"schema":1,"active_profile":"musica","default_profile":"windows","brightness":35}"#;
         let settings: Settings = serde_json::from_str(old).unwrap();
         assert!(settings.check_updates);
+        assert!(settings.actions_open);
         assert_eq!((settings.brightness, settings.default_profile.as_str()), (35, "windows"));
     }
 }

@@ -7,7 +7,7 @@ replace the vendor software. Windows only.
 
 > The interface is currently in **Italian**. Labels quoted below are shown with a translation.
 
-![The main window: the device in the middle, profiles on the left, key settings on the right](docs/img/configure.png)
+![The main window: the device in the middle, the action catalogue on the right, and a menu that opens right on the key](docs/img/configure.png)
 
 *Screenshots use the built-in example profiles, without a device plugged in.*
 
@@ -48,7 +48,7 @@ automatically when you choose the app).
 
 ![Appearance of a key: title, colour, image and icons](docs/img/appearance.png)
 
-One picture can also be split across the six keys.
+One picture can also be split across the six keys, or you can paint them all with a single colour.
 
 ![A single wallpaper across the six keys](docs/img/wallpaper.png)
 
