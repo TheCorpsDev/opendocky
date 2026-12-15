@@ -105,7 +105,15 @@ function Knob({ onDragged, onNotches, onDoubleClick, move, control, fit, classNa
       className={`${className}${dragging ? " dragging" : ""}`}
       style={style}
       data-lifted={move["data-lifted"]}
-      onClickCapture={move.onClickCapture}
+      onClickCapture={(e) => {
+        // finire un giro trascinando non è un clic: con «Modifica» spenta premerebbe la manopola
+        if (performance.now() - draggedAt.current < 400) {
+          e.preventDefault();
+          e.stopPropagation();
+          return;
+        }
+        move.onClickCapture?.(e);
+      }}
       onDoubleClickCapture={move.onDoubleClickCapture}
       ref={(node) => {
         element.current = node;
