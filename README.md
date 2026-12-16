@@ -10,7 +10,8 @@ change it in Device › Language.
 
 ![The main window: the device in the middle, the action catalogue on the right, and a menu that opens right on the key](docs/img/configure.png)
 
-*Screenshots use the built-in example profiles, without a device plugged in.*
+*The screenshots show a real setup, without a device plugged in. Personal data is removed and the plug readings are
+example values.*
 
 ## Why
 
@@ -38,7 +39,7 @@ Open apps, files and folders; websites (also in a new window); keyboard shortcut
 passwords encrypted with your Windows account; media keys; mouse clicks and scrolling; window controls;
 sounds with volume, output and repeat; mute, microphone and audio output switching; brightness; pages,
 folders and profiles; clock and page indicator. The catalogue is a column on the right that starts collapsed;
-rest on a card to read what it does.
+rest on a card to read what it does. Each category has its own logo.
 
 ![The action catalogue](docs/img/actions.png)
 
@@ -93,7 +94,10 @@ checks, Dependabot updates or tasks, each with its own card. It needs your Orbit
 **Tapo** keys turn your smart plugs on and off and show their state (and, for the plugs that measure it,
 the watts). The plugin asks for your TP-Link account: the password is stored encrypted on the PC and OpenDocky
 talks to the plugs directly on your home network, without going through the cloud. It drives single plugs
-(P100, P105, P110, P115, P125, TP10), not power strips.
+(P100, P105, P110, P115, P125, TP10), not power strips. A Tapo key can wear one of seventeen colour drawings of
+what the plug feeds: a lamp, a fan, a coffee machine and so on.
+
+![Two Tapo keys, on with their watts, and the drawings to pick from](docs/img/tapo.png)
 
 **Spotify** has its own keys: shuffle (off, on, Smart Shuffle, like Spotify's own button) and repeat, like the current song, jump
 15 seconds back or forward (also on a knob), jump to your playlists, and open a playlist from its share link
@@ -201,8 +205,8 @@ cd app && npm test
 
 `app/src-tauri` accepts `--senza-dispositivo` (don't touch the device) and `--dati <folder>` (use another
 data folder), handy to try changes next to the installed app. On Windows, `node app/e2e/smoke.mjs <exe>`
-drives the built app end to end, and `node app/e2e/screenshots.mjs <exe> docs/img` retakes the pictures
-of this page.
+drives the built app end to end, and `node app/e2e/screenshots.mjs <exe> docs/img` takes a set of pictures
+of it with the example profiles.
 
 ## Credits
 
