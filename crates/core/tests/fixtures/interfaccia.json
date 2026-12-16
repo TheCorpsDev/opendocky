@@ -750,6 +750,10 @@
    "on": false
   },
   {
+   "type": "set_tour_seen",
+   "on": true
+  },
+  {
    "type": "set_check_updates",
    "on": true
   },
@@ -980,6 +984,7 @@
   "screensaver",
   "screensaver_minutes",
   "sleep_when_locked",
+  "tour_seen",
   "wall"
  ],
  "key": [

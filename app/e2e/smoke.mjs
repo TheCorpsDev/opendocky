@@ -4,72 +4,9 @@
 // node app/e2e/smoke.mjs [percorso di opendocky-app.exe]
 // Si lancia a mano, da un terminale non di amministratore: non fa parte dei controlli su GitHub.
 import assert from "node:assert/strict";
-import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-
-const exe = resolve(process.argv[2] ?? join(import.meta.dirname, "../../target/release/opendocky-app.exe"));
-assert.ok(existsSync(exe), `non trovo ${exe}: compila prima l'app (npx tauri build)`);
-const folder = mkdtempSync(join(tmpdir(), "opendocky-prova-"));
-const data = join(folder, "dati");
-const PORT = 9333;
-const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
-
-/** Riprova finché `look` non restituisce qualcosa di vero. */
-async function until(what, look, seconds = 30) {
-  for (let i = 0; i < seconds * 5; i++) {
-    const found = await look().catch(() => null);
-    if (found) return found;
-    await sleep(200);
-  }
-  throw new Error(`dopo ${seconds} secondi ancora niente: ${what}`);
-}
-
-async function withApp(job) {
-  const child = spawn(exe, ["--senza-dispositivo", "--dati", data, "--ridotto"], {
-    env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}`, WEBVIEW2_USER_DATA_FOLDER: join(folder, "webview") },
-  });
-  try {
-    const page = await until("la finestra", async () => (await (await fetch(`http://127.0.0.1:${PORT}/json`)).json()).find((t) => t.type === "page"), 90).catch((problem) => {
-      // per capire dal registro di GitHub se l'app si è chiusa o se è solo la porta a mancare
-      const log = join(data, "opendocky.log");
-      console.error(`app chiusa con codice ${child.exitCode}; registro:\n${existsSync(log) ? readFileSync(log, "utf8") : "nessuno"}`);
-      throw problem;
-    });
-    const socket = new WebSocket(page.webSocketDebuggerUrl);
-    await new Promise((open, fail) => ((socket.onopen = open), (socket.onerror = fail)));
-    const waiting = new Map();
-    const errors = [];
-    let id = 0;
-    socket.onmessage = ({ data: text }) => {
-      const message = JSON.parse(text);
-      if (message.method === "Runtime.exceptionThrown") errors.push(message.params.exceptionDetails.exception?.description ?? message.params.exceptionDetails.text);
-      waiting.get(message.id)?.(message.result);
-    };
-    const call = (method, params = {}) => new Promise((done) => (waiting.set(++id, done), socket.send(JSON.stringify({ id, method, params }))));
-    const run = async (expression) => {
-      const { result, exceptionDetails } = await call("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
-      if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
-      return result.value;
-    };
-    await call("Runtime.enable");
-    const invoke = (name, args = {}) => run(`window.__TAURI_INTERNALS__.invoke(${JSON.stringify(name)}, ${JSON.stringify(args)})`);
-    const screen = async () => (await invoke("snapshot")).screen;
-    const command = (value) => invoke("command", { command: value });
-    const see = (what, check) => until(what, async () => check(await screen()));
-    const click = (selector, text = "") =>
-      until(`un pulsante «${text || selector}»`, () => run(`(() => { const found = [...document.querySelectorAll(${JSON.stringify(selector)})].find(e => e.textContent.trim().startsWith(${JSON.stringify(text)})); found?.click(); return !!found; })()`));
-    const shown = (text) => until(`a schermo «${text}»`, () => run(`document.body.innerText.toLowerCase().includes(${JSON.stringify(text.toLowerCase())})`));
-    await until("la prima schermata", screen);
-    await job({ run, invoke, screen, command, see, click, shown });
-    assert.deepEqual(errors, [], "errori nella finestra");
-    socket.close();
-  } finally {
-    execFileSync("taskkill", ["/PID", String(child.pid), "/T", "/F"], { stdio: "ignore" });
-    await sleep(1500);
-  }
-}
+import { readFileSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { data, folder, sleep, until, withApp } from "./harness.mjs";
 
 const step = (text) => console.log(`ok  ${text}`);
 const key = { kind: "key", index: 0 };
@@ -82,6 +19,26 @@ try {
     assert.ok(now.keys[0].image.startsWith("data:image/png;base64,"), "i tasti sono disegnati");
     await shown("OpenDocky");
     step("parte, crea i profili di esempio e disegna il dispositivo");
+
+    // al primo avvio c'è la guida: si percorre tutta (illumina i pezzi giusti) e a fine corsa non torna
+    assert.equal(now.tour_seen, false, "la guida non è ancora stata vista");
+    await shown("Benvenuto in OpenDocky");
+    await click(".tour .btn.primary", "Avanti");
+    await until("il riflettore sui tasti", () => run("document.querySelector('.tour-hole') !== null"));
+    await click(".tour .btn.primary", "Avanti");
+    await shown("Qui ci sono le azioni");
+    await until("la colonna aperta dalla guida", () => run("document.querySelector('.side-handle') === null"));
+    await click(".tour .btn.primary", "Avanti");
+    await shown("Modifica");
+    await click(".tour .btn.primary", "Avanti");
+    await click(".tour .btn.primary", "Avanti");
+    await click(".tour .btn.primary", "Avanti");
+    await shown("Rivedi la guida");
+    await click(".tour .btn.primary", "Fine");
+    await until("la guida chiusa", () => run("document.querySelector('.tour') === null"));
+    await see("la guida segnata come vista", (s) => s.tour_seen === true);
+    await until("la colonna di nuovo ridotta", () => run("document.querySelector('.side-handle') !== null"));
+    step("la guida al primo avvio si percorre e non torna");
 
     const before = now.keys[0].title;
     await command({ type: "edit", at: now.location, target: key, change: { field: "title", value: "Prova CI" } });
@@ -108,8 +65,15 @@ try {
     await shown("Flusso di azioni");
     // con «Modifica» spenta (com'è all'avvio) un clic sul tasto lo preme davvero: si accende prima
     await click(".path .btn.edit");
+    await until("la scritta di Modifica", () => run("document.querySelector('.edit-flag') !== null"));
+    assert.ok(await run("document.querySelector('.path .anchor [aria-label=Profili]') !== null"), "il profilo si sceglie in cima al palco");
+    const pencil = () => run("Math.round(document.querySelector('.path .btn.edit').getBoundingClientRect().right)");
+    await sleep(900); // la colonna appena aperta finisce di muoversi
+    const where = await pencil();
     await click(".ctl.key");
     await until("il menu del tasto", () => run("document.querySelector('.pop .slots') !== null"));
+    await sleep(900); // il dispositivo si sposta per far posto al menu
+    assert.equal(await pencil(), where, "la matita resta in alto a destra");
     await click("button[aria-label=Dispositivo]");
     await click(".menu-view .pick", "Aggiornamenti");
     await shown("Controlla da solo");

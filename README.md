@@ -22,8 +22,12 @@ version, and you can turn that off.
 
 ### Set up by looking at the device
 
+At the first launch a short guide lights up one part of the window at a time; skip it with Esc, and replay
+it from Device › Information.
+
 The window mirrors the device in real time: pages, folders, presses and knob turns. Changes are applied
-and saved immediately, with undo and redo. Drag actions onto keys, reorder pages and profiles, swap keys,
+and saved immediately, with undo and redo. The pencil at the top right turns editing on: while it is off a click
+presses the key, while it is on (a label above the device says so) it opens the key's menu. Drag actions onto keys, reorder pages and profiles, swap keys,
 drop a key on another page's thumbnail (or on + for a new page, where it takes the first place; rest on a thumbnail to open that page and
 swap with the key you choose), search everything with Ctrl+K.
 
@@ -32,7 +36,8 @@ swap with the key you choose), search everything with Ctrl+K.
 Open apps, files and folders; websites (also in a new window); keyboard shortcuts; type or paste text;
 passwords encrypted with your Windows account; media keys; mouse clicks and scrolling; window controls;
 sounds with volume, output and repeat; mute, microphone and audio output switching; brightness; pages,
-folders and profiles; clock and page indicator.
+folders and profiles; clock and page indicator. The catalogue is a column on the right that starts collapsed;
+rest on a card to read what it does.
 
 ![The action catalogue](docs/img/actions.png)
 
@@ -48,7 +53,8 @@ automatically when you choose the app).
 
 ![Appearance of a key: title, colour, image and icons](docs/img/appearance.png)
 
-One picture can also be split across the six keys, or you can paint them all with a single colour.
+One picture can also be split across the six keys, or you can paint them all with a single colour, from
+Device › Appearance.
 
 ![A single wallpaper across the six keys](docs/img/wallpaper.png)
 
@@ -76,11 +82,12 @@ Spotify, Discord, Orbital, Claude Code and the Windows settings are **plugins**:
 their settings. When a plugin is off its actions leave the catalogue and its keys stay, marked as off. They are
 built into the app, so there is nothing to download.
 
-**Discord** has two keys, mute and deafen, that press a shortcut you choose: add it in Discord (Keybinds) and
-enter the same one in the plugin. The key does not show whether you are muted.
+**Discord** has three keys, mute, deafen and camera. Mute and deafen press Discord's own shortcuts
+(Ctrl+Shift+M and Ctrl+Shift+D) unless you choose others; the camera has none, so add one in Discord
+(Keybinds) and enter the same one in the plugin. The keys do not show whether you are muted.
 
 Keys can also show **counts from Orbital** (a personal GitHub dashboard): open pull requests, failing
-checks, Dependabot updates or tasks. It needs your Orbital address and a read-only key.
+checks, Dependabot updates or tasks, each with its own card. It needs your Orbital address and a read-only key.
 
 **Spotify** has its own keys: shuffle (off, on, Smart Shuffle, like Spotify's own button) and repeat, like the current song, jump
 15 seconds back or forward (also on a knob), jump to your playlists, and open a playlist from its share link
@@ -187,12 +194,16 @@ cd app && npm test
 ```
 
 `app/src-tauri` accepts `--senza-dispositivo` (don't touch the device) and `--dati <folder>` (use another
-data folder), handy to try changes next to the installed app.
+data folder), handy to try changes next to the installed app. On Windows, `node app/e2e/smoke.mjs <exe>`
+drives the built app end to end, and `node app/e2e/screenshots.mjs <exe> docs/img` retakes the pictures
+of this page.
 
 ## Credits
 
 - [mirajazz](https://github.com/4ndv/mirajazz) (MPL-2.0), the device protocol
 - [Phosphor Icons](https://phosphoricons.com) (MIT), see `assets/phosphor/LICENSE`
+- [Simple Icons](https://simpleicons.org) (CC0) for the Spotify, Discord and Claude logos, which belong to
+  their owners
 - [Tauri](https://tauri.app) and [resvg](https://github.com/linebender/resvg)
 
 Related: [ajazz-mixer](https://github.com/TheCorpsDev/ajazz-mixer) and

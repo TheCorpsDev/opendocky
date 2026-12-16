@@ -32,6 +32,8 @@ pub struct Screen {
     pub popup_over_games: bool,
     /// La colonna delle azioni è aperta.
     pub actions_open: bool,
+    /// La guida al primo avvio è già stata vista.
+    pub tour_seen: bool,
     pub check_updates: bool,
     pub screensaver: Screensaver,
     pub screensaver_minutes: u16,
@@ -269,6 +271,7 @@ pub fn screen(library: &Library, nav: &Nav, renderer: &Renderer, dark: bool, lit
         sleep_when_locked: library.settings.sleep_when_locked,
         popup_over_games: library.settings.popup_over_games,
         actions_open: library.settings.actions_open,
+        tour_seen: library.settings.tour_seen,
         check_updates: library.settings.check_updates,
         screensaver: library.settings.screensaver.clone(),
         screensaver_minutes: library.settings.screensaver_minutes,
@@ -500,8 +503,8 @@ pub fn knob_look(rotate: &Rotate) -> (&'static str, &'static str) {
     match rotate {
         Rotate::VolumeMaster => ("speaker", "#363B49"),
         Rotate::VolumeApp { apps } => match apps.first().map(|a| a.name.to_lowercase()) {
-            Some(a) if a.contains("spotify") => ("music", "#1DB954"),
-            Some(a) if a.contains("discord") => ("chat", "#5865F2"),
+            Some(a) if a.contains("spotify") => ("spotify", "#1DB954"),
+            Some(a) if a.contains("discord") => ("discord", "#5865F2"),
             _ => ("sliders", "#1F6B45"),
         },
         Rotate::Brightness => ("sun", "#8A6A1F"),

@@ -22,9 +22,13 @@ import { useDrag } from "./useDrag";
 import { useTilt } from "./useTilt";
 import { useEngine } from "./useEngine";
 import { Icon } from "./components/kit";
+import { Tour, type TourStep } from "./components/Tour";
 
 export function App() {
   const { screen, status, log, motion, level, dials, turnDial } = useEngine();
+  const [tour, setTour] = useState(false);
+  /** Com'era la colonna delle azioni prima che la guida l'aprisse. */
+  const sideBeforeTour = useRef<boolean | null>(null);
   const [selected, setSelected] = useState<Target | null>(null);
   const [tab, setTab] = useState<Tab>("actions");
   const [icons, setIcons] = useState<[string, string][]>([]);
@@ -130,7 +134,7 @@ export function App() {
   useEffect(() => {
     const away = (event: PointerEvent) => {
       const from = event.target as HTMLElement;
-      if (!from.closest("header .anchor, .veil")) setMenu(null);
+      if (!from.closest("header .anchor, .path .anchor, .veil")) setMenu(null);
       if (!from.closest(".pop, .zones, main [data-control], aside, .veil, dialog, .modal, .palette")) setOpen(false);
     };
     window.addEventListener("pointerdown", away, true);
@@ -251,44 +255,6 @@ export function App() {
           <i />
           {status.message}
         </div>
-        {screen && (
-          <div className="anchor">
-            <button type="button" className="btn" aria-label="Profili" aria-expanded={menu === "profiles"} onClick={() => setMenu(menu === "profiles" ? null : "profiles")}>
-              {profile && <ProfileIcon profile={profile} system={screen.profile === screen.default_profile} icons={glyphs} />}
-              {profile?.name}
-              <Icon name="chevron" />
-            </button>
-            {menu === "profiles" && (
-              <div className="wall-menu drop-menu">
-                <div className="profiles">
-                  <Profiles
-                    screen={screen}
-                    drag={profileDrag}
-                    icons={glyphs}
-                    settings={profileDialog}
-                    onPick={(id) => {
-                      setMenu(null);
-                      go(0, [], id);
-                    }}
-                    onOpen={() => {
-                      setMenu(null);
-                      setProfileDialog(true);
-                    }}
-                    onNew={(name) => {
-                      setMenu(null);
-                      setProfileDialog(true);
-                      send({ type: "new_profile", name }).catch((e) => setError(String(e)));
-                    }}
-                    onSettings={() => {
-                      setMenu(null);
-                      setProfileDialog(true);
-                    }}
-                  />
-                </div>
-              </div>
-            )}
-          </div>
-        )}
         {updates.found?.available && (
           <button type="button" className="btn primary" onClick={() => setView("device")}>
             C'è la versione {updates.found.available}
@@ -344,9 +310,43 @@ export function App() {
         {screen && (
           <>
             <div className="path">
-              <button type="button" onClick={() => go(screen.page, [])}>
-                {profile?.name}
-              </button>
+              {/* il profilo si sceglie qui, dove prima c'era solo il suo nome */}
+              <div className="anchor who">
+                <button type="button" className="btn" aria-label="Profili" aria-expanded={menu === "profiles"} onClick={() => setMenu(menu === "profiles" ? null : "profiles")}>
+                  {profile && <ProfileIcon profile={profile} system={screen.profile === screen.default_profile} icons={glyphs} />}
+                  {profile?.name}
+                  <Icon name="chevron" />
+                </button>
+                {menu === "profiles" && (
+                  <div className="wall-menu drop-menu">
+                    <div className="profiles">
+                      <Profiles
+                        screen={screen}
+                        drag={profileDrag}
+                        icons={glyphs}
+                        settings={profileDialog}
+                        onPick={(id) => {
+                          setMenu(null);
+                          go(0, [], id);
+                        }}
+                        onOpen={() => {
+                          setMenu(null);
+                          setProfileDialog(true);
+                        }}
+                        onNew={(name) => {
+                          setMenu(null);
+                          setProfileDialog(true);
+                          send({ type: "new_profile", name }).catch((e) => setError(String(e)));
+                        }}
+                        onSettings={() => {
+                          setMenu(null);
+                          setProfileDialog(true);
+                        }}
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
               {screen.folders.map((name, i) => (
                 <button key={i} type="button" onClick={() => go(screen.page, screen.folder_ids.slice(0, i + 1))}>
                   › {name}
@@ -368,6 +368,11 @@ export function App() {
             </div>
             <div className="floor" {...tilt}>
               <div className="tilt">
+                {editing && (
+                  <div className="edit-flag" role="status">
+                    Modalità modifica attiva
+                  </div>
+                )}
                 <Device
                   screen={screen}
                   motion={motion}
@@ -527,8 +532,33 @@ export function App() {
 
       {view === "plugins" && screen && <PluginsView screen={screen} />}
 
+      {screen && (tour || !screen.tour_seen) && (
+        <Tour
+          steps={tourSteps(
+            () =>
+              setSide((open) => {
+                sideBeforeTour.current ??= open;
+                return true;
+              }),
+            setView,
+          )}
+          onClose={() => {
+            setTour(false);
+            setView("configure");
+            // la guida rimette la colonna com'era: di partenza è ridotta
+            if (sideBeforeTour.current !== null) setSide(sideBeforeTour.current);
+            sideBeforeTour.current = null;
+            if (!screen.tour_seen) send({ type: "set_tour_seen", on: true }).catch((e) => setError(String(e)));
+          }}
+        />
+      )}
+
       {view === "device" && screen && (
         <DeviceView
+          onTour={() => {
+            setView("configure");
+            setTour(true);
+          }}
           screen={screen}
           updates={updates}
           status={status}
@@ -539,6 +569,20 @@ export function App() {
     </div>
     </Icons.Provider>
   );
+}
+
+/** I passi della guida al primo avvio: ognuno illumina un pezzo dell'app. */
+function tourSteps(openSide: () => void, setView: (view: "configure" | "plugins" | "device") => void): TourStep[] {
+  const configure = () => setView("configure");
+  return [
+    { title: "Benvenuto in OpenDocky", body: "Una guida di un minuto: ti mostro dove sono le cose. Puoi chiuderla quando vuoi con «Salta» o con Esc, e rivederla da Dispositivo.", before: configure },
+    { target: ".device", title: "Questi sono i tuoi tasti", body: "Sei tasti con lo schermo, tre tondi e tre manopole, come sul dispositivo. Per cambiarne uno accendi prima Modifica (la matita): da spenta, un clic lo preme davvero.", before: configure },
+    { target: "aside", title: "Qui ci sono le azioni", body: "Prendi una scheda dal catalogo e trascinala sul tasto che vuoi.", before: () => (configure(), openSide()) },
+    { target: ".path .btn.edit", title: "Modifica", body: "Spenta, un clic preme il tasto davvero. Accesa, lo seleziona per cambiarlo.", before: configure },
+    { target: ".rail button[aria-label=Plugin]", title: "Plugin", body: "Spotify, Discord, Orbital e gli altri: li accendi qui e si collegano ai tasti.", before: configure },
+    { target: ".rail button[aria-label=Dispositivo]", title: "Dispositivo", body: "Sfondo, luminosità, salvaschermo, popup del volume, aggiornamenti e backup.", before: configure },
+    { title: "Pronto", body: "Per ricominciare questa guida: Dispositivo › Informazioni › «Rivedi la guida». Buon divertimento!", before: configure },
+  ];
 }
 
 /** Il dispositivo com'è di fabbrica: tasti spenti, tondi e manopole senza segni né nomi, niente di quello che hai assegnato. */

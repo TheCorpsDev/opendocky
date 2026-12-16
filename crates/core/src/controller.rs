@@ -288,6 +288,11 @@ impl Controller {
                 out.push(Out::SaveSettings);
                 out.push(Out::Refresh);
             }
+            Command::SetTourSeen { on } => {
+                self.library.settings.tour_seen = on;
+                out.push(Out::SaveSettings);
+                out.push(Out::Refresh);
+            }
             Command::SetCheckUpdates { on } => {
                 self.library.settings.check_updates = on;
                 out.push(Out::SaveSettings);
@@ -2003,6 +2008,14 @@ mod tests {
             assert!(!set(&mut c, bad), "{bad}");
         }
         assert_eq!(c.nav.wall(&c.library), Some("color:#1E5BD8"));
+    }
+
+    #[test]
+    fn la_guida_si_vede_solo_la_prima_volta() {
+        let mut c = Controller::new(crate::example::library());
+        assert!(!c.library.settings.tour_seen);
+        let out = c.command(Command::SetTourSeen { on: true }, 0);
+        assert!(out.contains(&Out::SaveSettings) && c.library.settings.tour_seen);
     }
 
     #[test]
