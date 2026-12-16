@@ -407,7 +407,8 @@ body {
 .app > aside .items {
   grid-auto-rows: 48px;
 }
-.app > aside .item {
+/* non la copia che segue il puntatore mentre si trascina: deve restare fissa sulla finestra */
+.app > aside .item:not(.ghost) {
   position: relative;
   height: 100%;
 }
