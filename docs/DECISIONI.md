@@ -23,6 +23,7 @@ raccomandazione del momento, che non è una decisione.
 | — | Obiettivo della prima versione | Parità completa con il software Ajazz (SPECIFICA §0), per poterlo disinstallare | 17 nov 2026 |
 | 9 | Importare i profili dal software Ajazz | **No**, non si fa | 11 dic 2026 |
 | 2 | Licenza di OpenDocky | **MIT** | 14 dic 2026 |
+| — | Prese smart | **Tapo**, con la libreria `tapo` (non ufficiale) ed email e password dell'account TP-Link: comandi in rete locale, password cifrata. Una password rifiutata non si riprova da sola, per non bloccare la presa | 16 dic 2026 |
 | 13 | Repo pubblico o privato | **Pubblico**, ripartendo da una cronologia pulita | 14 dic 2026 |
 
 ## Aperte

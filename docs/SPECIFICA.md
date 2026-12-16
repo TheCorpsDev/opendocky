@@ -87,6 +87,7 @@ Tasto LCD (kind):
   back       torna indietro (primo tasto delle cartelle)
   confirm    va tenuto premuto 1,2 s (es. deploy)
   live       display dinamico: spotify | claude | github | orbital | vps | wud | clock | page
+  tapo       accende, spegne o inverte una presa smart Tapo in rete locale; il tasto mostra stato e watt
   empty      libero
   comuni: titolo, posizione titolo (alto/basso/nascosto), dimensione titolo, colore,
           icona | img (immagine caricata), badge cartella on/off, gesti

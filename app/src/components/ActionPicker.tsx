@@ -113,6 +113,36 @@ function Settings({ action, screen, onChange, onAssign, bare, folders, app, only
     }
     case "discord":
       return <p className="note">{t("Presses the Discord shortcut (the default one or yours, chosen in “Plugins”). The key does not show the state.")}</p>;
+    case "tapo":
+      if (!screen.tapo_plugs.length) return <p className="note">{t("No plugs yet: connect your TP-Link account in “Plugins”, under “Tapo”.")}</p>;
+      return (
+        <>
+          <label className="field">
+            <span>{t("Plug")}</span>
+            <Select value={action.plug} onChange={(e) => onChange({ ...action, plug: e.target.value, name: screen.tapo_plugs.find((p) => p.id === e.target.value)?.name ?? "" })}>
+              <option value="">{t("Choose a plug")}</option>
+              {screen.tapo_plugs.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name || p.model}
+                </option>
+              ))}
+            </Select>
+          </label>
+          <Segments
+            options={[
+              ["toggle", t("On / off")],
+              ["on", t("Turn on")],
+              ["off", t("Turn off")],
+            ]}
+            value={action.op}
+            onChange={(op) => onChange({ ...action, op })}
+          />
+          <label className="check">
+            <input type="checkbox" checked={action.watts} onChange={(e) => onChange({ ...action, watts: e.target.checked })} />
+            <span>{t("Show the watts on the key, if the plug measures them")}</span>
+          </label>
+        </>
+      );
     case "claude":
       return (
         <p className="note">

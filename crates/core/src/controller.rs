@@ -53,6 +53,8 @@ pub enum Out {
     RunElsewhere(Action),
     /// Eseguire i passaggi di un flusso, in ordine.
     Flow { steps: Vec<Action> },
+    /// Accendere o spegnere la presa Tapo con questo id.
+    Tapo { plug: String, op: crate::tapo::TapoOp },
     /// Cambiare un volume o il muto.
     Audio(Audio),
     /// Un livello appena cambiato, da far vedere nella finestra.
@@ -363,6 +365,13 @@ impl Controller {
             }
             Command::SetOrbital { url, key } => self.set_orbital(url, key, &mut out),
             Command::SetPlugin { plugin, on } => self.set_plugin(plugin, on, &mut out),
+            Command::SetTapo { email, password } => self.set_tapo(email, password, &mut out),
+            Command::SetTapoPlugs { plugs } => {
+                self.library.settings.tapo_plugs = plugs;
+                out.push(Out::SaveSettings);
+                // i tasti mostrano il nome delle prese appena trovate
+                out.push(Out::Redraw);
+            }
             Command::SetDiscord { op, keys } => self.set_discord(op, keys, &mut out),
             Command::TryScreensaver => {
                 if self.library.settings.screensaver != Screensaver::Never {
@@ -543,6 +552,57 @@ impl Controller {
         }
         out.push(Out::SaveSettings);
         out.push(Out::Refresh);
+    }
+
+    fn set_tapo(&mut self, email: String, password: Option<String>, out: &mut Vec<Out>) {
+        let settings = &mut self.library.settings;
+        let email = email.trim().to_string();
+        if email.is_empty() {
+            settings.tapo_email.clear();
+            settings.tapo_password.clear();
+            settings.tapo_plugs.clear();
+        } else {
+            // la password di un account non si prova su un altro
+            if email != settings.tapo_email {
+                settings.tapo_password.clear();
+            }
+            settings.tapo_email = email;
+            if let Some(password) = password {
+                settings.tapo_password = password;
+            }
+        }
+        out.push(Out::SaveSettings);
+        out.push(Out::Redraw);
+    }
+
+    /// La presa ha un altro indirizzo da quello salvato.
+    pub fn tapo_moved(&mut self, id: &str, ip: &str) -> Vec<Out> {
+        match self.library.settings.tapo_plugs.iter_mut().find(|plug| plug.id == id && plug.ip != ip) {
+            Some(plug) => {
+                plug.ip = ip.to_string();
+                vec![Out::SaveSettings]
+            }
+            None => Vec::new(),
+        }
+    }
+
+    /// Le prese dei tasti in vista, da leggere; `true` = serve anche il consumo.
+    pub fn tapo_wanted(&self) -> Vec<(String, bool)> {
+        let mut wanted: Vec<(String, bool)> = Vec::new();
+        if !self.plugin_on(Plugin::Tapo) {
+            return wanted;
+        }
+        for key in self.nav.keys(&self.library).into_iter().flatten() {
+            if let Action::Tapo { plug, watts, .. } = &key.action
+                && !plug.is_empty()
+            {
+                match wanted.iter_mut().find(|(id, _)| id == plug) {
+                    Some((_, power)) => *power |= *watts,
+                    None => wanted.push((plug.clone(), *watts)),
+                }
+            }
+        }
+        wanted
     }
 
     fn plugin_on(&self, plugin: Plugin) -> bool {
@@ -1309,6 +1369,16 @@ impl Controller {
                     out.push(Out::Run(action))
                 }
                 Action::Claude => out.push(Out::ClaudeSeen),
+                Action::Tapo { op, ref plug, .. } => {
+                    let settings = &self.library.settings;
+                    if settings.tapo_email.is_empty() || settings.tapo_password.is_empty() {
+                        out.push(Out::Log(tr("Tapo non è collegato: si fa in «Plugin»", "Tapo is not connected: do it in «Plugins»").into()));
+                    } else if !settings.tapo_plugs.iter().any(|known| known.id == *plug) {
+                        out.push(Out::Log(tr("Tapo: la presa di questo tasto non è tra quelle trovate", "Tapo: the plug of this key is not among those found").into()));
+                    } else {
+                        out.push(Out::Tapo { plug: plug.clone(), op });
+                    }
+                }
                 Action::Discord { op } => {
                     if let Some(keys) = self.discord_keys(op, out) {
                         out.push(Out::RunElsewhere(keys));
@@ -1351,6 +1421,34 @@ mod tests {
         let mut out = c.input(Input::Key { index, pressed: true }, now);
         out.extend(c.input(Input::Key { index, pressed: false }, now + 80));
         out
+    }
+
+    #[test]
+    fn a_tapo_key_switches_only_a_found_plug_of_a_connected_account() {
+        use crate::tapo::{Plug, TapoOp};
+        let plug = Plug { id: "AA".into(), name: "Lampada".into(), model: "P115(EU)".into(), ip: "192.168.1.2".into() };
+        let mut c = Controller::new(crate::example::library());
+        let at = Location { profile: c.nav.profile.clone(), page: 0, folder: None };
+        c.command(Command::Edit { at, target: Target::Key(1), change: Change::Action { trigger: Gesture::Tap, action: Action::Tapo { op: TapoOp::Off, plug: "AA".into(), name: "Lampada".into(), watts: true } } }, 0);
+        assert_eq!(c.tapo_wanted(), vec![("AA".to_string(), true)]);
+        let switched = |out: Vec<Out>| out.iter().any(|o| matches!(o, Out::Tapo { .. }));
+        assert!(!switched(press(&mut c, 1, 1000)), "senza account");
+
+        c.command(Command::SetTapo { email: " io@esempio.it ".into(), password: Some("cifrata".into()) }, 0);
+        assert!(!switched(press(&mut c, 1, 2000)), "presa non trovata");
+        c.command(Command::SetTapoPlugs { plugs: vec![plug] }, 0);
+        assert!(press(&mut c, 1, 3000).contains(&Out::Tapo { plug: "AA".into(), op: TapoOp::Off }));
+        assert_eq!(c.tapo_moved("AA", "192.168.1.9"), vec![Out::SaveSettings]);
+        assert!(c.tapo_moved("AA", "192.168.1.9").is_empty());
+
+        // la password di un account non passa a un altro, e senza email si scollega tutto
+        c.command(Command::SetTapo { email: "altro@esempio.it".into(), password: None }, 0);
+        assert!(c.library.settings.tapo_password.is_empty());
+        c.command(Command::SetTapo { email: String::new(), password: None }, 0);
+        assert!(c.library.settings.tapo_plugs.is_empty());
+
+        c.command(Command::SetPlugin { plugin: Plugin::Tapo, on: false }, 0);
+        assert!(c.tapo_wanted().is_empty());
     }
 
     #[test]

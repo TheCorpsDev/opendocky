@@ -21,5 +21,6 @@ pub mod popup;
 pub mod render;
 pub mod spotify;
 pub mod store;
+pub mod tapo;
 pub mod vault;
 pub mod view;

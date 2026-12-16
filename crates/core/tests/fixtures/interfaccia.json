@@ -50,6 +50,13 @@
    "type": "claude"
   },
   {
+   "type": "tapo",
+   "op": "toggle",
+   "plug": "AA-BB-CC-DD-EE-FF",
+   "name": "Lampada",
+   "watts": true
+  },
+  {
    "type": "discord",
    "op": "deafen"
   },
@@ -290,6 +297,13 @@
   },
   {
    "type": "claude"
+  },
+  {
+   "type": "tapo",
+   "op": "toggle",
+   "plug": "",
+   "name": "",
+   "watts": false
   },
   {
    "type": "orbital",
@@ -782,6 +796,22 @@
    "key": "cifrata"
   },
   {
+   "type": "set_tapo",
+   "email": "prova@esempio.it",
+   "password": "cifrata"
+  },
+  {
+   "type": "set_tapo_plugs",
+   "plugs": [
+    {
+     "id": "AA-BB-CC-DD-EE-FF",
+     "name": "Lampada",
+     "model": "P115(EU)",
+     "ip": "192.168.1.20"
+    }
+   ]
+  },
+  {
    "type": "set_plugin",
    "plugin": "claude",
    "on": false
@@ -926,6 +956,7 @@
   "pencil",
   "play",
   "playpause",
+  "plug",
   "pointer",
   "power",
   "prev",
@@ -990,6 +1021,9 @@
   "screensaver",
   "screensaver_minutes",
   "sleep_when_locked",
+  "tapo_connected",
+  "tapo_email",
+  "tapo_plugs",
   "tour_seen",
   "wall"
  ],

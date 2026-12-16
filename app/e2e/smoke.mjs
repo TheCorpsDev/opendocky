@@ -139,6 +139,20 @@ try {
     await see("senza sfondo", (s) => s.wall === null);
     step("sfondo a tinta unita");
 
+    // Tapo con un account e una presa finti, su un indirizzo di questo computer: nessuna presa vera
+    // riceve l'accesso, e il tasto non deve far cadere l'app
+    const fake = await invoke("seal_secret", { plain: "password-finta" });
+    await command({ type: "set_tapo", email: "prova@esempio.it", password: fake });
+    await command({ type: "set_tapo_plugs", plugs: [{ id: "00-00-00-00-00-00", name: "Finta", model: "P115", ip: "127.0.0.1" }] });
+    await see("Tapo collegato", (s) => s.tapo_connected && s.tapo_plugs.length === 1);
+    now = await screen();
+    await command({ type: "edit", at: now.location, target: { kind: "key", index: 2 }, change: { field: "action", value: { trigger: "tap", action: { type: "tapo", op: "toggle", plug: "00-00-00-00-00-00", name: "Finta", watts: true } } } });
+    await see("il tasto della presa", (s) => s.keys[2].press.type === "tapo");
+    await sleep(8000);
+    await command({ type: "set_tapo", email: "", password: null });
+    await see("Tapo scollegato", (s) => !s.tapo_connected && !s.tapo_plugs.length);
+    step("un tasto Tapo con una presa che non c'è");
+
     const sealed = await invoke("seal_secret", { plain: "segreto-di-prova" });
     assert.ok(sealed && !sealed.includes("segreto-di-prova"), "la password è cifrata");
     now = await screen();

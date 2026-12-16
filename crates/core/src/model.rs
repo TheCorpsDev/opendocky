@@ -58,6 +58,14 @@ pub struct Settings {
     /// La sua chiave, cifrata come le password dei tasti.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub orbital_key: String,
+    /// L'account TP-Link delle prese Tapo; la password è cifrata come quelle dei tasti.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub tapo_email: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub tapo_password: String,
+    /// Le prese trovate con l'ultima ricerca.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tapo_plugs: Vec<crate::tapo::Plug>,
     /// I plugin spenti (`Plugin::id`): senza, sono tutti accesi.
     #[serde(skip_serializing_if = "std::collections::BTreeSet::is_empty")]
     pub plugins_off: std::collections::BTreeSet<String>,
@@ -94,7 +102,7 @@ pub enum Screensaver {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { schema: SCHEMA, active_profile: String::new(), profile_order: Vec::new(), default_profile: String::new(), brightness: 80, display_size: 64, sleep_when_locked: true, popup_over_games: false, actions_open: true, tour_seen: false, language: String::new(), screen_off_image: None, check_updates: true, screensaver: Screensaver::Never, screensaver_minutes: 5, orbital_url: String::new(), orbital_key: String::new(), plugins_off: Default::default(), discord_mute: Vec::new(), discord_deafen: Vec::new(), discord_camera: Vec::new() }
+        Self { schema: SCHEMA, active_profile: String::new(), profile_order: Vec::new(), default_profile: String::new(), brightness: 80, display_size: 64, sleep_when_locked: true, popup_over_games: false, actions_open: true, tour_seen: false, language: String::new(), screen_off_image: None, check_updates: true, screensaver: Screensaver::Never, screensaver_minutes: 5, orbital_url: String::new(), orbital_key: String::new(), tapo_email: String::new(), tapo_password: String::new(), tapo_plugs: Vec::new(), plugins_off: Default::default(), discord_mute: Vec::new(), discord_deafen: Vec::new(), discord_camera: Vec::new() }
     }
 }
 
@@ -506,6 +514,20 @@ pub enum Action {
     Orbital {
         #[serde(default)]
         show: crate::orbital::Count,
+    },
+    /// Accende o spegne una presa Tapo; il tasto mostra com'è.
+    Tapo {
+        #[serde(default)]
+        op: crate::tapo::TapoOp,
+        /// Il MAC della presa; vuoto = ancora da scegliere.
+        #[serde(default)]
+        plug: String,
+        /// Il suo nome, per il tasto anche quando non è collegata.
+        #[serde(default)]
+        name: String,
+        /// Sul tasto anche il consumo, per le prese che lo misurano.
+        #[serde(default)]
+        watts: bool,
     },
     OpenUrl {
         url: String,

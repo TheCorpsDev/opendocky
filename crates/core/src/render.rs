@@ -21,6 +21,7 @@ use crate::{
 };
 use crate::claude::Sessions;
 use crate::orbital::{self, Count, Problem};
+use crate::tapo;
 use crate::spotify;
 
 /// Il disegno è su una griglia 64×64, poi scalata alla dimensione richiesta.
@@ -116,6 +117,8 @@ pub struct Renderer {
     time: Mutex<Option<(String, String)>>,
     /// Il brano per i tasti «In ascolto».
     playing: Mutex<Option<NowPlaying>>,
+    /// Cosa si è saputo delle prese Tapo, per MAC.
+    plugs: Mutex<HashMap<String, tapo::Reading>>,
     /// I conteggi per i tasti di Orbital; `None`: non ancora chiesti.
     orbital: Mutex<Option<orbital::Status>>,
     /// Le sessioni di Claude; `None`: Claude Code non è collegato.
@@ -136,7 +139,7 @@ impl Renderer {
             }
         }
         db.set_sans_serif_family("Segoe UI");
-        Self { options, images_dir: images_dir.into(), colors: Mutex::default(), output: Mutex::default(), walls: Mutex::default(), muted: Mutex::default(), time: Mutex::default(), playing: Mutex::default(), orbital: Mutex::default(), claude: Mutex::default(), spotify: Mutex::default() }
+        Self { options, images_dir: images_dir.into(), colors: Mutex::default(), output: Mutex::default(), walls: Mutex::default(), muted: Mutex::default(), time: Mutex::default(), playing: Mutex::default(), orbital: Mutex::default(), claude: Mutex::default(), spotify: Mutex::default(), plugs: Mutex::default() }
     }
 
     /// Immagine `size`×`size` del tasto; `None` è un tasto libero (nero).
@@ -184,6 +187,17 @@ impl Renderer {
         let changed = *current != status;
         *current = status;
         changed
+    }
+
+    /// Segna com'è una presa Tapo. `true` se cambia.
+    pub fn set_tapo(&self, plug: &str, reading: tapo::Reading) -> bool {
+        let mut current = self.plugs.lock().unwrap_or_else(|e| e.into_inner());
+        current.insert(plug.to_string(), reading.clone()) != Some(reading)
+    }
+
+    /// Cambiato l'account: quello che si sapeva delle prese non vale più.
+    pub fn forget_tapo(&self) {
+        self.plugs.lock().unwrap_or_else(|e| e.into_inner()).clear();
     }
 
     /// Segna le sessioni di Claude. `true` se cambia.
@@ -329,6 +343,19 @@ impl Renderer {
         if key.action == Action::Claude && !overlay.off {
             let sessions = *self.claude.lock().unwrap_or_else(|e| e.into_inner());
             s.push_str(&claude_face(sessions, walled));
+            if overlay.folder_badge {
+                s.push_str(&folder_badge());
+            }
+            s.push_str("</svg>");
+            return s;
+        }
+
+        if let Action::Tapo { plug, name, watts, .. } = &key.action
+            && !overlay.off
+        {
+            let reading = self.plugs.lock().unwrap_or_else(|e| e.into_inner()).get(plug).cloned();
+            let title = if key.title.is_empty() { name } else { &key.title };
+            s.push_str(&tapo_face(reading.as_ref(), plug, title, key.icon.as_deref().unwrap_or("plug"), *watts, walled));
             if overlay.folder_badge {
                 s.push_str(&folder_badge());
             }
@@ -748,6 +775,38 @@ fn claude_face(sessions: Option<Sessions>, walled: bool) -> String {
     };
     let value = if number > 99 { "99+".to_string() } else { number.to_string() };
     format!("{}{}{others}{}{}", back(fill), picture(4.0, 4.0, 15.0), text(32, 41, "middle", if number > 99 { 20.0 } else { 27.0 }, "#fff", 700, &value), text(32, 56, "middle", 9.0, "#c9cfdd", 600, label))
+}
+
+/// Il tasto di una presa Tapo: l'icona, il nome e se è accesa (col consumo, se richiesto). Accesa è
+/// verde; senza risposta non mostra uno stato vecchio.
+fn tapo_face(reading: Option<&tapo::Reading>, plug: &str, name: &str, symbol: &str, watts: bool, walled: bool) -> String {
+    let halo = if walled { HALO } else { "" };
+    let text = |y: u32, size: f32, color: &str, weight: u32, value: &str| {
+        format!(r##"<text x="32" y="{y}" text-anchor="middle" font-family="Segoe UI, sans-serif" font-weight="{weight}" font-size="{size}" fill="{color}"{halo}>{}</text>"##, escape(value))
+    };
+    let picture = |symbol: &str, opacity: f32| {
+        let markup = icons::markup(symbol).or_else(|| icons::markup("plug"));
+        markup.map(|markup| format!(r##"<g opacity="{opacity}">{}</g>"##, icon(markup, 20.0, 7.0, 24.0, 1.8))).unwrap_or_default()
+    };
+    let back = |color: &str| if walled { String::new() } else { background(color) };
+    let title = shorten(name);
+    let (fill, symbol, opacity, top, bottom, bright) = match reading {
+        _ if plug.is_empty() => ("#1E2230", symbol, 0.55, "Tapo".to_string(), tr("scegli presa", "choose a plug").to_string(), false),
+        Some(Ok(state)) => {
+            let shown = match state.watts.filter(|_| watts && state.on) {
+                Some(watts) => format!("{watts} W"),
+                None if state.on => tr("Accesa", "On").to_string(),
+                None => tr("Spenta", "Off").to_string(),
+            };
+            if state.on { ("#1D6B45", symbol, 1.0, title, shown, true) } else { ("#1E2230", symbol, 0.55, title, shown, false) }
+        }
+        Some(Err(tapo::Problem::NotConnected)) => ("#1E2230", symbol, 0.55, tr("Collega", "Connect").to_string(), "Tapo".to_string(), false),
+        Some(Err(tapo::Problem::Refused { .. })) => ("#1E2230", "lock", 0.55, tr("Accesso", "Login").to_string(), tr("rifiutato", "refused").to_string(), false),
+        Some(Err(tapo::Problem::Unreachable(_))) => ("#1E2230", symbol, 0.35, title, tr("non risponde", "no answer").to_string(), false),
+        None => ("#1E2230", symbol, 0.55, title, "…".to_string(), false),
+    };
+    let (first, second) = if bright { ("#fff", "#bdf0d4") } else { ("#c9cfdd", "#8b93a7") };
+    format!("{}{}{}{}", back(fill), picture(symbol, opacity), text(45, 9.5, first, 600, &top), text(57, 8.5, second, 400, &bottom))
 }
 
 /// Il tasto di Orbital: l'icona di cosa conta, il numero e due parole. Senza niente da segnalare, una

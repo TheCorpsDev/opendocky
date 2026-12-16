@@ -122,6 +122,11 @@ export const CATALOGUE: Group[] = [
     entries: [{ type: "claude", label: "Claude sessions", desc: "How many are working and how many are waiting for you; press it to mark them seen", icon: "claude", color: "#C2603C", lcd: true }],
   },
   {
+    group: "Tapo",
+    plugin: "tapo",
+    entries: [{ type: "tapo", label: "Tapo plug", name: "Plug", desc: "Turns a Tapo smart plug on or off; the key shows how it is", icon: "plug", color: "#1D6B45", lcd: true }],
+  },
+  {
     group: "Orbital",
     plugin: "orbital",
     entries: [
@@ -259,6 +264,9 @@ export function fresh(value: string, screen: Screen): Action {
       return { type, show: "pull_requests" };
     case "now_playing":
       return { type, cover_only: false };
+    // la presa si sceglie: non se ne indovina una
+    case "tapo":
+      return { type, op: "toggle", plug: "", name: "", watts: false };
     case "open_folder":
       return { type, folder: screen.folder_list[0]?.id ?? "" };
     case "page_goto":

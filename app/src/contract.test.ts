@@ -28,6 +28,7 @@ const ACTIONS: { [K in Action["type"]]: Action & { type: K } } = {
   now_playing: { type: "now_playing", cover_only: true },
   orbital: { type: "orbital", show: "checks" },
   claude: { type: "claude" },
+  tapo: { type: "tapo", op: "toggle", plug: "AA-BB-CC-DD-EE-FF", name: "Lampada", watts: true },
   discord: { type: "discord", op: "deafen" },
   spotify: { type: "spotify", op: "open", link: "spotify:collection:tracks" },
   flow: { type: "flow", steps: [mute, { type: "wait", ms: 500 }] },
@@ -102,6 +103,8 @@ const COMMANDS: { [K in Command["type"]]: Command & { type: K } } = {
   set_screensaver: { type: "set_screensaver", screensaver: { kind: "image", image: "w.png" }, minutes: 5 },
   try_screensaver: { type: "try_screensaver" },
   set_orbital: { type: "set_orbital", url: "https://orbital.esempio.it", key: "cifrata" },
+  set_tapo: { type: "set_tapo", email: "prova@esempio.it", password: "cifrata" },
+  set_tapo_plugs: { type: "set_tapo_plugs", plugs: [{ id: "AA-BB-CC-DD-EE-FF", name: "Lampada", model: "P115(EU)", ip: "192.168.1.20" }] },
   set_plugin: { type: "set_plugin", plugin: "claude", on: false },
   set_discord: { type: "set_discord", op: "mute", keys: ["Ctrl", "Shift", "F9"] },
   remove_profile: { type: "remove_profile", profile: "a" },
@@ -121,7 +124,7 @@ const COMMANDS: { [K in Command["type"]]: Command & { type: K } } = {
 };
 
 // I campi che l'interfaccia legge da quello che manda il motore.
-const SCREEN: Record<keyof Screen, true> = { lang: true, language: true, tour_seen: true, profile: true, profiles: true, default_profile: true, sleep_when_locked: true, popup_over_games: true, actions_open: true, check_updates: true, page: true, pages: true, page_colors: true, wall: true, folders: true, folder_ids: true, location: true, can_undo: true, can_redo: true, keys: true, buttons: true, knobs: true, folder_list: true, brightness: true, dark: true, picture: true, screen_off_image: true, off_preview: true, screensaver: true, screensaver_minutes: true, orbital_url: true, orbital_connected: true, plugins_off: true, discord_mute: true, discord_deafen: true, discord_camera: true };
+const SCREEN: Record<keyof Screen, true> = { lang: true, language: true, tour_seen: true, profile: true, profiles: true, default_profile: true, sleep_when_locked: true, popup_over_games: true, actions_open: true, check_updates: true, page: true, pages: true, page_colors: true, wall: true, folders: true, folder_ids: true, location: true, can_undo: true, can_redo: true, keys: true, buttons: true, knobs: true, folder_list: true, brightness: true, dark: true, picture: true, screen_off_image: true, off_preview: true, screensaver: true, screensaver_minutes: true, orbital_url: true, orbital_connected: true, tapo_email: true, tapo_connected: true, tapo_plugs: true, plugins_off: true, discord_mute: true, discord_deafen: true, discord_camera: true };
 const KEY_VIEW: Record<keyof KeyView, true> = { title: true, image: true, title_position: true, hide_badge: true, icon: true, color: true, has_image: true, image_name: true, image_fit: true, image_size: true, press: true, double: true, hold: true, folder: true, action: true, texts: true };
 const CONTROL: Record<keyof Control, true> = { title: true, icon: true, color: true, color_name: true, image: true, image_tile: true, image_name: true, icon_name: true, press: true, double: true, hold: true, rotate: true, step: true, acceleration: true, popup: true, local: true, action: true, texts: true };
 const PROFILE: Record<keyof ProfileEntry, true> = { id: true, name: true, app: true, app_name: true, auto: true, pages: true, icon: true, image: true };

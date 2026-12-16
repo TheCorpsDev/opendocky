@@ -79,7 +79,7 @@ Folders hold six more keys. Profiles can switch automatically when an app comes 
 
 ![Inside a folder](docs/img/folder.png)
 
-Spotify, Discord, Orbital, Claude Code and the Windows settings are **plugins**: the Plugin section turns them on and off and holds
+Spotify, Discord, Orbital, Claude Code, Tapo and the Windows settings are **plugins**: the Plugin section turns them on and off and holds
 their settings. When a plugin is off its actions leave the catalogue and its keys stay, marked as off. They are
 built into the app, so there is nothing to download.
 
@@ -89,6 +89,11 @@ built into the app, so there is nothing to download.
 
 Keys can also show **counts from Orbital** (a personal GitHub dashboard): open pull requests, failing
 checks, Dependabot updates or tasks, each with its own card. It needs your Orbital address and a read-only key.
+
+**Tapo** keys turn your smart plugs on and off and show their state (and, for the plugs that measure it,
+the watts). The plugin asks for your TP-Link account: the password is stored encrypted on the PC and OpenDocky
+talks to the plugs directly on your home network, without going through the cloud. It drives single plugs
+(P100, P105, P110, P115, P125, TP10), not power strips.
 
 **Spotify** has its own keys: shuffle (off, on, Smart Shuffle, like Spotify's own button) and repeat, like the current song, jump
 15 seconds back or forward (also on a knob), jump to your playlists, and open a playlist from its share link
@@ -205,6 +210,8 @@ of this page.
 - [Phosphor Icons](https://phosphoricons.com) (MIT), see `assets/phosphor/LICENSE`
 - [Simple Icons](https://simpleicons.org) (CC0) for the Spotify, Discord and Claude logos, which belong to
   their owners
+- [tapo](https://github.com/mihai-dinculescu/tapo) (MIT), an unofficial library for TP-Link's Tapo devices; the
+  Tapo name and logo belong to TP-Link
 - [Tauri](https://tauri.app) and [resvg](https://github.com/linebender/resvg)
 
 Related: [ajazz-mixer](https://github.com/TheCorpsDev/ajazz-mixer) and
