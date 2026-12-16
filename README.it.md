@@ -9,7 +9,8 @@ L'interfaccia è in **italiano** e in **inglese**: segue la lingua di Windows e 
 
 ![La finestra principale: il dispositivo al centro, il catalogo delle azioni a destra e un menu che si apre sul tasto](docs/img/configure.png)
 
-*Le immagini mostrano i profili di esempio inclusi nell'app, senza dispositivo collegato.*
+*Le immagini mostrano una configurazione vera, senza dispositivo collegato. I dati personali sono tolti e le
+letture delle prese sono valori di esempio.*
 
 ## Perché
 
@@ -38,7 +39,7 @@ Aprire app, file e cartelle; siti (anche in una finestra nuova); scorciatoie da 
 incollare un testo; password cifrate col tuo account Windows; tasti multimediali; clic e rotella del mouse;
 comandi sulle finestre; suoni con volume, uscita e ripetizione; muto, microfono e cambio dell'uscita audio;
 luminosità; pagine, cartelle e profili; orologio e indicatore di pagina. Il catalogo è una colonna a destra
-che parte ridotta; fermandosi su una scheda si legge cosa fa.
+che parte ridotta; fermandosi su una scheda si legge cosa fa. Ogni categoria ha il suo logo.
 
 ![Il catalogo delle azioni](docs/img/actions.png)
 
@@ -79,7 +80,7 @@ Una cartella contiene altri sei tasti. I profili possono cambiare da soli quando
 
 ![Dentro una cartella](docs/img/folder.png)
 
-Spotify, Discord, Orbital, Claude Code e le Impostazioni di Windows sono **plugin**: nella sezione «Plugin» si accendono, si spengono e si
+Spotify, Discord, Orbital, Claude Code, Tapo e le Impostazioni di Windows sono **plugin**: nella sezione «Plugin» si accendono, si spengono e si
 impostano. Spento un plugin, le sue azioni escono dal catalogo e i suoi tasti restano, segnati «Spento». Sono
 inclusi nell'app: non si scarica niente.
 
@@ -90,6 +91,14 @@ Discord (assegnazioni dei tasti, «Keybinds») e scrivi la stessa nel plugin. I 
 I tasti possono mostrare anche i **conteggi di Orbital** (una dashboard personale per GitHub): pull request
 aperte, controlli falliti, aggiornamenti di Dependabot o task, ognuno con la sua scheda. Servono l'indirizzo del tuo Orbital e una
 chiave di sola lettura.
+
+I tasti **Tapo** accendono e spengono le prese smart e ne mostrano lo stato (e, per le prese che li misurano,
+i watt). Il plugin chiede l'account TP-Link: la password resta cifrata sul PC e OpenDocky parla con le prese
+direttamente nella rete di casa, senza passare dal cloud. Comanda le prese singole (P100, P105, P110, P115,
+P125, TP10), non le ciabatte. Un tasto Tapo può avere uno di diciassette disegni a colori di quello che è
+attaccato alla presa: una lampada, un ventilatore, una macchina del caffè e così via.
+
+![Due tasti Tapo accesi con i loro watt e i disegni da scegliere](docs/img/tapo.png)
 
 **Spotify** ha i suoi tasti: casuale (spenta, casuale, casuale intelligente, come il suo pulsante) e ripeti, «mi piace» al brano in ascolto, la tua sezione playlist,
 15 secondi indietro o avanti (anche su una manopola) e una playlist da aprire col link di «Condividi» (il tasto prende da Spotify nome e copertina, senza accessi). Per il
@@ -202,6 +211,8 @@ dati), utili per provare modifiche accanto a quella installata.
 - [mirajazz](https://github.com/4ndv/mirajazz) (MPL-2.0), il protocollo del dispositivo
 - [Simple Icons](https://simpleicons.org) (CC0) per i loghi di Spotify, Discord e Claude, che restano dei
   rispettivi proprietari
+- [tapo](https://github.com/mihai-dinculescu/tapo) (MIT), libreria non ufficiale per i dispositivi Tapo di TP-Link;
+  il nome e il logo Tapo sono di TP-Link
 - [Phosphor Icons](https://phosphoricons.com) (MIT), vedi `assets/phosphor/LICENSE`
 - [Tauri](https://tauri.app) e [resvg](https://github.com/linebender/resvg)
 
