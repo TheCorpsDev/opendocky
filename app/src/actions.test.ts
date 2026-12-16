@@ -37,6 +37,10 @@ describe("catalogo", () => {
   });
 });
 
+test("ogni gruppo ha il suo logo, anche nei risultati di una ricerca", () => {
+  for (const group of [...CATALOGUE, ...search("a")]) expect(group.plugin ?? group.icon, group.group).toBeTruthy();
+});
+
 describe("dove si può mettere un'azione", () => {
   const entry = (id: string) => entries.find((e) => cardId(e) === id)!;
 
