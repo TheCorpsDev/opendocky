@@ -2,7 +2,9 @@ import { Icon } from "./kit";
 import { useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { createPortal, flushSync } from "react-dom";
 
-import { catalogue, entryValue, type Entry } from "../actions";
+import { catalogue, entryValue, type Entry, type Group } from "../actions";
+import { PLUGINS } from "../plugins";
+import { PluginLogo } from "./PluginLogo";
 import type { Gesture, Screen, Target, PluginId } from "../types";
 import type { Into } from "./drop";
 import { t } from "../i18n";
@@ -48,7 +50,7 @@ const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matche
 export function search(query: string, off: PluginId[] = [], withDesc = true) {
   const words = plain(query).split(/\s+/).filter(Boolean);
   return catalogue(off).map((g) => ({
-    group: g.group,
+    ...g,
     entries: g.entries.filter((e) => {
       const shown = t(e.name ?? e.label);
       const text = plain(withDesc ? `${shown} ${t(e.label)} ${e.desc ? t(e.desc) : ""} ${t(g.group)}` : shown);
@@ -311,6 +313,7 @@ export function Library({ screen, selected, icons, onPut, lit }: Props) {
         {groups.map((g) => (
           <section key={g.group} className="cat" aria-label={t(g.group)}>
             <h4 data-flip={`group:${g.group}`}>
+              <GroupLogo group={g} icons={icons} />
               {t(g.group)}
               <span>{g.entries.length}</span>
             </h4>
@@ -374,6 +377,23 @@ export function Library({ screen, selected, icons, onPut, lit }: Props) {
 
       {zones && createPortal(<ZonePills zones={zones} screen={screen} />, document.body)}
     </div>
+  );
+}
+
+/** Il riquadro accanto al titolo di un gruppo: il logo del plugin, o un'icona su fondo grigio. */
+function GroupLogo({ group, icons }: { group: Group; icons: Map<string, string> }) {
+  const plugin = PLUGINS.find((p) => p.id === group.plugin);
+  if (plugin)
+    return (
+      <span className="pic mini" style={{ background: plugin.color }}>
+        <PluginLogo id={plugin.id} />
+      </span>
+    );
+  return (
+    <span className="pic mini plain">
+      {/* icone integrate nell'app, non provengono dall'esterno */}
+      <svg viewBox="0 0 24 24" aria-hidden="true" dangerouslySetInnerHTML={{ __html: icons.get(group.icon ?? "") ?? "" }} />
+    </span>
   );
 }
 

@@ -218,7 +218,8 @@ aside { grid-column: 4; grid-row: 2 / 4; display: flex; flex-direction: column; 
 @keyframes arrive { from { opacity: 0; translate: 0 5px; } }
 .cats { display: flex; flex-direction: column; gap: 18px; }
 .cats .none { margin: 0; text-align: center; }
-.cat h4 { display: flex; justify-content: space-between; margin: 0 0 8px; font: 600 11px/1 var(--display); letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+.cat h4 { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font: 600 11px/1 var(--display); letter-spacing: 0.14em; text-transform: uppercase; color: var(--faint); }
+.cat h4 > span:last-child { margin-left: auto; }
 .items { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
 .item { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 9px; align-items: center; padding: 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel-2); text-align: left; cursor: grab; touch-action: none; transition: border-color 0.15s, transform 0.15s, opacity 0.2s; }
 .item:hover { border-color: var(--line-2); transform: translateY(-1px); }
@@ -530,6 +531,13 @@ dialog.ask::backdrop { background: rgba(5, 6, 9, 0.6); backdrop-filter: blur(3px
 .pic.big svg.brand.spotify { width: 40px; height: 40px; }
 .pic svg.brand.orbital { width: 32px; height: 32px; }
 .pic.big svg.brand.orbital { width: 48px; height: 48px; }
+/* il logo piccolo nel titolo di un gruppo di azioni */
+.cat h4 .pic.mini { width: 20px; height: 20px; border-radius: 6px; }
+.cat h4 .pic.mini svg { width: 14px; height: 14px; stroke-width: 1.8; }
+.cat h4 .pic.mini svg.brand { width: 13px; height: 13px; }
+.cat h4 .pic.mini svg.brand.spotify { width: 15px; height: 15px; }
+.cat h4 .pic.mini svg.brand.orbital { width: 17px; height: 17px; }
+.cat h4 .pic.plain { background: var(--panel-2); color: var(--muted); }
 .pcard b { display: block; font-size: 13.5px; }
 .pcard small { display: block; margin-top: 2px; font-size: 12px; line-height: 1.35; color: var(--muted); }
 .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }

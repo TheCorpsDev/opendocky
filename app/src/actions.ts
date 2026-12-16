@@ -54,14 +54,17 @@ export const turnable = (e: Entry) => e.type !== "spotify" || e.op === "forward"
 
 export interface Group {
   group: Msg;
-  /** Il plugin che porta queste azioni: spento, escono dal catalogo. */
+  /** Il plugin che porta queste azioni: spento, escono dal catalogo. Il suo logo va nel titolo. */
   plugin?: PluginId;
+  /** Senza plugin, l'icona del titolo. */
+  icon?: string;
   entries: Entry[];
 }
 
 export const CATALOGUE: Group[] = [
   {
     group: "System",
+    icon: "gear",
     entries: [
       { type: "open_app", label: "Open app or file", desc: "From the list of apps; if it is open it comes to the front", icon: "openapp", color: GREY },
       { type: "open_url", label: "Website", desc: "In the default browser", icon: "globe", color: BLUE },
@@ -74,6 +77,7 @@ export const CATALOGUE: Group[] = [
   },
   {
     group: "Audio",
+    icon: "speaker",
     entries: [
       { rotate: "volume_master", cardOnly: true, label: "Master volume", desc: "Set by turning a knob", icon: "speaker", color: "#3B4256" },
       { rotate: "volume_app", cardOnly: true, label: "Volume of an app", desc: "One or more apps, in order of priority", icon: "sliders", color: "#1F6B45" },
@@ -86,6 +90,7 @@ export const CATALOGUE: Group[] = [
   },
   {
     group: "Media",
+    icon: "playpause",
     entries: [
       { type: "now_playing", label: "Now playing", desc: "Cover and title of the track; press it to play/pause", icon: "music", color: "#14171D", lcd: true },
       { type: "media", key: "play_pause", cardOnly: true, label: "Play / Pause", desc: "Any player", icon: "playpause", color: GREY },
@@ -138,6 +143,7 @@ export const CATALOGUE: Group[] = [
   },
   {
     group: "Mouse",
+    icon: "pointer",
     entries: [
       { rotate: "actions", cardOnly: true, label: "Scrolling", desc: "Turn a knob to scroll the page", icon: "scroll", color: GREY },
       { type: "mouse", op: "click", label: "Click", desc: "Where the pointer is", icon: "click", color: GREY },
@@ -151,6 +157,7 @@ export const CATALOGUE: Group[] = [
   },
   {
     group: "Navigation",
+    icon: "pages",
     entries: [
       { type: "open_folder", label: "Open folder", name: "New folder", desc: "6 more keys inside a key", icon: "folder", color: "#C99A2E" },
       { type: "back", label: "Go back", desc: "Leaves the folder", icon: "back", color: GREY },
@@ -166,6 +173,7 @@ export const CATALOGUE: Group[] = [
   },
   {
     group: "App window",
+    icon: "openapp",
     entries: [
       { type: "window", op: "minimize", label: "Minimise", name: "Minimise", desc: "Of the app the key opens", icon: "wmin", color: GREY },
       { type: "window", op: "toggle_maximize", label: "Maximise / restore", name: "Maximise / restore", desc: "Of the app the key opens", icon: "wmax", color: GREY },
@@ -175,6 +183,7 @@ export const CATALOGUE: Group[] = [
   },
   {
     group: "Foreground window",
+    icon: "wmax",
     entries: [
       { type: "window", front: true, op: "minimize", label: "Minimise", desc: "Of the one you have in front", icon: "fmin", color: GREY },
       { type: "window", front: true, op: "toggle_maximize", label: "Maximise / restore", desc: "Of the one you have in front", icon: "fmax", color: GREY },
