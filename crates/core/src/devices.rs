@@ -1,0 +1,44 @@
+//! Cosa c'è attaccato a una presa: disegni a colori per i tasti Tapo, in un riquadro 24×24. Sono
+//! disegni di OpenDocky; a differenza delle altre icone hanno i loro colori.
+
+pub const NAMES: &[&str] = &[
+    "tapo-socket", "tapo-fan", "tapo-lamp", "tapo-ceiling", "tapo-strip", "tapo-wall-lamp", "tapo-speaker", "tapo-radio",
+    "tapo-humidifier", "tapo-kettle", "tapo-coffee", "tapo-blender", "tapo-egg", "tapo-toaster", "tapo-house",
+    "tapo-heater", "tapo-bug",
+];
+
+pub fn markup(name: &str) -> Option<&'static str> {
+    Some(match name {
+        "tapo-socket" => r##"<g stroke="none"><rect x="3" y="3" width="18" height="18" rx="5" fill="#9FCBF8"/><circle cx="12" cy="12" r="6.2" fill="#fff"/><circle cx="9.5" cy="12" r="1.35" fill="#43547A"/><circle cx="14.5" cy="12" r="1.35" fill="#43547A"/></g>"##,
+        "tapo-fan" => r##"<g stroke="none"><rect x="11" y="16" width="2" height="4" fill="#A3B8D8"/><rect x="7" y="19.5" width="10" height="2.6" rx="1.2" fill="#6B7A99"/><circle cx="12" cy="9.5" r="7.6" fill="none" stroke="#A3B8D8" stroke-width="1.5"/><g fill="#9FCBF8"><ellipse cx="12" cy="5.9" rx="2.3" ry="3.2"/><ellipse cx="12" cy="5.9" rx="2.3" ry="3.2" transform="rotate(120 12 9.5)"/><ellipse cx="12" cy="5.9" rx="2.3" ry="3.2" transform="rotate(240 12 9.5)"/></g><circle cx="12" cy="9.5" r="1.7" fill="#6F8FE0"/></g>"##,
+        "tapo-lamp" => r##"<g stroke="none"><path d="M7.5 3h9l3.2 9.5H4.3z" fill="#FCD27C"/><rect x="11.2" y="12.5" width="1.6" height="3" fill="#6B7A99"/><path d="M9 19.5c0-3 1.3-4.5 3-4.5s3 1.5 3 4.5c0 1.3-.6 2-1.4 2h-3.2c-.8 0-1.4-.7-1.4-2z" fill="#A3B8D8"/><circle cx="17.3" cy="14.6" r="1" fill="#FF5C72"/></g>"##,
+        "tapo-ceiling" => r##"<g stroke="none"><rect x="11.2" y="2" width="1.6" height="5" fill="#6B7A99"/><circle cx="12" cy="17" r="3.6" fill="#FCD27C"/><path d="M3 16.5c0-5.6 4-9.8 9-9.8s9 4.2 9 9.8z" fill="#9FCBF8"/><rect x="9" y="5.6" width="6" height="2.6" rx="1" fill="#6F8FE0"/></g>"##,
+        "tapo-strip" => r##"<g stroke="none"><path d="M16.5 4.5 7.5 11l9 2-9 6.5" fill="none" stroke="#8695B0" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/><g fill="#FCD27C"><circle cx="15.6" cy="5.2" r="1.05"/><circle cx="12" cy="7.8" r="1.05"/><circle cx="8.8" cy="10.3" r="1.05"/><circle cx="12" cy="12" r="1.05"/><circle cx="15.2" cy="13.4" r="1.05"/><circle cx="11.6" cy="16" r="1.05"/><circle cx="8.3" cy="18.4" r="1.05"/></g></g>"##,
+        "tapo-wall-lamp" => r##"<g stroke="none"><path d="M10 13v5h9" fill="none" stroke="#6B7A99" stroke-width="1.8"/><rect x="19" y="13.5" width="2.4" height="9" rx="1" fill="#C09A86"/><path d="M6 3.5h8l3 8.5H3z" fill="#FCD27C"/><rect x="3" y="12" width="14" height="2" rx=".8" fill="#FFE3A3"/></g>"##,
+        "tapo-speaker" => r##"<g stroke="none"><rect x="6" y="2.5" width="12" height="19" rx="2" fill="#8695B0"/><circle cx="12" cy="7.3" r="2.4" fill="#43547A"/><circle cx="12" cy="7.3" r="1" fill="#FCD27C"/><circle cx="12" cy="15.3" r="4.2" fill="#43547A"/><circle cx="12" cy="15.3" r="2.4" fill="#FF5C72"/></g>"##,
+        "tapo-radio" => r##"<g stroke="none"><path d="M6 8 17 2.6" stroke="#6F8FE0" stroke-width="1.6" stroke-linecap="round"/><rect x="2.5" y="7.5" width="19" height="13" rx="2.2" fill="#8695B0"/><circle cx="8.6" cy="14.5" r="3.6" fill="none" stroke="#fff" stroke-width="1.5"/><g fill="#8FDCDD"><rect x="14" y="10.8" width="5" height="1.4" rx=".7"/><rect x="14" y="14" width="5" height="1.4" rx=".7"/><rect x="14" y="17.2" width="5" height="1.4" rx=".7"/></g><circle cx="5.2" cy="9.8" r="1" fill="#FCD27C"/></g>"##,
+        "tapo-humidifier" => r##"<g stroke="none"><path d="M5 12c0-5 2.5-8 6-8s7 3 7 8v7c0 1.5-.8 2.5-2 2.5H7c-1.2 0-2-1-2-2.5z" fill="#8695B0"/><path d="M5.1 11.2C5.6 6.8 8 4 11 4c3.3 0 6.4 2.6 6.9 7-2 .2-3.6-1-6.4-.2s-4.4 1.2-6.400.4z" fill="#9FCBF8"/><circle cx="11.5" cy="16" r="2" fill="#43547A"/><path d="M19 2.2c1.6 2 2.4 3.2 2.4 4.2a2.4 2.4 0 0 1-4.8 0c0-1 .8-2.2 2.4-4.2z" fill="#6F8FE0"/></g>"##,
+        "tapo-kettle" => r##"<g stroke="none"><path d="M16 6h3.5c1 0 1.5.6 1.5 1.5V15h-2V8h-3z" fill="#6B7A99"/><path d="M8 6c.3-2 1.800-3 4-3s3.700 1 4 3z" fill="#6B7A99"/><path d="M3.500 6.500H17l1 12.500H6z" fill="#9FCBF8"/><rect x="6" y="17.500" width="12" height="1.800" fill="#6F8FE0"/><rect x="5" y="20" width="14" height="2" rx="1" fill="#6B7A99"/><rect x="9.500" y="14" width="4.500" height="1.600" rx=".8" fill="#FFE3A3"/></g>"##,
+        "tapo-coffee" => r##"<g stroke="none"><path d="M5 3h9c4 0 6 2.500 6 6v12.500H4V19h9.500v-10H5c-1 0-1.500-.7-1.500-1.500v-3C3.500 3.600 4 3 5 3z" fill="#FFE3A3"/><rect x="7" y="9" width="4" height="2.200" fill="#6B7A99"/><rect x="15.500" y="11" width="3" height="7" rx="1.500" fill="#43547A"/><path d="M5.500 13.500h7.500V16c0 2-1.300 3-3.200 3h-1.100c-1.900 0-3.200-1-3.200-3z" fill="#A8806A"/><path d="M5.500 14.300H4.300c-1.800 0-1.800 3 .2 3h1.500" fill="none" stroke="#A8806A" stroke-width="1.200"/></g>"##,
+        "tapo-blender" => r##"<g stroke="none"><rect x="9" y="1.500" width="5" height="2.500" rx="1" fill="#FF5C72"/><path d="M5.500 3.500h12.500v2H5.500z" fill="#6B7A99"/><path d="M6.500 5.500h10.500L15.800 15H7.700z" fill="#E3EAF5"/><path d="M7.100 10c2-1.500 3.500 1.300 5.600.6 1.500-.5 2.500-1 3.800-.6l-.7 5H7.700z" fill="#FF5C72"/><path d="M17 7h2c.8 0 1.2.5 1.100 1.300L19.500 12.500h-3" fill="none" stroke="#8695B0" stroke-width="1.400"/><path d="M7.500 15h8.500l1.500 7H6z" fill="#6B7A99"/><circle cx="11.800" cy="18.500" r="1.800" fill="#FFE3A3"/></g>"##,
+        "tapo-egg" => r##"<g stroke="none"><path d="M4 13c0-5.500 3.500-9 8-9s8 3.500 8 9z" fill="#D6BB88"/><g fill="#F4EBDD"><ellipse cx="7.500" cy="11" rx="2.100" ry="2.800"/><ellipse cx="16.500" cy="11" rx="2.100" ry="2.800"/></g><ellipse cx="12" cy="10" rx="2.300" ry="3.100" fill="#fff"/><path d="M2.500 12.500h19V15h-1v5c0 1-.6 1.500-1.500 1.500H5c-.9 0-1.500-.5-1.500-1.500v-5h-1z" fill="#9FCBF8"/><circle cx="12" cy="17.500" r="2" fill="#fff"/><circle cx="12" cy="17.500" r="1" fill="#43547A"/></g>"##,
+        "tapo-toaster" => r##"<g stroke="none"><rect x="6.500" y="3" width="11" height="8" rx="2" fill="#FCD27C"/><rect x="8.500" y="5" width="7" height="6" rx="1" fill="#FFE3A3"/><path d="M3 12c0-2 1.500-3.500 3.500-3.500h11C19.500 8.500 21 10 21 12v7c0 1-.8 1.800-1.800 1.800H4.800C3.800 20.800 3 20 3 19z" fill="#8FDCDD"/><g fill="#fff"><rect x="6.500" y="11.800" width="11" height="1.200" rx=".6"/><rect x="6.500" y="14.500" width="11" height="1.200" rx=".6"/><rect x="6.500" y="17.200" width="11" height="1.200" rx=".6"/></g><g fill="#6B7A99"><rect x="5" y="20.800" width="3" height="1.700"/><rect x="16" y="20.800" width="3" height="1.700"/></g></g>"##,
+        "tapo-house" => r##"<g stroke="none"><path d="M4 9.500h16V21.500H4z" fill="#A3B8D8"/><path d="M2 10 12 3l10 7" fill="none" stroke="#6B7A99" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round"/><g fill="#FCD27C"><rect x="7" y="11" width="2.800" height="2.800"/><rect x="14.200" y="11" width="2.800" height="2.800"/><rect x="7" y="15.500" width="2.800" height="2.800"/><rect x="14.200" y="15.500" width="2.800" height="2.800"/></g><rect x="10.700" y="17" width="2.600" height="4.500" fill="#43547A"/></g>"##,
+        "tapo-heater" => r##"<g stroke="none"><g fill="none" stroke="#FCD27C" stroke-width="1.300" stroke-linecap="round"><path d="M7 2c-1 1.200 1 2 0 3.500M12 2c-1 1.200 1 2 0 3.500M17 2c-1 1.200 1 2 0 3.500"/></g><g fill="#6B7A99"><rect x="2.500" y="9" width="19" height="1.500"/><rect x="2.500" y="18.500" width="19" height="1.500"/></g><g fill="#A3B8D8"><rect x="3.500" y="7" width="2.600" height="15.500" rx="1.300"/><rect x="7.100" y="7" width="2.600" height="15.500" rx="1.300"/><rect x="10.700" y="7" width="2.600" height="15.500" rx="1.300"/><rect x="14.300" y="7" width="2.600" height="15.500" rx="1.300"/><rect x="17.900" y="7" width="2.600" height="15.500" rx="1.300"/></g></g>"##,
+        "tapo-bug" => r##"<g stroke="none"><rect x="2.500" y="4.500" width="19" height="15" rx="2" fill="#A3B8D8"/><g fill="#8CC2FF"><rect x="4.500" y="8" width="15" height="3"/><rect x="4.500" y="13" width="15" height="3"/></g><g stroke="#fff" stroke-width=".9" fill="none"><path d="M8 6.500v11M12 6.500v11M16 6.500v11"/></g><g fill="#2A3550"><ellipse cx="13.500" cy="12" rx="3" ry="1.500" transform="rotate(30 13.500 12)"/><ellipse cx="14.500" cy="9.200" rx="1.200" ry="2.600" transform="rotate(35 14.500 9.200)"/><circle cx="10.600" cy="10.500" r="1.200"/></g></g>"##,
+        _ => return None,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_device_has_a_drawing_and_is_a_known_icon() {
+        for name in NAMES {
+            assert!(markup(name).is_some() && crate::icons::markup(name).is_some(), "{name}");
+            assert!(name.starts_with("tapo-"), "{name}: le finestre li riconoscono dal nome");
+        }
+    }
+}

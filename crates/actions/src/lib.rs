@@ -106,6 +106,41 @@ pub fn orbital_check(_url: &str, _key: &str) -> Result<(), String> {
     Err("si può solo su Windows".into())
 }
 #[cfg(windows)]
+mod plugs;
+#[cfg(windows)]
+pub use plugs::{explain as tapo_problem, search as tapo_search};
+#[cfg(not(windows))]
+mod plugs {
+    use std::sync::mpsc::{Sender, channel};
+
+    use opendocky_core::tapo::{Plug, TapoOp};
+
+    #[allow(dead_code)]
+    pub struct Account {
+        pub email: String,
+        pub secret: String,
+    }
+
+    #[allow(dead_code)]
+    pub enum Request {
+        Read { account: Account, plugs: Vec<(Plug, bool)> },
+        Set { account: Account, plug: Plug, op: TapoOp },
+    }
+
+    pub fn spawn(_report: Sender<super::Report>) -> Sender<Request> {
+        channel().0
+    }
+}
+#[cfg(not(windows))]
+pub fn tapo_problem(_problem: &opendocky_core::tapo::Problem) -> String {
+    "si può solo su Windows".into()
+}
+#[cfg(not(windows))]
+pub fn tapo_search(_email: &str, _secret: &str, _known: &[opendocky_core::tapo::Plug]) -> Result<Vec<opendocky_core::tapo::Plug>, String> {
+    Err("si può solo su Windows".into())
+}
+
+#[cfg(windows)]
 mod media;
 #[cfg(windows)]
 mod spotify_button;
@@ -403,6 +438,12 @@ pub enum Report {
     NowPlaying(Option<opendocky_core::render::NowPlaying>),
     Orbital(opendocky_core::orbital::Status),
     Spotify(Option<opendocky_core::spotify::State>),
+    /// Com'è una presa Tapo (per MAC).
+    Tapo(String, opendocky_core::tapo::Reading),
+    /// Il comando di un tasto a una presa: il suo nome, e se ora è accesa.
+    TapoSwitched(String, Result<bool, opendocky_core::tapo::Problem>),
+    /// Una presa ritrovata a un altro indirizzo.
+    TapoMoved(String, String),
 }
 
 /// Mette in coda le richieste e le esegue una alla volta, nell'ordine.
@@ -410,6 +451,7 @@ pub struct Runner {
     queue: Sender<Job>,
     media: Sender<media::Request>,
     orbital: Sender<orbital::Request>,
+    plugs: Sender<plugs::Request>,
     reports: Receiver<Report>,
     report: Sender<Report>,
 }
@@ -447,6 +489,7 @@ impl Default for Runner {
         let to_flows = report.clone();
         let media = media::spawn(report.clone());
         let orbital = orbital::spawn(report.clone());
+        let plugs = plugs::spawn(report.clone());
         thread::spawn(move || {
             let mut jobs = VecDeque::new();
             loop {
@@ -490,7 +533,7 @@ impl Default for Runner {
                 }
             }
         });
-        Self { queue, media, orbital, reports, report: to_flows }
+        Self { queue, media, orbital, plugs, reports, report: to_flows }
     }
 }
 
@@ -567,6 +610,15 @@ impl Runner {
     }
 
     /// Chiede a Orbital i conteggi; `key` è la chiave cifrata.
+    /// Legge le prese Tapo dei tasti in vista; `true` = anche il consumo.
+    pub fn read_tapo(&self, email: String, secret: String, wanted: Vec<(opendocky_core::tapo::Plug, bool)>) {
+        let _ = self.plugs.send(plugs::Request::Read { account: plugs::Account { email, secret }, plugs: wanted });
+    }
+
+    pub fn switch_tapo(&self, email: String, secret: String, plug: opendocky_core::tapo::Plug, op: opendocky_core::tapo::TapoOp) {
+        let _ = self.plugs.send(plugs::Request::Set { account: plugs::Account { email, secret }, plug, op });
+    }
+
     pub fn orbital(&self, url: String, key: String, wanted: Vec<opendocky_core::orbital::Count>) {
         let _ = self.orbital.send(orbital::Request { url, key, wanted });
     }

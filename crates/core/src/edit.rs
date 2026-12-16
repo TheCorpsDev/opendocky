@@ -104,6 +104,11 @@ pub enum Command {
     /// L'indirizzo di Orbital e la sua chiave, già cifrata; `None` = resta quella. Indirizzo vuoto =
     /// scollega.
     SetOrbital { url: String, key: Option<String> },
+    /// L'account TP-Link delle prese Tapo, con la password già cifrata; `None` = resta quella.
+    /// Email vuota = scollega.
+    SetTapo { email: String, password: Option<String> },
+    /// Le prese trovate con la ricerca, che la finestra ha appena fatto.
+    SetTapoPlugs { plugs: Vec<crate::tapo::Plug> },
     /// Accende o spegne un plugin.
     SetPlugin { plugin: Plugin, on: bool },
     /// La scorciatoia di Discord per muto, audio o webcam; vuota = quella di Discord, se ne ha una.

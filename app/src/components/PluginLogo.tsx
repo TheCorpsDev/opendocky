@@ -1,7 +1,7 @@
 import type { PluginId } from "../types";
 
 /* Loghi ufficiali, dei rispettivi proprietari: i tracciati di Spotify, Discord e Claude vengono da
- * Simple Icons (CC0), quello di Orbital è il suo marchio e quello di Windows, che lì non c'è, sono i
+ * Simple Icons (CC0), quello di Orbital è il suo marchio, quello di Tapo è la sua casetta (ridisegnata) e quello di Windows, che lì non c'è, sono i
  * suoi quattro quadrati. */
 const PATHS = {
   spotify: "M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.521 17.34c-.24.359-.66.48-1.021.24-2.82-1.74-6.36-2.101-10.561-1.141-.418.122-.779-.179-.899-.539-.12-.421.18-.78.54-.9 4.56-1.021 8.52-.6 11.64 1.32.42.18.479.659.301 1.02zm1.44-3.3c-.301.42-.841.6-1.262.3-3.239-1.98-8.159-2.58-11.939-1.38-.479.12-1.02-.12-1.14-.6-.12-.48.12-1.021.6-1.141C9.6 9.9 15 10.561 18.72 12.84c.361.181.54.78.241 1.2zm.12-3.36C15.24 8.4 8.82 8.16 5.16 9.301c-.6.179-1.2-.181-1.38-.721-.18-.601.18-1.2.72-1.381 4.26-1.26 11.28-1.02 15.721 1.621.539.3.719 1.02.419 1.56-.299.421-1.02.599-1.559.3z",
@@ -21,6 +21,11 @@ export function PluginLogo({ id }: { id: PluginId }) {
           <circle cx="24" cy="24" r="5.5" />
           <circle cx="32.8" cy="16.6" r="3.2" fill="#F2B95B" />
           <circle cx="11.8" cy="38.6" r="3" />
+        </>
+      ) : id === "tapo" ? (
+        <>
+          <path fill="#55B7F6" d="M12 2.2 3.6 9.4c-.4.3-.6.8-.6 1.3v9.1c0 .9.8 1.7 1.7 1.7h3.6v-6.6L12 11.4z" />
+          <path fill="#2F74E8" d="m12 2.2 8.4 7.2c.4.3.6.8.6 1.3v9.1c0 .9-.8 1.7-1.7 1.7h-3.6v-6.6L12 11.4z" />
         </>
       ) : (
         <path d={PATHS[id]} />

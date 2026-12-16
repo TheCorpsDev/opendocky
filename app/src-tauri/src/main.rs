@@ -74,6 +74,15 @@ fn orbital_check() -> Result<(), String> {
     opendocky_actions::orbital_check(&settings.orbital_url, &settings.orbital_key)
 }
 
+/// Cerca le prese Tapo ed entra in ognuna. `secret` è la password appena scritta, già cifrata;
+/// senza, vale quella salvata.
+#[tauri::command(async)]
+fn tapo_search(email: String, secret: Option<String>) -> Result<Vec<opendocky_core::tapo::Plug>, String> {
+    let settings = Store::new(options().data_dir).load()?.settings;
+    let secret = secret.unwrap_or(settings.tapo_password);
+    opendocky_actions::tapo_search(&email, &secret, &settings.tapo_plugs)
+}
+
 #[derive(Serialize)]
 struct ClaudeStatus {
     /// Dove scrive il comando di Claude Code.
@@ -109,7 +118,7 @@ fn output_list() -> Vec<(String, String, bool, &'static str)> {
 /// Le icone integrate: nome e contenuto SVG.
 #[tauri::command]
 fn icon_list() -> Vec<(&'static str, &'static str)> {
-    icons::NAMES.iter().filter_map(|name| Some((*name, icons::markup(name)?))).collect()
+    icons::NAMES.iter().chain(opendocky_core::devices::NAMES).filter_map(|name| Some((*name, icons::markup(name)?))).collect()
 }
 
 /// Riceve i byte di un'immagine e restituisce il nome con cui è stata salvata.
@@ -493,7 +502,7 @@ fn main() {
                 let _ = window.hide();
             }
         })
-        .invoke_handler(tauri::generate_handler![snapshot, command, icon_list, output_list, seal_secret, orbital_check, claude_status, claude_guide, import_image, image_bytes, app_list, app_icon, app_image, spotify_look, autostart, set_autostart, export_profiles, import_profiles, export_secrets, bundle_locked, preview_profiles, import_wall, update::update_check, update::update_install, update::update_page])
+        .invoke_handler(tauri::generate_handler![snapshot, command, icon_list, output_list, seal_secret, orbital_check, tapo_search, claude_status, claude_guide, import_image, image_bytes, app_list, app_icon, app_image, spotify_look, autostart, set_autostart, export_profiles, import_profiles, export_secrets, bundle_locked, preview_profiles, import_wall, update::update_check, update::update_install, update::update_page])
         .build(tauri::generate_context!())
         .expect("avvio di OpenDocky")
         .run(|app, event| {

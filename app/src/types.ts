@@ -20,7 +20,15 @@ export type OrbitalCount = "pull_requests" | "checks" | "dependabot" | "tasks";
 /** Cosa mostrano i display dopo un po' che il dispositivo non si tocca. */
 export type Screensaver = { kind: "never" } | { kind: "clock" } | { kind: "image"; image: string } | { kind: "dark" };
 
-export type PluginId = "spotify" | "discord" | "orbital" | "claude" | "windows";
+export type PluginId = "spotify" | "discord" | "orbital" | "claude" | "tapo" | "windows";
+export type TapoOp = "toggle" | "on" | "off";
+export interface TapoPlug {
+  /** Il MAC: non cambia con l'indirizzo. */
+  id: string;
+  name: string;
+  model: string;
+  ip: string;
+}
 export type DiscordOp = "mute" | "deafen" | "camera";
 
 export interface Screen {
@@ -60,6 +68,9 @@ export interface Screen {
   screensaver_minutes: number;
   orbital_url: string;
   orbital_connected: boolean;
+  tapo_email: string;
+  tapo_connected: boolean;
+  tapo_plugs: TapoPlug[];
   plugins_off: PluginId[];
   discord_mute: string[];
   discord_deafen: string[];
@@ -112,6 +123,8 @@ export type Action =
   | { type: "spotify"; op: SpotifyOp; link?: string }
   /** Le sessioni di Claude Code: chi lavora e chi aspetta. */
   | { type: "claude" }
+  /** Accende o spegne una presa Tapo; `plug` è il suo MAC, vuoto se è ancora da scegliere. */
+  | { type: "tapo"; op: TapoOp; plug: string; name: string; watts: boolean }
   | { type: "discord"; op: DiscordOp }
   /** Un conteggio di Orbital; premendolo si apre la sua pagina. */
   | { type: "orbital"; show: OrbitalCount }
@@ -196,6 +209,8 @@ export type Command =
   | { type: "set_screensaver"; screensaver: Screensaver; minutes: number }
   | { type: "try_screensaver" }
   | { type: "set_orbital"; url: string; key: string | null }
+  | { type: "set_tapo"; email: string; password: string | null }
+  | { type: "set_tapo_plugs"; plugs: TapoPlug[] }
   | { type: "set_plugin"; plugin: PluginId; on: boolean }
   | { type: "set_discord"; op: DiscordOp; keys: string[] }
   | { type: "remove_profile"; profile: string }

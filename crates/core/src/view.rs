@@ -46,6 +46,10 @@ pub struct Screen {
     pub orbital_url: String,
     /// Indirizzo e chiave ci sono; la chiave non arriva mai alla finestra.
     pub orbital_connected: bool,
+    pub tapo_email: String,
+    /// Email e password ci sono; la password non arriva mai alla finestra.
+    pub tapo_connected: bool,
+    pub tapo_plugs: Vec<crate::tapo::Plug>,
     /// I plugin spenti.
     pub plugins_off: Vec<String>,
     pub discord_mute: Vec<String>,
@@ -285,6 +289,9 @@ pub fn screen(library: &Library, nav: &Nav, renderer: &Renderer, dark: bool, lit
         screensaver_minutes: library.settings.screensaver_minutes,
         orbital_url: library.settings.orbital_url.clone(),
         orbital_connected: !library.settings.orbital_url.is_empty() && !library.settings.orbital_key.is_empty(),
+        tapo_email: library.settings.tapo_email.clone(),
+        tapo_connected: !library.settings.tapo_email.is_empty() && !library.settings.tapo_password.is_empty(),
+        tapo_plugs: library.settings.tapo_plugs.clone(),
         plugins_off: library.settings.plugins_off.iter().cloned().collect(),
         discord_mute: library.settings.discord_mute.clone(),
         discord_deafen: library.settings.discord_deafen.clone(),
@@ -378,6 +385,10 @@ fn describe(profile: &Profile, action: &Action) -> String {
         Action::Clock => tr("Mostra l'ora e la data", "Shows time and date").into(),
         Action::NowPlaying { .. } => tr("Mostra il brano in ascolto; play/pausa", "Shows the track playing; play/pause").into(),
         Action::Claude => tr("Mostra le sessioni di Claude Code", "Shows the Claude Code sessions").into(),
+        Action::Tapo { plug, name, .. } if plug.is_empty() && name.is_empty() => tr("Tapo: scegli una presa", "Tapo: choose a plug").into(),
+        Action::Tapo { op: crate::tapo::TapoOp::Toggle, name, .. } => tf!("Tapo: accende e spegne {name}", "Tapo: turns {name} on and off"),
+        Action::Tapo { op: crate::tapo::TapoOp::On, name, .. } => tf!("Tapo: accende {name}", "Tapo: turns {name} on"),
+        Action::Tapo { op: crate::tapo::TapoOp::Off, name, .. } => tf!("Tapo: spegne {name}", "Tapo: turns {name} off"),
         Action::Discord { op: DiscordOp::Mute } => tr("Discord: muto", "Discord: mute").into(),
         Action::Discord { op: DiscordOp::Deafen } => tr("Discord: audio", "Discord: deafen").into(),
         Action::Discord { op: DiscordOp::Camera } => tr("Discord: webcam", "Discord: webcam").into(),

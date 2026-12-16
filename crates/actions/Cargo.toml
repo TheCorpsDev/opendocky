@@ -11,6 +11,10 @@ opendocky-core = { path = "../core" }
 
 [target.'cfg(windows)'.dependencies]
 opendocky-apps = { path = "../apps" }
+# prese Tapo; `debug` serve per la ricerca in rete senza accesso
+tapo = { version = "0.13", features = ["debug"] }
+tokio = { version = "1", features = ["net", "rt", "time"] }
+tokio-stream = "0.1"
 windows-core = "0.62"
 windows = { version = "0.62", features = [
     "Devices_Enumeration",
@@ -30,6 +34,8 @@ windows = { version = "0.62", features = [
     "Win32_Media_Audio",
     "Win32_Security_Cryptography",
     "Win32_Media_Audio_Endpoints",
+    "Win32_NetworkManagement_IpHelper",
+    "Win32_Networking_WinSock",
     "Win32_Storage_Packaging_Appx",
     "Win32_System_Com",
     "Win32_System_DataExchange",

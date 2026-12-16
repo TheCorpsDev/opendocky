@@ -17,7 +17,7 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-use opendocky_actions::{local_time, running_programs, session_locked, show_popup, Report, Runner};
+use opendocky_actions::{local_time, running_programs, session_locked, show_popup, tapo_problem, Report, Runner};
 use opendocky_core::{
     claude,
     orbital::{Count, Problem},
@@ -49,6 +49,9 @@ const PLAYING_EVERY: Duration = Duration::from_secs(1);
 const CLAUDE_EVERY: Duration = Duration::from_secs(1);
 const ORBITAL_LOOK: Duration = Duration::from_millis(500);
 const ORBITAL_EVERY: Duration = Duration::from_secs(90);
+/// Una presa la si accende anche dal telefono: il tasto la rilegge spesso.
+const TAPO_LOOK: Duration = Duration::from_millis(500);
+const TAPO_EVERY: Duration = Duration::from_secs(10);
 /// Per quanto resta in vista il riquadro del volume di Windows dopo l'ultimo tasto.
 const WINDOWS_FLYOUT: Duration = Duration::from_secs(3);
 /// Ogni quanto si guarda l'ora.
@@ -160,6 +163,9 @@ struct Engine<F: FnMut(Event)> {
     clock_read: Option<Instant>,
     playing_read: Option<Instant>,
     orbital_read: Option<Instant>,
+    tapo_read: Option<Instant>,
+    /// L'ultima lettura delle prese: quando, con che account e di quali.
+    tapo_asked: Option<(Instant, String, String, Vec<(String, bool)>)>,
     claude_read: Option<Instant>,
     /// Dove il comando di Claude Code scrive le sessioni.
     claude_folder: PathBuf,
@@ -268,6 +274,44 @@ impl<F: FnMut(Event)> Engine<F> {
         self.runner.orbital(url, key, wanted);
     }
 
+    async fn ask_tapo(&mut self) {
+        let wanted = self.controller.tapo_wanted();
+        if wanted.is_empty() {
+            return;
+        }
+        let settings = &self.controller.library.settings;
+        let (email, secret) = (settings.tapo_email.clone(), settings.tapo_password.clone());
+        let moved = self.tapo_asked.as_ref().is_some_and(|(_, e, s, _)| *e != email || *s != secret);
+        let due = self.tapo_asked.as_ref().is_none_or(|(at, _, _, w)| at.elapsed() >= TAPO_EVERY || *w != wanted);
+        if !moved && !due {
+            return;
+        }
+        // di una presa cercata di nuovo o di un altro account non vale più quello di prima
+        if moved {
+            self.renderer.forget_tapo();
+        }
+        let plugs: Vec<_> = wanted
+            .iter()
+            .filter_map(|(id, watts)| settings.tapo_plugs.iter().find(|plug| plug.id == *id).map(|plug| (plug.clone(), *watts)))
+            .collect();
+        let missing: Vec<String> = wanted
+            .iter()
+            .map(|(id, _)| id.clone())
+            .filter(|id| email.is_empty() || secret.is_empty() || plugs.iter().all(|(plug, _)| plug.id != *id))
+            .collect();
+        self.tapo_asked = Some((Instant::now(), email.clone(), secret.clone(), wanted));
+        let mut changed = moved;
+        for id in &missing {
+            changed |= self.renderer.set_tapo(id, Err(opendocky_core::tapo::Problem::NotConnected));
+        }
+        if changed {
+            self.redraw().await;
+        }
+        if !email.is_empty() && !secret.is_empty() && !plugs.is_empty() {
+            self.runner.read_tapo(email, secret, plugs);
+        }
+    }
+
     async fn redraw(&mut self) {
         let place = self.controller.nav.announce(&self.controller.library);
         // modificando un tasto si ridisegna spesso: il registro segna solo gli spostamenti
@@ -324,6 +368,12 @@ impl<F: FnMut(Event)> Engine<F> {
                         if let Err(e) = device.set_brightness(device_brightness(value)).await {
                             self.lost(e);
                         }
+                    }
+                }
+                Out::Tapo { plug, op } => {
+                    let settings = &self.controller.library.settings;
+                    if let Some(plug) = settings.tapo_plugs.iter().find(|known| known.id == plug) {
+                        self.runner.switch_tapo(settings.tapo_email.clone(), settings.tapo_password.clone(), plug.clone(), op);
                     }
                 }
                 // al prossimo giro si rilegge
@@ -497,6 +547,8 @@ pub async fn run(
         clock_read: None,
         playing_read: None,
         orbital_read: None,
+        tapo_read: None,
+        tapo_asked: None,
         claude_read: None,
         claude_folder: options.data_dir.join("claude"),
         claude_seen: None,
@@ -658,6 +710,12 @@ pub async fn run(
             engine.ask_orbital().await;
         }
 
+        // le prese si leggono solo se un loro tasto è in vista
+        if engine.tapo_read.is_none_or(|at| at.elapsed() >= TAPO_LOOK) && !engine.controller.dark {
+            engine.tapo_read = Some(Instant::now());
+            engine.ask_tapo().await;
+        }
+
         if engine.claude_read.is_none_or(|at| at.elapsed() >= CLAUDE_EVERY) && !engine.controller.dark {
             engine.claude_read = Some(Instant::now());
             engine.read_claude().await;
@@ -682,6 +740,27 @@ pub async fn run(
                             engine.redraw().await;
                         }
                     }
+                }
+                Report::Tapo(plug, reading) => {
+                    // una volta per cambiamento, non a ogni giro
+                    let problem = reading.as_ref().err().map(tapo_problem);
+                    if engine.renderer.set_tapo(&plug, reading) {
+                        if let Some(problem) = problem {
+                            engine.log(format!("Tapo: {problem}"));
+                        }
+                        if !engine.controller.dark {
+                            engine.redraw().await;
+                        }
+                    }
+                }
+                Report::TapoSwitched(name, result) => match result {
+                    Ok(true) => engine.log(tf!("«{name}» accesa", "«{name}» turned on")),
+                    Ok(false) => engine.log(tf!("«{name}» spenta", "«{name}» turned off")),
+                    Err(problem) => engine.log(tf!("«{name}» non comandata: {}", "«{name}» not switched: {}", tapo_problem(&problem))),
+                },
+                Report::TapoMoved(plug, ip) => {
+                    let outs = engine.controller.tapo_moved(&plug, &ip);
+                    engine.apply(outs).await;
                 }
                 Report::Spotify(state) => {
                     if engine.renderer.set_spotify(state) && !engine.controller.dark {

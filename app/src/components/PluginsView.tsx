@@ -7,6 +7,7 @@ import { PluginLogo } from "./PluginLogo";
 import type { PluginId, Screen } from "../types";
 import { ClaudeSettings, DiscordSettings } from "./PluginSettings";
 import { OrbitalSettings } from "./OrbitalSettings";
+import { TapoSettings } from "./TapoSettings";
 import { Icon, SwitchRow } from "./kit";
 import { t, type Msg } from "../i18n";
 
@@ -58,7 +59,7 @@ export function PluginsView({ screen }: Props) {
                 <small>{t(p.desc)}</small>
                 <span className="tags">
                   <i className={on(p) ? "on" : undefined}>{on(p) ? t("On") : t("Off")}</i>
-                  <i>{p.category}</i>
+                  <i>{t(p.category)}</i>
                 </span>
               </span>
             </button>
@@ -95,6 +96,7 @@ export function PluginsView({ screen }: Props) {
             {plugin.id === "discord" && <DiscordSettings mute={screen.discord_mute} deafen={screen.discord_deafen} camera={screen.discord_camera} />}
             {plugin.id === "orbital" && <OrbitalSettings url={screen.orbital_url} connected={screen.orbital_connected} />}
             {plugin.id === "claude" && <ClaudeSettings />}
+            {plugin.id === "tapo" && <TapoSettings email={screen.tapo_email} connected={screen.tapo_connected} plugs={screen.tapo_plugs} />}
             {plugin.id === "windows" && <p className="note">{t("Nothing to set up: each action opens its Windows page.")}</p>}
           </div>
         ) : (
