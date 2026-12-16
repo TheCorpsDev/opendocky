@@ -1,6 +1,8 @@
 //! Il mixer di Windows (Core Audio): volume generale e volume delle singole app, riconosciute dal
 //! programma (vedi `matching`). Deriva dal plugin Mixer.
 
+use opendocky_core::lang::tr;
+use opendocky_core::tf;
 use windows::{
     Win32::{
         Foundation::S_OK,
@@ -31,7 +33,7 @@ fn state(volume: f32, muted: bool) -> State {
 }
 
 fn fail(error: windows::core::Error) -> String {
-    format!("il mixer di Windows non risponde: {}", error.message())
+    tf!("il mixer di Windows non risponde: {}", "the Windows mixer does not answer: {}", error.message())
 }
 
 fn devices() -> Result<IMMDeviceEnumerator, String> {
@@ -79,7 +81,7 @@ fn microphones() -> Result<Vec<IAudioEndpointVolume>, String> {
         .into_iter()
         .filter_map(|role| unsafe { devices.GetDefaultAudioEndpoint(eCapture, role).and_then(|d| d.Activate(CLSCTX_ALL, None)) }.ok())
         .collect();
-    if found.is_empty() { Err("non c'è nessun microfono".into()) } else { Ok(found) }
+    if found.is_empty() { Err(tr("non c'è nessun microfono", "there is no microphone").into()) } else { Ok(found) }
 }
 
 fn all_muted(microphones: &[IAudioEndpointVolume]) -> Result<bool, String> {

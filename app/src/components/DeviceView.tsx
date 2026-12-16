@@ -1,3 +1,4 @@
+import { Segments } from "./Appearance";
 import { useContext, useEffect, useState, type ReactNode } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
@@ -12,6 +13,7 @@ import { Group, Icon, Lede, Row, SwitchRow } from "./kit";
 import { ScreenOffImage } from "./ScreenOffImage";
 import { ScreensaverSettings } from "./Screensaver";
 import { Wall } from "./Wall";
+import { t, type Msg } from "../i18n";
 
 interface Props {
   /** Riapre la guida al primo avvio. */
@@ -24,28 +26,29 @@ interface Props {
   updates: UpdateState;
 }
 
-const GROUPS: [string, [string, string, string][]][] = [
-  ["Schermo", [["aspetto", "Aspetto", "brush"], ["display", "Display", "monitor"], ["salva", "Salvaschermo", "moon"], ["popup", "Popup del volume", "speaker"]]],
-  ["Applicazione", [["avvio", "Avvio", "rocket"], ["aggiorna", "Aggiornamenti", "refresh"]]],
-  ["Dati", [["copie", "Backup", "save"], ["info", "Informazioni", "device"]]],
+const GROUPS: [Msg, [string, Msg, string][]][] = [
+  ["Screen", [["display", "Display", "monitor"], ["screensaver", "Screensaver", "moon"], ["appearance", "Appearance", "brush"]]],
+  ["Application", [["language", "Language", "comment"], ["startup", "Startup", "rocket"], ["popup", "Volume popup", "speaker"], ["updates", "Updates", "refresh"]]],
+  ["Data", [["backup", "Backup", "save"], ["info", "Information", "device"]]],
 ];
 
 /** Sotto ogni titolo, a cosa serve la pagina. */
-const LEDE: Record<string, string> = {
-  aspetto: "Lo sfondo unico dei tasti della pagina (o della cartella) che hai aperto in Configura.",
-  display: "Luminosità dei display e cosa succede quando il PC si blocca.",
-  salva: "Cosa mostrano i display quando non tocchi il dispositivo.",
-  popup: "La finestrella che compare sul PC quando regoli il volume di un'app.",
-  avvio: "Come parte OpenDocky quando accendi il computer.",
-  aggiorna: "La versione installata e come arrivano quelle nuove.",
-  copie: "Un file con i tuoi profili, da tenere al sicuro o da portare su un altro PC.",
-  info: "Il dispositivo collegato e i suoi controlli.",
+const LEDE: Record<string, Msg> = {
+  display: "Display brightness and what happens when the PC locks.",
+  screensaver: "What the displays show when you are not touching the device.",
+  appearance: "The single wallpaper across the keys of the page (or folder) you have open in Configure.",
+  language: "The language of the window and of the text OpenDocky writes on the keys.",
+  startup: "How OpenDocky starts when you turn the computer on.",
+  popup: "The little window that shows on the PC when you change the volume of an app.",
+  updates: "The installed version and how the new ones arrive.",
+  backup: "A file with your profiles, to keep safe or to move to another PC.",
+  info: "The connected device and its controls.",
 };
 
 /** La vista «Dispositivo»: a sinistra il menu a gruppi, a destra un argomento alla volta. */
 export function DeviceView({ screen, preview, updates, onTour }: Props) {
   const icons = useContext(Icons);
-  const [at, setAt] = useState("aspetto");
+  const [at, setAt] = useState("display");
   const [error, setError] = useState("");
   const [autostart, setAutostart] = useState<boolean | null>(null);
   const [version, setVersion] = useState("");
@@ -54,15 +57,15 @@ export function DeviceView({ screen, preview, updates, onTour }: Props) {
     getVersion().then(setVersion, () => {});
   }, []);
   const backup = useBackup();
-  const title = GROUPS.flatMap(([, items]) => items).find(([id]) => id === at)![1];
+  const title = t(GROUPS.flatMap(([, items]) => items).find(([id]) => id === at)![1]);
 
   return (
     <div className="device-view menu-view">
-      <section className="card menu" aria-label="Dispositivo">
+      <section className="card menu" aria-label={t("Device")}>
         <ul className="profile-list">
           {GROUPS.map(([group, items]) => [
             <li key={group} className="group">
-              <h2>{group}</h2>
+              <h2>{t(group)}</h2>
             </li>,
             ...items.map(([id, label, icon]) => (
               <li key={id} className={at === id ? "on" : ""}>
@@ -71,7 +74,7 @@ export function DeviceView({ screen, preview, updates, onTour }: Props) {
                     <svg viewBox="0 0 24 24" aria-hidden="true" dangerouslySetInnerHTML={{ __html: icons.get(icon) ?? "" }} />
                   </span>
                   <span className="text">
-                    <span className="pn">{label}</span>
+                    <span className="pn">{t(label)}</span>
                   </span>
                 </button>
               </li>
@@ -84,16 +87,16 @@ export function DeviceView({ screen, preview, updates, onTour }: Props) {
         <div className={`page ${at}`} key={at}>
           <div className="ph">
             <h1>{title}</h1>
-            <Lede>{LEDE[at]}</Lede>
+            <Lede>{t(LEDE[at])}</Lede>
           </div>
           {error && (
             <button type="button" className="error" onClick={() => setError("")}>
               {error} ✕
             </button>
           )}
-          {at === "aspetto" && (
+          {at === "appearance" && (
             <Group>
-              <Row stack title="Sfondo unico" desc="Un'immagine sola, divisa sui 6 tasti: prende il posto dei colori, icone e titoli restano sopra.">
+              <Row stack title={t("Single wallpaper")} desc={t("One picture split across the 6 keys: it replaces their colours, icons and titles stay on top.")}>
                 <Wall inline at={screen.location} wall={screen.wall} onError={setError} />
               </Row>
             </Group>
@@ -101,12 +104,12 @@ export function DeviceView({ screen, preview, updates, onTour }: Props) {
           {at === "display" && (
             <>
               <Group>
-                <Row title="Luminosità" desc="Vale per tutti e 6 i display.">
+                <Row title={t("Brightness")} desc={t("Applies to all 6 displays.")}>
                   <Brightness value={screen.brightness} label={false} />
                 </Row>
                 <SwitchRow
-                  title="Spegni i display quando il PC è bloccato"
-                  desc="A PC bloccato i tasti si spengono; allo sblocco tornano come prima."
+                  title={t("Turn the displays off when the PC is locked")}
+                  desc={t("With the PC locked the keys go dark; when you unlock they come back as before.")}
                   checked={screen.sleep_when_locked}
                   onChange={(on) => send({ type: "set_sleep_when_locked", on })}
                 />
@@ -114,10 +117,21 @@ export function DeviceView({ screen, preview, updates, onTour }: Props) {
               <ScreenOffImage chosen={screen.screen_off_image} onError={setError} />
             </>
           )}
-          {at === "salva" && <ScreensaverSettings chosen={screen.screensaver} minutes={screen.screensaver_minutes} onError={setError} />}
+          {at === "screensaver" && <ScreensaverSettings chosen={screen.screensaver} minutes={screen.screensaver_minutes} onError={setError} />}
+          {at === "language" && (
+            <Group>
+              <Row title={t("Language")} desc={t("Changes the window, the text on the keys, the messages and the menu next to the clock. The names you gave to keys and profiles stay as they are.")}>
+                <Segments
+                  options={[["", t("Automatic")], ["it", "Italiano"], ["en", "English"]]}
+                  value={screen.language}
+                  onChange={(language) => send({ type: "set_language", language }).catch((e) => setError(String(e)))}
+                />
+              </Row>
+            </Group>
+          )}
           {at === "popup" && (
             <>
-              <p className="demo-cap">Così appare sul PC</p>
+              <p className="demo-cap">{t("This is how it looks on the PC")}</p>
               <div className="popup-demo" aria-hidden="true">
                 <span className="pd-ic">
                   <Icon name="speaker" />
@@ -130,24 +144,24 @@ export function DeviceView({ screen, preview, updates, onTour }: Props) {
               </div>
               <Group>
                 <SwitchRow
-                  title="Mostralo anche con giochi e app a schermo intero"
-                  desc="I giochi in schermo intero «esclusivo» lo coprono comunque."
+                  title={t("Show it over full-screen games and apps too")}
+                  desc={t("Games in “exclusive” full screen cover it anyway.")}
                   checked={screen.popup_over_games}
                   onChange={(on) => send({ type: "set_popup_over_games", on })}
                 />
                 <Row
                   icon="speaker"
-                  title="Quando compare"
-                  desc="Girando o premendo sul dispositivo una manopola che regola un'app. Si spegne manopola per manopola, in Configura. Il volume generale usa quello di Windows."
+                  title={t("When it shows")}
+                  desc={t("When you turn or press, on the device, a knob that controls an app. Switch it off knob by knob, in Configure. The master volume uses the Windows one.")}
                 />
               </Group>
             </>
           )}
-          {at === "avvio" && (
+          {at === "startup" && (
             <Group>
               <SwitchRow
-                title="Avvia con Windows"
-                desc="Parte da sola all'accensione, ridotta nell'area di notifica."
+                title={t("Start with Windows")}
+                desc={t("Starts by itself at power on, in the notification area.")}
                 disabled={autostart === null}
                 checked={autostart ?? false}
                 onChange={(on) =>
@@ -156,23 +170,23 @@ export function DeviceView({ screen, preview, updates, onTour }: Props) {
                     .catch((problem) => setError(String(problem)))
                 }
               />
-              <Row icon="app" title="Chiudendo la finestra" desc="OpenDocky resta vicino all'orologio. Per uscire del tutto, tasto destro sulla sua icona." />
+              <Row icon="app" title={t("Closing the window")} desc={t("OpenDocky stays next to the clock. To quit completely, right-click its icon.")} />
             </Group>
           )}
-          {at === "aggiorna" && <UpdateCard updates={updates} automatic={screen.check_updates} version={version} />}
-          {at === "copie" && (
+          {at === "updates" && <UpdateCard updates={updates} automatic={screen.check_updates} version={version} />}
+          {at === "backup" && (
             <>
               <Group>
-                <Row title="Esporta tutti i profili" desc="Un file con tasti, pagine, cartelle e immagini. Se ci sono password puoi toglierle o portarle in un file protetto.">
+                <Row title={t("Export all profiles")} desc={t("A file with keys, pages, folders and images. If there are passwords you can leave them out or put them in a protected file.")}>
                   <button type="button" className="btn" onClick={() => void backup.exportProfiles("", [])}>
                     <Icon name="download" />
-                    Esporta
+                    {t("Export")}
                   </button>
                 </Row>
-                <Row title="Importa da un file" desc="Prima vedi cosa c'è nel file e scegli se unire o sostituire. Un file protetto si importa anche dopo aver reinstallato Windows o su un altro PC.">
+                <Row title={t("Import from a file")} desc={t("First you see what is in the file and choose whether to merge or replace. A protected file can be imported even after reinstalling Windows or on another PC.")}>
                   <button type="button" className="btn" onClick={() => void backup.importProfiles()}>
                     <Icon name="upload" />
-                    Importa
+                    {t("Import")}
                   </button>
                 </Row>
               </Group>
@@ -191,21 +205,22 @@ export function DeviceView({ screen, preview, updates, onTour }: Props) {
                 {preview}
               </div>
               <Group>
-                <Row title="Modello">
+                <Row title={t("Model")}>
                   <span className="val">AKP03E rev. 2</span>
                 </Row>
                 <Row title="USB">
                   <span className="val mono">0300:3002</span>
                 </Row>
-                <Row title="Controlli">
-                  <span className="val">6 tasti LCD, 3 tasti tondi, 3 manopole</span>
+                <Row title={t("Controls")}>
+                  <span className="val">{t("6 LCD keys, 3 round buttons, 3 knobs")}</span>
                 </Row>
-                <Row title="Versione di OpenDocky">
+                <Row title={t("OpenDocky version")}>
                   <span className="val mono">{version || updates.found?.current}</span>
                 </Row>
-                <Row title="Guida al primo avvio" desc="Un giro dell'app, un pezzo alla volta.">
-                  <button type="button" className="btn" onClick={onTour}>
-                    Rivedi la guida
+                <Row title={t("First-run guide")} desc={t("A tour of the app, one part at a time.")}>
+                  <button type="button" className="btn replay" onClick={onTour}>
+                    <Icon name="refresh" />
+                    {t("Replay the guide")}
                   </button>
                 </Row>
               </Group>
@@ -222,11 +237,11 @@ function UpdateCard({ updates, automatic, version }: { updates: UpdateState; aut
   const { found, busy, checked, check, install, error } = updates;
   const next = found?.available;
   const current = found?.current ?? version;
-  const when = checked ? `, controllata alle ${checked.slice(0, 5)}` : "";
+  const when = checked ? t(", checked at {0}", checked.slice(0, 5)) : "";
   const checkNow = (
     <button type="button" className="btn" disabled={busy !== null} onClick={() => check(true)}>
       <Icon name="refresh" />
-      {busy === "check" ? "Controllo" : "Controlla ora"}
+      {busy === "check" ? t("Checking") : t("Check now")}
     </button>
   );
   return (
@@ -237,23 +252,23 @@ function UpdateCard({ updates, automatic, version }: { updates: UpdateState; aut
             <Icon name="download" />
           </span>
           <div className="sc-tx">
-            <b>C'è la versione {next}</b>
+            <b>{t("Version {0} is out", next)}</b>
             <small>
               {found.installable
-                ? `Tu hai la ${current}. «Installa» la scarica, chiude l'app e la riavvia aggiornata; i profili restano.`
-                : `Tu hai la ${current}. Questa copia non è installata, quindi non si aggiorna da sé.`}
+                ? t("You have {0}. “Install” downloads it, closes the app and restarts it updated; your profiles stay.", current)
+                : t("You have {0}. This copy is not installed, so it cannot update itself.", current)}
             </small>
           </div>
           <div className="sc-go">
             {found.installable ? (
               <button type="button" className="btn primary" disabled={busy !== null} onClick={install}>
                 <Icon name="download" />
-                {busy === "install" ? "Scarico" : `Installa la ${next}`}
+                {busy === "install" ? t("Downloading") : t("Install {0}", next)}
               </button>
             ) : (
               <button type="button" className="btn primary" onClick={() => void invoke("update_page")}>
                 <Icon name="download" />
-                Scarica la {next}
+                {t("Download {0}", next)}
               </button>
             )}
             {checkNow}
@@ -265,9 +280,9 @@ function UpdateCard({ updates, automatic, version }: { updates: UpdateState; aut
             <Icon name={found ? "check" : "info"} />
           </span>
           <div className="sc-tx">
-            <b>{found ? "Hai l'ultima versione" : "Non ho ancora controllato"}</b>
+            <b>{found ? t("You have the latest version") : t("I have not checked yet")}</b>
             <small>
-              {found ? `${current}${when}` : `Hai la ${current}. Il controllo legge un file su GitHub, senza inviare niente di tuo.`}
+              {found ? `${current}${when}` : t("You have {0}. The check reads a file on GitHub, without sending anything of yours.", current)}
             </small>
           </div>
           <div className="sc-go">{checkNow}</div>
@@ -276,8 +291,8 @@ function UpdateCard({ updates, automatic, version }: { updates: UpdateState; aut
       {error && <p className="status-line">{error}</p>}
       <Group>
         <SwitchRow
-          title="Controlla da solo se c'è una versione nuova"
-          desc="Legge un file su GitHub, senza inviare niente di tuo. Si installa solo quando lo dici tu."
+          title={t("Check for new versions on its own")}
+          desc={t("Reads a file on GitHub, without sending anything of yours. It installs only when you say so.")}
           checked={automatic}
           onChange={(on) => send({ type: "set_check_updates", on })}
         />

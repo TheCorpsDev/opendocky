@@ -8,6 +8,8 @@
 
 mod update;
 
+use opendocky_core::lang::tr;
+use opendocky_core::tf;
 use std::{
     path::PathBuf,
     sync::{
@@ -61,7 +63,7 @@ fn snapshot(shared: tauri::State<Shared>) -> Snapshot {
 /// Una modifica o uno spostamento: lo esegue il motore, che risponde con la nuova schermata.
 #[tauri::command]
 fn command(shared: tauri::State<Shared>, command: Command) -> Result<(), String> {
-    shared.commands.send(command).map_err(|_| "il motore non è attivo".to_string())
+    shared.commands.send(command).map_err(|_| tr("il motore non è attivo", "the engine is not running").to_string())
 }
 
 /// Cifra una password con Windows: nel profilo si salva solo il risultato.
@@ -115,7 +117,7 @@ fn icon_list() -> Vec<(&'static str, &'static str)> {
 fn import_image(shared: tauri::State<Shared>, request: tauri::ipc::Request) -> Result<String, String> {
     match request.body() {
         tauri::ipc::InvokeBody::Raw(bytes) => import::import(&shared.images_dir, bytes),
-        _ => Err("immagine mancante".into()),
+        _ => Err(tr("immagine mancante", "missing picture").into()),
     }
 }
 
@@ -124,7 +126,7 @@ fn import_image(shared: tauri::State<Shared>, request: tauri::ipc::Request) -> R
 fn import_wall(shared: tauri::State<Shared>, request: tauri::ipc::Request) -> Result<String, String> {
     match request.body() {
         tauri::ipc::InvokeBody::Raw(bytes) => import::wall(&shared.images_dir, bytes),
-        _ => Err("immagine mancante".into()),
+        _ => Err(tr("immagine mancante", "missing picture").into()),
     }
 }
 
@@ -152,7 +154,7 @@ fn app_icon(path: String) -> Result<String, String> {
 /// Un'immagine dei tasti così com'è nel file, per prenderne un colore esatto.
 #[tauri::command]
 fn image_bytes(shared: tauri::State<Shared>, name: String) -> Result<tauri::ipc::Response, String> {
-    import::read(&shared.images_dir, &name).map(tauri::ipc::Response::new).ok_or_else(|| "immagine non trovata".into())
+    import::read(&shared.images_dir, &name).map(tauri::ipc::Response::new).ok_or_else(|| tr("immagine non trovata", "picture not found").into())
 }
 
 /// Nome e copertina di una playlist di Spotify, per il tasto che la apre.
@@ -176,9 +178,13 @@ fn app_image(shared: tauri::State<Shared>, path: String) -> Result<String, Strin
 }
 
 fn publish(app: &AppHandle, snapshot: &Mutex<Snapshot>, event: Event) {
+    let mut language_changed = false;
     if let Ok(mut s) = snapshot.lock() {
         match &event {
-            Event::Screen(screen) => s.screen = Some(screen.clone()),
+            Event::Screen(screen) => {
+                language_changed = s.screen.as_ref().is_some_and(|before| before.lang != screen.lang);
+                s.screen = Some(screen.clone());
+            }
             Event::Status(status) => s.status = status.clone(),
             Event::Log { at, text } => {
                 s.log.push(LogLine { at: *at, text: text.clone() });
@@ -189,6 +195,12 @@ fn publish(app: &AppHandle, snapshot: &Mutex<Snapshot>, event: Event) {
         }
     }
     let _ = app.emit("engine", &event);
+    // fuori dal lucchetto: cambiare il menu passa dal thread principale
+    if language_changed {
+        if let (Some(tray), Ok(menu)) = (app.tray_by_id("main"), tray_menu(app)) {
+            let _ = tray.set_menu(Some(menu));
+        }
+    }
 }
 
 fn options() -> Options {
@@ -223,7 +235,7 @@ fn start_engine(
         }));
         if let Err(message) = result {
             publish(&app, &snapshot, Event::Status(Status { connected: false, message: message.clone() }));
-            publish(&app, &snapshot, Event::log(format!("ERRORE: {message}")));
+            publish(&app, &snapshot, Event::log(tf!("ERRORE: {message}", "ERROR: {message}")));
         }
     })
 }
@@ -269,7 +281,7 @@ fn saved_profiles(ids: &[String]) -> Result<Vec<Profile>, String> {
         profiles.retain(|p| ids.contains(&p.id));
     }
     if profiles.is_empty() {
-        return Err("il profilo non esiste più".into());
+        return Err(tr("il profilo non esiste più", "the profile no longer exists").into());
     }
     Ok(profiles)
 }
@@ -288,16 +300,16 @@ fn export_profiles(shared: tauri::State<Shared>, path: PathBuf, ids: Vec<String>
     let text = match password {
         Some(password) => bundle::export_locked(&profiles, &default, &shared.images_dir, &password, |secret| {
             opendocky_actions::unseal_secret(secret)
-                .map_err(|_| "una password salvata non si rilegge: rimettila nel suo tasto, o esporta senza password".to_string())
+                .map_err(|_| tr("una password salvata non si rilegge: rimettila nel suo tasto, o esporta senza password", "a saved password cannot be read: type it again in its key, or export without passwords").to_string())
         })?,
         None => bundle::export(&profiles, &default, &shared.images_dir)?,
     };
-    std::fs::write(&path, text).map_err(|e| format!("non riesco a scrivere il file: {e}"))?;
+    std::fs::write(&path, text).map_err(|e| tf!("non riesco a scrivere il file: {e}", "Could not write the file: {e}"))?;
     Ok(profiles.len())
 }
 
 fn read_bundle(path: &PathBuf) -> Result<String, String> {
-    std::fs::read_to_string(path).map_err(|e| format!("non riesco a leggere il file: {e}"))
+    std::fs::read_to_string(path).map_err(|e| tf!("non riesco a leggere il file: {e}", "Could not read the file: {e}"))
 }
 
 /// Il file chiede una password per essere importato?
@@ -391,7 +403,7 @@ fn import_profiles(shared: tauri::State<Shared>, path: PathBuf, password: Option
         shared
             .commands
             .send(Command::ImportProfiles { profiles, replace, default: parsed.default })
-            .map_err(|_| "il motore non è attivo".to_string())?;
+            .map_err(|_| tr("il motore non è attivo", "the engine is not running").to_string())?;
     }
     Ok(Imported { added, lost })
 }
@@ -404,10 +416,15 @@ fn show_window(app: &AppHandle) {
     }
 }
 
+/// Il menu dell'icona vicino all'orologio, nella lingua in uso.
+fn tray_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
+    let open = MenuItem::with_id(app, "open", tr("Apri OpenDocky", "Open OpenDocky"), true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", tr("Esci", "Quit"), true, None::<&str>)?;
+    Menu::with_items(app, &[&open, &quit])
+}
+
 fn tray(app: &tauri::App) -> tauri::Result<()> {
-    let open = MenuItem::with_id(app, "open", "Apri OpenDocky", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", "Esci", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open, &quit])?;
+    let menu = tray_menu(app.handle())?;
     let mut builder = TrayIconBuilder::with_id("main")
         .tooltip("OpenDocky")
         .menu(&menu)
@@ -450,6 +467,7 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
+            opendocky_engine::init_language(&options().data_dir);
             tray(app)?;
             let snapshot = Arc::new(Mutex::new(Snapshot::default()));
             let stop = Arc::new(AtomicBool::new(false));

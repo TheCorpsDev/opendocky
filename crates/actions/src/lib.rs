@@ -1,6 +1,8 @@
 //! L'esecuzione delle azioni che agiscono sul computer: app e file, siti, scorciatoie e tasti
 //! multimediali. Girano su un thread a parte, così un avvio lento non ferma il dispositivo.
 
+use opendocky_core::lang::tr;
+use opendocky_core::tf;
 use std::{
     collections::VecDeque,
     sync::mpsc::{Receiver, Sender, channel},
@@ -159,6 +161,17 @@ pub fn startup_command(_key: &str) -> Option<String> {
 pub fn set_startup_command(_key: &str, _command: Option<&str>) -> Result<(), String> {
     Err("si può solo su Windows".into())
 }
+/// La lingua di Windows è l'italiano? La segue chi non ne ha scelta una.
+#[cfg(windows)]
+pub fn system_is_italian() -> bool {
+    // la parte bassa del codice è la lingua: 0x10 è l'italiano, di qualunque paese
+    (unsafe { windows::Win32::Globalization::GetUserDefaultUILanguage() } & 0x3ff) == 0x10
+}
+#[cfg(not(windows))]
+pub fn system_is_italian() -> bool {
+    true
+}
+
 #[cfg(windows)]
 mod windows_impl;
 #[cfg(windows)]
@@ -273,12 +286,12 @@ fn media_request(action: &Action) -> Option<media::Request> {
 /// Esegue subito un'azione. Le altre (navigazione, audio, testo) non passano di qui.
 pub fn execute(action: &Action) -> Result<(), String> {
     match action {
-        Action::OpenApp { path, .. } if path.trim().is_empty() => Err("non è stata scelta nessuna app".into()),
+        Action::OpenApp { path, .. } if path.trim().is_empty() => Err(tr("non è stata scelta nessuna app", "no app has been chosen").into()),
         Action::OpenApp { path, .. } => system::open_app(path.trim()),
         Action::OpenUrl { url, new_window: false } => system::open(&web_address(url)?),
         Action::OpenUrl { url, new_window: true } => system::open_window(&web_address(url)?),
         Action::Window { path, front: false, .. } if path.trim().is_empty() => {
-            Err("non è stato scelto su quale finestra agire".into())
+            Err(tr("non è stato scelto su quale finestra agire", "no window has been chosen to act on").into())
         }
         Action::Window { op, path, name, .. } => system::window(*op, path.trim(), name.trim()),
         Action::Hotkey { keys } => system::press(&keys::parse(keys)?),
@@ -294,7 +307,7 @@ pub fn execute(action: &Action) -> Result<(), String> {
         Action::Spotify { op: spotify::Op::Like, .. } => system::spotify_like(),
         Action::Spotify { op: spotify::Op::Playlists, .. } => system::spotify_playlists(),
         Action::Spotify { op: spotify::Op::Open, link } => {
-            system::open(&spotify::uri(link).ok_or("questo non è il link di una playlist, un album o un artista di Spotify")?)
+            system::open(&spotify::uri(link).ok_or(tr("questo non è il link di una playlist, un album o un artista di Spotify", "this is not the link of a Spotify playlist, album or artist"))?)
         }
         Action::Microphone => system::toggle_microphone().map(drop),
         Action::OpenSettings { page } => system::open(page.uri()),
@@ -305,14 +318,14 @@ pub fn execute(action: &Action) -> Result<(), String> {
         }
         Action::Mouse { op, amount, x, y } => system::mouse(*op, *amount, *x, *y),
         Action::Text { text, enter, .. } if text.is_empty() => {
-            if *enter { system::press(&keys::parse(&["Enter".to_string()])?) } else { Err("il testo è vuoto".into()) }
+            if *enter { system::press(&keys::parse(&["Enter".to_string()])?) } else { Err(tr("il testo è vuoto", "the text is empty").into()) }
         }
         Action::Text { text, enter, paste: true } => system::paste_text(text, *enter),
         Action::Text { text, enter, .. } => system::type_text(text, *enter),
-        Action::Password { secret, .. } if secret.is_empty() => Err("non è stata impostata nessuna password".into()),
+        Action::Password { secret, .. } if secret.is_empty() => Err(tr("non è stata impostata nessuna password", "no password has been set").into()),
         Action::Password { secret, enter } => system::type_text(&system::unseal(secret)?, *enter),
         Action::Media { key } => system::press(&[keys::media(key)?]),
-        other => Err(format!("azione non eseguibile qui: {other:?}")),
+        other => Err(tf!("azione non eseguibile qui: {other:?}", "action that cannot run here: {other:?}")),
     }
 }
 
@@ -320,7 +333,7 @@ pub fn execute(action: &Action) -> Result<(), String> {
 fn web_address(url: &str) -> Result<String, String> {
     let url = url.trim();
     if url.is_empty() || url == "https://" || url == "http://" {
-        return Err("manca l'indirizzo del sito".into());
+        return Err(tr("manca l'indirizzo del sito", "the website address is missing").into());
     }
     if url.contains("://") || url.starts_with("mailto:") {
         Ok(url.into())

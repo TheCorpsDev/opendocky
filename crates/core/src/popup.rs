@@ -1,6 +1,7 @@
 //! Il popup del volume delle app, grande e fatto come quello di Windows 11: l'icona dell'app (al
 //! posto dell'altoparlante), barra e valore. Qui si disegna soltanto; la finestra sta altrove.
 
+use crate::lang::tr;
 use resvg::{tiny_skia, usvg};
 
 use crate::{
@@ -103,7 +104,7 @@ impl Renderer {
                 let filled = ((right - left) * f32::from(popup.percent.min(100)) / 100.0).max(4.0);
                 s.push_str(&format!(r##"<rect x="{left}" y="22" width="{filled}" height="4" rx="2" fill="{}"/>"##, hex(theme.accent)));
             }
-            let value = if popup.muted { "Muto".to_string() } else { popup.percent.to_string() };
+            let value = if popup.muted { tr("Muto", "Muted").to_string() } else { popup.percent.to_string() };
             s.push_str(&format!(r##"<text x="181" y="29" font-size="14" text-anchor="end" fill="{text}">{value}</text>"##));
         }
         s.push_str("</svg>");

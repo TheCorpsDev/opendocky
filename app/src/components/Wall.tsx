@@ -4,19 +4,20 @@ import { useEffect, useRef, useState } from "react";
 import { send } from "../commands";
 import type { Location } from "../types";
 import { ColorPicker } from "./ColorPicker";
+import { t, type Msg } from "../i18n";
 
 /** I colori di tutti i giorni per uno sfondo a tinta unita. */
-const CLASSIC: [string, string][] = [
-  ["#000000", "Nero"],
-  ["#1E2230", "Notte"],
-  ["#6B7280", "Grigio"],
-  ["#FFFFFF", "Bianco"],
-  ["#C62828", "Rosso"],
-  ["#E0702B", "Arancio"],
-  ["#E0A526", "Giallo"],
-  ["#1F8F5F", "Verde"],
-  ["#1E5BD8", "Blu"],
-  ["#7A45B8", "Viola"],
+const CLASSIC: [string, Msg][] = [
+  ["#000000", "Black"],
+  ["#1E2230", "Night"],
+  ["#6B7280", "Grey"],
+  ["#FFFFFF", "White"],
+  ["#C62828", "Red"],
+  ["#E0702B", "Orange"],
+  ["#E0A526", "Yellow"],
+  ["#1F8F5F", "Green"],
+  ["#1E5BD8", "Blue"],
+  ["#7A45B8", "Purple"],
 ];
 
 /** Lo sfondo unico della pagina (o cartella) in vista: un'immagine divisa sui 6 tasti. */
@@ -57,26 +58,26 @@ export function Wall({ at, wall, onError, inline }: { at: Location; wall: string
   const options = (
     <>
       <button type="button" className="btn" aria-pressed={wall === "emblem"} onClick={() => set("emblem")}>
-        Emblema di OpenDocky
+        {t("OpenDocky emblem")}
       </button>
       <button type="button" className="btn" aria-pressed={!!wall && wall !== "emblem" && !color} onClick={() => file.current?.click()}>
-        Scegli un'immagine
+        {t("Choose a picture")}
       </button>
       <div className="field">
-        <span>Tinta unita</span>
+        <span>{t("Solid colour")}</span>
         <div className="swatches">
           {CLASSIC.map(([value, name]) => (
-            <button key={value} type="button" className={color?.toUpperCase() === value ? "on" : ""} style={{ background: value }} aria-label={name} title={name} onClick={() => send({ type: "set_wall", at, wall: `color:${value}` }).catch((e) => onError(String(e)))} />
+            <button key={value} type="button" className={color?.toUpperCase() === value ? "on" : ""} style={{ background: value }} aria-label={t(name)} title={t(name)} onClick={() => send({ type: "set_wall", at, wall: `color:${value}` }).catch((e) => onError(String(e)))} />
           ))}
           <ColorPicker value={color ?? "#2B3140"} custom={!!color && !CLASSIC.some(([value]) => value === color.toUpperCase())} onChange={(next) => send({ type: "set_wall", at, wall: `color:${next}` }).catch((e) => onError(String(e)))} />
         </div>
       </div>
       {wall && (
         <button type="button" className="btn danger" onClick={() => set(null)}>
-          Togli lo sfondo
+          {t("Remove the wallpaper")}
         </button>
       )}
-      {!inline && <small className="muted">Un'immagine sola divisa sui 6 tasti di questa pagina: prende il posto dei colori, icone e titoli restano sopra.</small>}
+      {!inline && <small className="muted">{t("One picture split across the 6 keys of this page: it replaces their colours, icons and titles stay on top.")}</small>}
     </>
   );
   const picker = (
@@ -104,7 +105,7 @@ export function Wall({ at, wall, onError, inline }: { at: Location; wall: string
   return (
     <div className="wall" ref={box}>
       <button type="button" className={`btn${wall ? " on" : ""}`} aria-expanded={open} onClick={() => setOpen(!open)}>
-        {wall ? "Sfondo unico: attivo" : "Sfondo unico sui 6 tasti"}
+        {wall ? t("Single wallpaper: on") : t("Single wallpaper on the 6 keys")}
       </button>
       {open && <div className="wall-menu">{options}</div>}
       {picker}

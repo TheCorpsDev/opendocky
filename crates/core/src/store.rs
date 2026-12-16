@@ -9,6 +9,7 @@
 //!
 //! Le scritture passano da un file temporaneo, così un'interruzione non lascia file a metà.
 
+use crate::tf;
 use std::{
     collections::hash_map::DefaultHasher,
     fs,
@@ -96,7 +97,7 @@ impl Store {
             profiles.push(profile);
         }
         if profiles.is_empty() {
-            return Err(format!("nessun profilo in {}", self.profiles_dir().display()));
+            return Err(tf!("nessun profilo in {}", "no profile in {}", self.profiles_dir().display()));
         }
         let mut library = Library { settings, profiles };
         library.sort_profiles();
@@ -194,7 +195,7 @@ fn safe_id(id: &str) -> Result<&str, String> {
     if !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
         Ok(id)
     } else {
-        Err(format!("id di profilo non valido: «{id}»"))
+        Err(tf!("id di profilo non valido: «{id}»", "invalid profile id: «{id}»"))
     }
 }
 

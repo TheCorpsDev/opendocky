@@ -9,8 +9,9 @@ import { Icon, Tabs } from "./kit";
 import { Icons } from "./drop";
 import { BUTTON_NAMES, KNOB_NAMES, Rotation, RoundPreview, type Tab } from "./Editor";
 import { zonesFor, type Slot } from "./Library";
+import { t, type Msg } from "../i18n";
 
-const LABELS: Record<Slot, string> = { rotate: "Rotazione", tap: "Tocco", double: "Doppio tocco", hold: "Pressione lunga" };
+const LABELS: Record<Slot, Msg> = { rotate: "Rotate", tap: "Tap", double: "Double tap", hold: "Long press" };
 const GESTURE_ICONS: Record<Slot, string> = { rotate: "rotate", tap: "press", double: "double", hold: "hold" };
 const WIDTH = 340;
 
@@ -84,8 +85,8 @@ export function Popover({ screen, target, lit, onLit, tab, onTab, icons, onClose
     rename: (folder, name) => run({ type: "rename_folder", profile: at.profile, folder, name }),
     remove: (folder) => run({ type: "remove_folder", profile: at.profile, folder }),
   });
-  const name = target.kind === "key" ? `Tasto ${target.index + 1}` : (target.kind === "button" ? BUTTON_NAMES : KNOB_NAMES)[target.index];
-  const noun = target.kind === "key" ? "il tasto" : target.kind === "button" ? "il tasto tondo" : "la manopola";
+  const name = target.kind === "key" ? t("Key {0}", target.index + 1) : t((target.kind === "button" ? BUTTON_NAMES : KNOB_NAMES)[target.index]);
+  const clearLabel = target.kind === "key" ? t("Clear the key") : target.kind === "button" ? t("Clear the round button") : t("Clear the knob");
   const app = [data.press, data.double, data.hold].find((a) => a?.type === "open_app" && a.path.trim());
   const appName = app?.type === "open_app" ? app.name || app.path : undefined;
   const action = (slot: Slot): Action => (slot === "double" ? (data.double ?? { type: "none" }) : slot === "hold" ? (data.hold ?? { type: "none" }) : data.press);
@@ -99,15 +100,15 @@ export function Popover({ screen, target, lit, onLit, tab, onTab, icons, onClose
   const settings = () => {
     if (!chosen) return null;
     if (chosen === "rotate") {
-      if (!control || control.rotate.type === "none") return <p className="libhint">Trascina qui dal catalogo un volume, la luminosità o «Azioni a sinistra e a destra».</p>;
+      if (!control || control.rotate.type === "none") return <p className="libhint">{t("Drag here from the catalogue a volume, the brightness or “Left and right actions”.")}</p>;
       return <Rotation control={control} edit={edit} screen={screen} folders={folders("tap")} />;
     }
     const now = action(chosen);
-    if (now.type === "none") return <p className="libhint">Trascina un'azione su questa riga, oppure toccala nel catalogo.</p>;
+    if (now.type === "none") return <p className="libhint">{t("Drag an action onto this row, or tap it in the catalogue.")}</p>;
     return (
       <ActionPicker
         quiet
-        label={LABELS[chosen]}
+        label={t(LABELS[chosen])}
         action={now}
         screen={screen}
         app={appName}
@@ -128,23 +129,23 @@ export function Popover({ screen, target, lit, onLit, tab, onTab, icons, onClose
           {key ? <img src={key.image} alt="" /> : <RoundPreview control={control!} />}
           <div>
             <h3>{name}</h3>
-            <p className="muted">{data.action || "Nessuna azione"}</p>
+            <p className="muted">{data.action || t("No action")}</p>
           </div>
-          <button type="button" className="btn ico" aria-label="Chiudi" title="Chiudi" onClick={onClose}>
+          <button type="button" className="btn ico" aria-label={t("Close")} title={t("Close")} onClick={onClose}>
             <Icon name="x" />
           </button>
         </div>
         {control && (
           <div className="field">
-            <span>Vale in</span>
+            <span>{t("Applies to")}</span>
             <Segments
-              options={[["all", "Tutto il profilo"], ["here", `Solo ${at.folder ? "questa cartella" : "questa pagina"}`]]}
+              options={[["all", t("Whole profile")], ["here", at.folder ? t("This folder only") : t("This page only")]]}
               value={control.local ? "here" : "all"}
               onChange={(value) => edit({ field: "local", value: value === "here" })}
             />
           </div>
         )}
-        <Tabs options={[["actions", "Azione"], ["look", "Aspetto"]]} value={tab} onChange={onTab} />
+        <Tabs options={[["actions", t("Action")], ["look", t("Appearance")]]} value={tab} onChange={onTab} />
         {tab === "look" ? (
           key ? (
             <KeyAppearance at={at} target={target} icons={icons} edit={edit} onError={onError} data={key} walled={false} />
@@ -165,14 +166,14 @@ export function Popover({ screen, target, lit, onLit, tab, onTab, icons, onClose
                           <svg viewBox="0 0 24 24" aria-hidden="true" dangerouslySetInnerHTML={{ __html: all.get(entry?.icon ?? GESTURE_ICONS[slot]) ?? "" }} />
                         </span>
                         <span className="text">
-                          <span className="gn">{target.kind === "knob" && slot === "tap" ? "Pressione" : LABELS[slot]}</span>
+                          <span className="gn">{target.kind === "knob" && slot === "tap" ? t("Press") : t(LABELS[slot])}</span>
                           <span key={words} className={`gv${words ? "" : " empty"}`}>
-                            {words || "Niente"}
+                            {words || t("Nothing")}
                           </span>
                         </span>
                       </button>
                       {words && (
-                        <button type="button" className="slot-clear" aria-label={`Togli: ${LABELS[slot]}`} title="Togli" onClick={() => clear(slot)}>
+                        <button type="button" className="slot-clear" aria-label={t("Remove: {0}", t(LABELS[slot]))} title={t("Remove")} onClick={() => clear(slot)}>
                           ×
                         </button>
                       )}
@@ -182,12 +183,12 @@ export function Popover({ screen, target, lit, onLit, tab, onTab, icons, onClose
                 );
               })}
             </div>
-            {data.double && <small className="muted">Con un doppio tocco impostato, il tocco singolo aspetta un attimo prima di partire.</small>}
+            {data.double && <small className="muted">{t("With a double tap set, the single tap waits a moment before running.")}</small>}
           </>
         )}
         <button type="button" className="btn danger wide" onClick={() => edit({ field: "clear" })}>
           <Icon name="trash" />
-          Svuota {noun}
+          {clearLabel}
         </button>
       </div>
     </div>

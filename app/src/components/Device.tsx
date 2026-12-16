@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ButtonHTMLAttributes, type CSSPropert
 import type { Control, Level, Location, Screen, Target } from "../types";
 import { useDrag } from "../useDrag";
 import type { Motion } from "../useEngine";
+import { t } from "../i18n";
 
 /* Geometria misurata sulla foto frontale dell'AKP03E (unità = % della larghezza). */
 const KEYS = [0, 1, 2, 3, 4, 5].map((i) => ({ x: 11.1 + (i % 3) * 15.3, y: 10.1 + Math.floor(i / 3) * 14.65, s: 12.1 }));
@@ -157,7 +158,7 @@ function Knob({ onDragged, onNotches, onDoubleClick, move, control, fit, classNa
     >
       {children}
       <Center control={control} motion={resized} />
-      <span className="grip" style={motion} title="Trascina il centro su un'altra manopola per scambiarle; girala dalla ghiera" />
+      <span className="grip" style={motion} title={t("Drag the centre onto another knob to swap them; turn it by the ring")} />
     </button>
   );
 }
@@ -274,7 +275,7 @@ export function Device({ screen, motion, selected, onSelect, onPick, onRun, onTu
       {KEYS.map((g, i) => {
         const { style, ...drag } = keys.item(i);
         return (
-          <button key={i} className={`ctl key movable${pressed(`key-${i}`)}`} style={{ ...place(g), ...style }} {...control("key", i, `Tasto ${i + 1}`, screen.keys[i]?.title ?? "")} {...drag}>
+          <button key={i} className={`ctl key movable${pressed(`key-${i}`)}`} style={{ ...place(g), ...style }} {...control("key", i, t("Key {0}", i + 1), screen.keys[i]?.title ?? "")} {...drag}>
             <span className="glass">
               <span className="lcd">
                 {/* sfalsati, per colonna e poi per riga */}
@@ -290,7 +291,7 @@ export function Device({ screen, motion, selected, onSelect, onPick, onRun, onTu
       {BUTTONS.map((g, i) => {
         const { style, ...drag } = buttons.item(i);
         return (
-          <button key={i} className={`ctl rbtn movable${pressed(`button-${i}`)}`} style={{ ...place(g), ...style }} {...control("button", i, `Tasto tondo ${i + 1}`, screen.buttons[i]?.title ?? "")} {...drag}>
+          <button key={i} className={`ctl rbtn movable${pressed(`button-${i}`)}`} style={{ ...place(g), ...style }} {...control("button", i, t("Round button {0}", i + 1), screen.buttons[i]?.title ?? "")} {...drag}>
             <span className="cap" />
             <Center control={screen.buttons[i]} />
             <span className="label">{screen.buttons[i]?.title}</span>
@@ -319,7 +320,7 @@ export function Device({ screen, motion, selected, onSelect, onPick, onRun, onTu
             move={knobs.item(i)}
             control={screen.knobs[i]}
             fit={(centerSize(knobs.heading(i)) * 100) / KNOBS[i].s}
-            {...control("knob", i, `Manopola ${i + 1}`, screen.knobs[i]?.title ?? "")}
+            {...control("knob", i, t("Knob {0}", i + 1), screen.knobs[i]?.title ?? "")}
           >
             <svg className={`halo${dial ? " on" : ""}${shown ? " show" : ""}${dial?.muted || dial?.missing ? " off" : ""}`} viewBox="0 0 100 100" aria-hidden="true">
               <path className="track" d={ARC} />

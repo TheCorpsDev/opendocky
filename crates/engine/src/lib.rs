@@ -3,6 +3,8 @@
 //!
 //! Funziona anche senza dispositivo: la schermata si aggiorna e il collegamento viene ritentato.
 
+use opendocky_core::lang::tr;
+use opendocky_core::tf;
 use std::{
     collections::HashMap,
     fs::{File, OpenOptions},
@@ -196,9 +198,19 @@ impl<F: FnMut(Event)> Engine<F> {
         }
     }
 
+    /// La lingua è cambiata: lo stato che non si ripete da solo si riscrive. Gli altri (in attesa,
+    /// altro programma aperto) li riscrive il prossimo tentativo di collegamento.
+    fn translate_status(&mut self, use_device: bool) {
+        if self.device.is_some() {
+            self.set_status(true, tr("AKP03E collegato", "AKP03E connected"));
+        } else if !use_device {
+            self.set_status(false, tr("Prova senza dispositivo", "Trial without device"));
+        }
+    }
+
     fn lost(&mut self, error: String) {
         self.device = None;
-        self.set_status(false, format!("Collegamento perso: {error}"));
+        self.set_status(false, tf!("Collegamento perso: {error}", "Connection lost: {error}"));
     }
 
     fn send_screen(&mut self) {
@@ -321,7 +333,7 @@ impl<F: FnMut(Event)> Engine<F> {
                 }
                 Out::SaveSettings => {
                     if let Err(e) = self.store.save_settings(&self.controller.library.settings) {
-                        self.log(format!("Non riesco a salvare le impostazioni: {e}"));
+                        self.log(tf!("Non riesco a salvare le impostazioni: {e}", "Could not save the settings: {e}"));
                     }
                     // la modifica è nostra: non deve far ricaricare
                     self.fingerprint = self.store.fingerprint();
@@ -329,7 +341,7 @@ impl<F: FnMut(Event)> Engine<F> {
                 Out::SaveProfile(id) => self.save_profile(&id),
                 Out::DeleteProfile(id) => {
                     if let Err(e) = self.store.delete_profile(&id) {
-                        self.log(format!("Non riesco a togliere il profilo: {e}"));
+                        self.log(tf!("Non riesco a togliere il profilo: {e}", "Could not remove the profile: {e}"));
                     }
                     self.fingerprint = self.store.fingerprint();
                 }
@@ -382,7 +394,7 @@ impl<F: FnMut(Event)> Engine<F> {
                 self.backed_up.insert(id.into(), Instant::now());
             }
             Ok(()) => {}
-            Err(e) => self.log(format!("Non riesco a salvare il profilo: {e}")),
+            Err(e) => self.log(tf!("Non riesco a salvare il profilo: {e}", "Could not save the profile: {e}")),
         }
         // la modifica è nostra: non deve far ricaricare
         self.fingerprint = self.store.fingerprint();
@@ -393,7 +405,7 @@ impl<F: FnMut(Event)> Engine<F> {
         let opened = match Akp03::present().await {
             Ok(true) => {
                 if let Some(name) = other_software(own_exe) {
-                    self.set_status(false, format!("È aperto «{name}»: chiudilo (anche dall'icona vicino all'orologio)."));
+                    self.set_status(false, tf!("È aperto «{name}»: chiudilo (anche dall'icona vicino all'orologio).", "«{name}» is open: close it (also from the icon next to the clock)."));
                     return;
                 }
                 Akp03::open().await
@@ -404,12 +416,12 @@ impl<F: FnMut(Event)> Engine<F> {
         match opened {
             Ok(Some(device)) => {
                 self.device = Some(device);
-                self.set_status(true, "AKP03E collegato");
+                self.set_status(true, tr("AKP03E collegato", "AKP03E connected"));
                 let outs = self.controller.connected();
                 self.apply(outs).await;
             }
-            Ok(None) => self.set_status(false, "In attesa dell'AKP03E: collegalo al PC."),
-            Err(e) => self.set_status(false, format!("Dispositivo non disponibile: {e}")),
+            Ok(None) => self.set_status(false, tr("In attesa dell'AKP03E: collegalo al PC.", "Waiting for the AKP03E: connect it to the PC.")),
+            Err(e) => self.set_status(false, tf!("Dispositivo non disponibile: {e}", "Device not available: {e}")),
         }
     }
 
@@ -421,12 +433,24 @@ impl<F: FnMut(Event)> Engine<F> {
         self.fingerprint = fingerprint;
         match self.store.load() {
             Ok(library) => {
-                self.log("File modificati: ricaricati.");
+                self.log(tr("File modificati: ricaricati.", "Files changed: reloaded."));
                 let outs = self.controller.reload(library);
                 self.apply(outs).await;
             }
             // un errore di battitura nel JSON non deve fermare il programma
-            Err(e) => self.log(format!("Non ricarico, il file ha un errore: {e}")),
+            Err(e) => self.log(tf!("Non ricarico, il file ha un errore: {e}", "Not reloading, the file has an error: {e}")),
+        }
+    }
+}
+
+/// Sceglie la lingua di quello che si scrive: quella salvata, altrimenti quella di Windows.
+/// Serve prima di creare i profili di esempio e il menu vicino all'orologio.
+pub fn init_language(data_dir: &std::path::Path) {
+    opendocky_core::lang::set_system(!opendocky_actions::system_is_italian());
+    let store = Store::new(data_dir);
+    if !store.is_empty() {
+        if let Ok(library) = store.load() {
+            opendocky_core::lang::apply(&library.settings.language);
         }
     }
 }
@@ -440,6 +464,7 @@ pub async fn run(
     stop: &AtomicBool,
     sink: impl FnMut(Event),
 ) -> Result<(), String> {
+    init_language(&options.data_dir);
     let store = Store::new(&options.data_dir);
     std::fs::create_dir_all(store.images_dir()).map_err(|e| e.to_string())?;
     let seeded = store.is_empty();
@@ -483,14 +508,14 @@ pub async fn run(
         sink,
     };
 
-    engine.log(format!("«OpenDocky {}» avviato\tdati in {}", env!("CARGO_PKG_VERSION"), options.data_dir.display()));
+    engine.log(tf!("«OpenDocky {}» avviato\tdati in {}", "«OpenDocky {}» started\tdata in {}", env!("CARGO_PKG_VERSION"), options.data_dir.display()));
     if seeded {
-        engine.log("Primo avvio: ho creato i profili di esempio.");
+        engine.log(tr("Primo avvio: ho creato i profili di esempio.", "First start: I created the example profiles."));
     }
     engine.renderer.set_time(local_time());
     engine.send_screen();
     if !options.use_device {
-        engine.set_status(false, "Prova senza dispositivo");
+        engine.set_status(false, tr("Prova senza dispositivo", "Trial without device"));
     }
 
     let mut tried: Option<Instant> = None;
@@ -537,7 +562,7 @@ pub async fn run(
             if let Some(name) = other_software(&options.own_exe) {
                 // lascio il dispositivo all'altro programma, senza mandargli altro
                 engine.device = None;
-                engine.set_status(false, format!("Si è aperto {name}: mi fermo finché non lo chiudi."));
+                engine.set_status(false, tf!("Si è aperto {name}: mi fermo finché non lo chiudi.", "{name} was opened: I stop until you close it."));
             }
         }
 
@@ -545,6 +570,7 @@ pub async fn run(
         if !waiting.is_empty() {
             // prima i file cambiati a mano, per non sovrascriverli
             engine.reload_if_changed().await;
+            let language = opendocky_core::lang::code();
             // più comandi in coda (es. il selettore colore): si salva e si ridisegna una volta sola
             let mut outs = Vec::new();
             for command in waiting {
@@ -557,6 +583,9 @@ pub async fn run(
                 }
             }
             engine.apply(outs).await;
+            if opendocky_core::lang::code() != language {
+                engine.translate_status(options.use_device);
+            }
         }
 
         if engine.dials_read.is_none_or(|at| at.elapsed() >= DIALS_EVERY) {
@@ -637,11 +666,11 @@ pub async fn run(
         let reports: Vec<Report> = engine.runner.reports().collect();
         for report in reports {
             match report {
-                Report::Failed(error) => engine.log(format!("Non riuscito: {error}")),
+                Report::Failed(error) => engine.log(tf!("Non riuscito: {error}", "Could not run it: {error}")),
                 Report::Orbital(status) => {
                     let problem = match &status {
-                        Err(Problem::KeyRefused) => Some("Orbital ha rifiutato la chiave".to_string()),
-                        Err(Problem::Unreachable(why)) => Some(format!("Orbital non risponde: {why}")),
+                        Err(Problem::KeyRefused) => Some(tr("Orbital ha rifiutato la chiave", "Orbital refused the key").to_string()),
+                        Err(Problem::Unreachable(why)) => Some(tf!("Orbital non risponde: {why}", "Orbital does not answer: {why}")),
                         _ => None,
                     };
                     if engine.renderer.set_orbital(Some(status)) {
@@ -672,7 +701,7 @@ pub async fn run(
                 }
                 Report::Microphone { muted, toggled } => {
                     if toggled {
-                        engine.log(format!("«Microfono» {}", if muted == Some(true) { "muto" } else { "attivo" }));
+                        engine.log(tf!("«Microfono» {}", "«Microphone» {}", if muted == Some(true) { tr("muto", "muted") } else { tr("attivo", "on") }));
                     }
                     if engine.renderer.set_microphone(muted) {
                         engine.redraw().await;
@@ -691,9 +720,9 @@ pub async fn run(
                 }
                 Report::Level(level) => {
                     let value = match (level.missing, level.muted) {
-                        (true, _) => "non sta usando l'audio".into(),
-                        (false, true) => "muto".into(),
-                        (false, false) => format!("al {}%", level.percent),
+                        (true, _) => tr("non sta usando l'audio", "is not using audio").into(),
+                        (false, true) => tr("muto", "muted").into(),
+                        (false, false) => tf!("al {}%", "at {}%", level.percent),
                     };
                     let line = format!("«{}» {value}", level.name);
                     // cambiata l'app o il volume: quello di prima si scrive subito
@@ -727,6 +756,6 @@ pub async fn run(
     if let Some(device) = &engine.device {
         device.shutdown().await;
     }
-    engine.log("Chiusura.");
+    engine.log(tr("Chiusura.", "Closing."));
     Ok(())
 }

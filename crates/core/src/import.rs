@@ -1,5 +1,6 @@
 //! Immagini scelte dall'utente: qualunque formato diventa un PNG nella cartella `images`.
 
+use crate::lang::tr;
 use std::{collections::hash_map::DefaultHasher, fs, hash::Hasher, io::Cursor, path::Path};
 
 use image::{DynamicImage, RgbaImage};
@@ -14,14 +15,14 @@ const WALL: (u32, u32) = (640, 402);
 /// Salva l'immagine e restituisce il nome del file. La stessa immagine non viene duplicata.
 pub fn import(images_dir: &Path, bytes: &[u8]) -> Result<String, String> {
     if bytes.len() > MAX_BYTES {
-        return Err("l'immagine è troppo grande (massimo 15 MB)".into());
+        return Err(tr("l'immagine è troppo grande (massimo 15 MB)", "the picture is too large (15 MB at most)").into());
     }
     let picture = match image::load_from_memory(bytes) {
         Ok(picture) => picture,
-        Err(_) => from_svg(bytes).ok_or("formato non riconosciuto: usa PNG, JPG, WebP, SVG, GIF, BMP o ICO")?,
+        Err(_) => from_svg(bytes).ok_or(tr("formato non riconosciuto: usa PNG, JPG, WebP, SVG, GIF, BMP o ICO", "format not recognised: use PNG, JPG, WebP, SVG, GIF, BMP or ICO"))?,
     };
     // prima si tolgono i bordi vuoti, così il logo non rimpicciolisce insieme a loro
-    let mut picture = DynamicImage::ImageRgba8(trim(picture.into_rgba8()).ok_or("l'immagine è tutta trasparente")?);
+    let mut picture = DynamicImage::ImageRgba8(trim(picture.into_rgba8()).ok_or(tr("l'immagine è tutta trasparente", "the picture is completely transparent"))?);
     if picture.width() > MAX_SIDE || picture.height() > MAX_SIDE {
         picture = picture.thumbnail(MAX_SIDE, MAX_SIDE);
     }
@@ -57,11 +58,11 @@ fn save(images_dir: &Path, picture: &DynamicImage) -> Result<String, String> {
 /// bordi.
 pub fn wall(images_dir: &Path, bytes: &[u8]) -> Result<String, String> {
     if bytes.len() > MAX_BYTES {
-        return Err("l'immagine è troppo grande (massimo 15 MB)".into());
+        return Err(tr("l'immagine è troppo grande (massimo 15 MB)", "the picture is too large (15 MB at most)").into());
     }
     let picture = match image::load_from_memory(bytes) {
         Ok(picture) => picture,
-        Err(_) => from_svg(bytes).ok_or("formato non riconosciuto: usa PNG, JPG, WebP, SVG, GIF, BMP o ICO")?,
+        Err(_) => from_svg(bytes).ok_or(tr("formato non riconosciuto: usa PNG, JPG, WebP, SVG, GIF, BMP o ICO", "format not recognised: use PNG, JPG, WebP, SVG, GIF, BMP or ICO"))?,
     };
     save(images_dir, &picture.resize_to_fill(WALL.0, WALL.1, image::imageops::FilterType::Lanczos3))
 }

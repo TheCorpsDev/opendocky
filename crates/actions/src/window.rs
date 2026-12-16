@@ -1,5 +1,6 @@
 //! Le finestre aperte: trovare quella di un'app e portarla avanti.
 
+use opendocky_core::lang::tr;
 use std::{
     collections::{HashMap, HashSet},
     sync::{LazyLock, Mutex},
@@ -346,7 +347,7 @@ pub fn once_in_front(window: HWND, then: impl FnOnce() -> Result<(), String>) ->
     }
     // un attimo perché la finestra sia pronta ai tasti, e si ricontrolla
     std::thread::sleep(Duration::from_millis(80));
-    if there() { then() } else { Err("la finestra non è venuta davanti: non ho premuto niente".into()) }
+    if there() { then() } else { Err(tr("la finestra non è venuta davanti: non ho premuto niente", "the window did not come to the front: I pressed nothing").into()) }
 }
 
 /// Come `once_in_front`, poi rimette le cose com'erano.

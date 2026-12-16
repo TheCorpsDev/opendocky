@@ -1,6 +1,7 @@
 import cameraPicture from "./assets/discord-camera.png";
 import deafenPicture from "./assets/discord-deafen.png";
 import mutePicture from "./assets/discord-mute.png";
+import type { Msg } from "./i18n";
 import type { Action, DiscordOp, MouseOp, OrbitalCount, PluginId, Rotate, Screen, SettingsPage, SpotifyOp, WindowOp } from "./types";
 
 export type ActionType = Action["type"];
@@ -24,10 +25,10 @@ export interface Entry {
   lcd?: boolean;
   /** L'immagine che un tasto senza un aspetto suo prende insieme all'azione. */
   picture?: string;
-  label: string;
+  label: Msg;
   /** Il nome sulla scheda, se diverso da quello nel menu. */
-  name?: string;
-  desc?: string;
+  name?: Msg;
+  desc?: Msg;
   icon: string;
   color: string;
   /** Si può impostare, ma l'esecuzione arriva con le fasi successive. */
@@ -52,7 +53,7 @@ export const TURNABLE: ActionType[] = ["mouse", "hotkey", "media", "page_next", 
 export const turnable = (e: Entry) => e.type !== "spotify" || e.op === "forward" || e.op === "back";
 
 export interface Group {
-  group: string;
+  group: Msg;
   /** Il plugin che porta queste azioni: spento, escono dal catalogo. */
   plugin?: PluginId;
   entries: Entry[];
@@ -60,140 +61,140 @@ export interface Group {
 
 export const CATALOGUE: Group[] = [
   {
-    group: "Sistema",
+    group: "System",
     entries: [
-      { type: "open_app", label: "Apri app o file", desc: "Dall'elenco delle app; se è aperta la porta avanti", icon: "openapp", color: GREY },
-      { type: "open_url", label: "Sito web", desc: "Nel browser predefinito", icon: "globe", color: BLUE },
-      { type: "hotkey", label: "Scorciatoia", desc: "Registrala premendola", icon: "shortcut", color: GREY },
-      { type: "text", label: "Scrivi un testo", desc: "Un testo salvato", icon: "pencil", color: GREY },
-      { type: "password", label: "Scrivi una password", desc: "Cifrata sul PC, mai in chiaro", icon: "password", color: "#3A2430" },
-      { type: "toggle", label: "Interruttore", desc: "Due azioni alternate, con un aspetto da acceso", icon: "switch", color: GREY, lcd: true },
-      { type: "flow", label: "Flusso di azioni", desc: "Più passaggi in ordine, anche con attese", icon: "flow", color: GREY },
+      { type: "open_app", label: "Open app or file", desc: "From the list of apps; if it is open it comes to the front", icon: "openapp", color: GREY },
+      { type: "open_url", label: "Website", desc: "In the default browser", icon: "globe", color: BLUE },
+      { type: "hotkey", label: "Shortcut", desc: "Record it by pressing it", icon: "shortcut", color: GREY },
+      { type: "text", label: "Type a text", desc: "A saved text", icon: "pencil", color: GREY },
+      { type: "password", label: "Type a password", desc: "Encrypted on the PC, never in the clear", icon: "password", color: "#3A2430" },
+      { type: "toggle", label: "Toggle", desc: "Two alternating actions, with a look for when it is on", icon: "switch", color: GREY, lcd: true },
+      { type: "flow", label: "Action flow", desc: "Several steps in order, with waits too", icon: "flow", color: GREY },
     ],
   },
   {
     group: "Audio",
     entries: [
-      { rotate: "volume_master", cardOnly: true, label: "Volume generale", desc: "Si regola girando una manopola", icon: "speaker", color: "#3B4256" },
-      { rotate: "volume_app", cardOnly: true, label: "Volume di un'app", desc: "Una o più app, in ordine di priorità", icon: "sliders", color: "#1F6B45" },
-      { type: "mute", label: "Muto", desc: "Toglie e rimette l'audio", icon: "speakerx", color: RED },
-      { type: "microphone", label: "Microfono", desc: "Muto con lo stato sempre visibile", icon: "mic", color: "#1E7A4E" },
-      { type: "switch_audio_output", label: "Cambia uscita audio", name: "Cambia uscita", desc: "Cuffie, casse, monitor", icon: "outswitch", color: "#B5654F" },
-      { type: "play_sound", label: "Riproduci suono", desc: "Un file audio del computer", icon: "play", color: "#6B3FA0" },
-      { type: "stop_sounds", label: "Ferma i suoni", desc: "Quelli avviati dai tasti", icon: "stopall", color: RED },
+      { rotate: "volume_master", cardOnly: true, label: "Master volume", desc: "Set by turning a knob", icon: "speaker", color: "#3B4256" },
+      { rotate: "volume_app", cardOnly: true, label: "Volume of an app", desc: "One or more apps, in order of priority", icon: "sliders", color: "#1F6B45" },
+      { type: "mute", label: "Mute", desc: "Turns the sound off and back on", icon: "speakerx", color: RED },
+      { type: "microphone", label: "Microphone", desc: "Mute with the state always visible", icon: "mic", color: "#1E7A4E" },
+      { type: "switch_audio_output", label: "Change audio output", name: "Change output", desc: "Headphones, speakers, monitor", icon: "outswitch", color: "#B5654F" },
+      { type: "play_sound", label: "Play sound", desc: "An audio file on the computer", icon: "play", color: "#6B3FA0" },
+      { type: "stop_sounds", label: "Stop sounds", desc: "The ones started by the keys", icon: "stopall", color: RED },
     ],
   },
   {
     group: "Media",
     entries: [
-      { type: "now_playing", label: "In ascolto", desc: "Copertina e titolo del brano; premendolo, play/pausa", icon: "music", color: "#14171D", lcd: true },
-      { type: "media", key: "play_pause", cardOnly: true, label: "Play / Pausa", desc: "Qualsiasi player", icon: "playpause", color: GREY },
-      { type: "media", key: "next", cardOnly: true, label: "Successivo", desc: "Il brano dopo", icon: "next", color: GREY },
-      { type: "media", key: "previous", cardOnly: true, label: "Precedente", desc: "Il brano prima", icon: "prev", color: GREY },
-      { type: "media", label: "Tasto multimediale", desc: "Volume su e giù, stop, muto", icon: "mediakey", color: GREY },
+      { type: "now_playing", label: "Now playing", desc: "Cover and title of the track; press it to play/pause", icon: "music", color: "#14171D", lcd: true },
+      { type: "media", key: "play_pause", cardOnly: true, label: "Play / Pause", desc: "Any player", icon: "playpause", color: GREY },
+      { type: "media", key: "next", cardOnly: true, label: "Next^song", desc: "The following track", icon: "next", color: GREY },
+      { type: "media", key: "previous", cardOnly: true, label: "Previous", desc: "The track before", icon: "prev", color: GREY },
+      { type: "media", label: "Media key", desc: "Volume up and down, stop, mute", icon: "mediakey", color: GREY },
     ],
   },
   {
     group: "Spotify",
     plugin: "spotify",
     entries: [
-      { type: "spotify", op: "shuffle", label: "Casuale di Spotify", name: "Casuale", desc: "La riproduzione casuale, con lo stato sul tasto", icon: "shuffle", color: "#14502A" },
-      { type: "spotify", op: "repeat", label: "Ripeti di Spotify", name: "Ripeti", desc: "Spento, tutto o questo brano, con lo stato sul tasto", icon: "rotate", color: "#14502A" },
-      { type: "spotify", op: "like", label: "Mi piace su Spotify", name: "Mi piace", desc: "Salva il brano in ascolto (o lo toglie, se c'era già)", icon: "heart", color: "#14502A" },
-      { type: "spotify", op: "back", label: "Indietro 15 secondi", name: "-15 s", desc: "Nel brano di Spotify; anche su una manopola", icon: "undo", color: "#14502A" },
-      { type: "spotify", op: "forward", label: "Avanti 15 secondi", name: "+15 s", desc: "Nel brano di Spotify; anche su una manopola", icon: "redo", color: "#14502A" },
-      { type: "spotify", op: "playlists", label: "Le mie playlist", name: "Mie playlist", desc: "Apre Spotify sulla tua sezione playlist", icon: "music", color: "#14502A" },
-      { type: "spotify", op: "open", label: "Playlist di Spotify", name: "Playlist", desc: "Apre una playlist, un album o un artista", icon: "list", color: "#14502A" },
+      { type: "spotify", op: "shuffle", label: "Spotify shuffle", name: "Shuffle", desc: "Shuffle playback, with the state on the key", icon: "shuffle", color: "#14502A" },
+      { type: "spotify", op: "repeat", label: "Spotify repeat", name: "Repeat", desc: "Off, all or this track, with the state on the key", icon: "rotate", color: "#14502A" },
+      { type: "spotify", op: "like", label: "Like on Spotify", name: "Like", desc: "Saves the track playing (or removes it if it was already there)", icon: "heart", color: "#14502A" },
+      { type: "spotify", op: "back", label: "Back 15 seconds", name: "-15 s", desc: "Inside the Spotify track; on a knob too", icon: "undo", color: "#14502A" },
+      { type: "spotify", op: "forward", label: "Forward 15 seconds", name: "+15 s", desc: "Inside the Spotify track; on a knob too", icon: "redo", color: "#14502A" },
+      { type: "spotify", op: "playlists", label: "My playlists", name: "My playlists^name", desc: "Opens Spotify on your playlists section", icon: "music", color: "#14502A" },
+      { type: "spotify", op: "open", label: "Spotify playlist", name: "Playlist", desc: "Opens a playlist, an album or an artist", icon: "list", color: "#14502A" },
     ],
   },
   {
     group: "Discord",
     plugin: "discord",
     entries: [
-      { type: "discord", op: "mute", label: "Muto di Discord", name: "Muto", desc: "Preme la scorciatoia di Discord per il microfono", icon: "discordmic", color: "#5865F2", picture: mutePicture },
-      { type: "discord", op: "deafen", label: "Audio di Discord", name: "Audio", desc: "Non senti più nessuno, e viceversa", icon: "discorddeaf", color: "#5865F2", picture: deafenPicture },
-      { type: "discord", op: "camera", label: "Webcam di Discord", name: "Webcam", desc: "Accende o spegne la webcam, con la scorciatoia scelta nel plugin", icon: "discordcam", color: "#5865F2", picture: cameraPicture },
+      { type: "discord", op: "mute", label: "Discord mute", name: "Mute", desc: "Presses the Discord shortcut for the microphone", icon: "discordmic", color: "#5865F2", picture: mutePicture },
+      { type: "discord", op: "deafen", label: "Discord deafen", name: "Deafen", desc: "You stop hearing everyone, and back", icon: "discorddeaf", color: "#5865F2", picture: deafenPicture },
+      { type: "discord", op: "camera", label: "Discord webcam", name: "Webcam", desc: "Turns the webcam on or off, with the shortcut chosen in the plugin", icon: "discordcam", color: "#5865F2", picture: cameraPicture },
     ],
   },
   {
     group: "Claude Code",
     plugin: "claude",
-    entries: [{ type: "claude", label: "Sessioni di Claude", desc: "Quante lavorano e quante ti aspettano; premendolo le segni come viste", icon: "claude", color: "#C2603C", lcd: true }],
+    entries: [{ type: "claude", label: "Claude sessions", desc: "How many are working and how many are waiting for you; press it to mark them seen", icon: "claude", color: "#C2603C", lcd: true }],
   },
   {
     group: "Orbital",
     plugin: "orbital",
     entries: [
-      { type: "orbital", op: "pull_requests", label: "PR aperte di Orbital", name: "PR aperte", desc: "Le pull request aperte, senza quelle di Dependabot; premendolo apre Orbital", icon: "branch", color: "#2346D6", lcd: true },
-      { type: "orbital", op: "checks", label: "Controlli falliti di Orbital", name: "Controlli falliti", desc: "Workflow falliti su main e pull request con i controlli rossi", icon: "shield", color: "#2346D6", lcd: true },
-      { type: "orbital", op: "dependabot", label: "Dependabot di Orbital", name: "Dependabot", desc: "Le pull request di Dependabot aperte", icon: "box", color: "#2346D6", lcd: true },
-      { type: "orbital", op: "tasks", label: "Task di Orbital", name: "Task", desc: "I task da fare e in corso", icon: "list", color: "#2346D6", lcd: true },
+      { type: "orbital", op: "pull_requests", label: "Orbital open PRs", name: "Open PRs", desc: "The open pull requests, without Dependabot's; pressing it opens Orbital", icon: "branch", color: "#2346D6", lcd: true },
+      { type: "orbital", op: "checks", label: "Orbital failed checks", name: "Failed checks", desc: "Workflows failing on main and pull requests with red checks", icon: "shield", color: "#2346D6", lcd: true },
+      { type: "orbital", op: "dependabot", label: "Orbital Dependabot", name: "Dependabot", desc: "The open Dependabot pull requests", icon: "box", color: "#2346D6", lcd: true },
+      { type: "orbital", op: "tasks", label: "Orbital tasks", name: "Tasks", desc: "The tasks to do and in progress", icon: "list", color: "#2346D6", lcd: true },
     ],
   },
   {
     group: "Mouse",
     entries: [
-      { rotate: "actions", cardOnly: true, label: "Scorrimento", desc: "Girando una manopola scorri la pagina", icon: "scroll", color: GREY },
-      { type: "mouse", op: "click", label: "Clic", desc: "Dove si trova il puntatore", icon: "click", color: GREY },
-      { type: "mouse", op: "right_click", label: "Clic destro", desc: "Apre il menu", icon: "rclick", color: GREY },
-      { type: "mouse", op: "middle_click", label: "Clic centrale", desc: "Quello della rotella", icon: "mclick", color: GREY },
-      { type: "mouse", op: "double_click", label: "Doppio clic", desc: "Due clic di fila", icon: "dclick", color: GREY },
-      { type: "mouse", op: "wheel_up", label: "Rotella su", desc: "Scorre in alto", icon: "wheelup", color: GREY },
-      { type: "mouse", op: "wheel_down", label: "Rotella giù", desc: "Scorre in basso", icon: "wheeldown", color: GREY },
-      { type: "mouse", op: "move", label: "Sposta il puntatore", desc: "Di quanti punti vuoi", icon: "pointer", color: GREY },
+      { rotate: "actions", cardOnly: true, label: "Scrolling", desc: "Turn a knob to scroll the page", icon: "scroll", color: GREY },
+      { type: "mouse", op: "click", label: "Click", desc: "Where the pointer is", icon: "click", color: GREY },
+      { type: "mouse", op: "right_click", label: "Right click", desc: "Opens the menu", icon: "rclick", color: GREY },
+      { type: "mouse", op: "middle_click", label: "Middle click", desc: "The wheel one", icon: "mclick", color: GREY },
+      { type: "mouse", op: "double_click", label: "Double click", desc: "Two clicks in a row", icon: "dclick", color: GREY },
+      { type: "mouse", op: "wheel_up", label: "Wheel up", desc: "Scrolls up", icon: "wheelup", color: GREY },
+      { type: "mouse", op: "wheel_down", label: "Wheel down", desc: "Scrolls down", icon: "wheeldown", color: GREY },
+      { type: "mouse", op: "move", label: "Move the pointer", desc: "By as many points as you like", icon: "pointer", color: GREY },
     ],
   },
   {
-    group: "Navigazione",
+    group: "Navigation",
     entries: [
-      { type: "open_folder", label: "Apri cartella", name: "Nuova cartella", desc: "Altri 6 tasti dentro un tasto", icon: "folder", color: "#C99A2E" },
-      { type: "back", label: "Torna indietro", desc: "Esce dalla cartella", icon: "back", color: GREY },
-      { type: "page_previous", label: "Pagina precedente", icon: "pageprev", color: GREY },
-      { type: "page_next", label: "Pagina successiva", icon: "pagenext", color: GREY },
-      { type: "page_goto", label: "Vai alla pagina", desc: "Salta a una pagina precisa", icon: "goto", color: GREY },
-      { type: "page_indicator", label: "Indicatore pagina", desc: "Il tasto mostra a che pagina sei, es. 2/3", icon: "pages", color: GREY, lcd: true },
-      { type: "clock", label: "Orologio", desc: "Ora e data sul tasto; un titolo prende il posto della data", icon: "clock", color: "#14171D", lcd: true },
-      { type: "switch_profile", label: "Cambia profilo", desc: "Passa a un altro profilo", icon: "profiles", color: GREY },
-      { type: "brightness", rotate: "brightness", label: "Luminosità display", desc: "Dei tasti del dispositivo", icon: "sun", color: "#8A6A1F" },
-      { type: "screen_off", label: "Spegni i display", desc: "Si riaccendono al primo tocco", icon: "power", color: "#14171D" },
+      { type: "open_folder", label: "Open folder", name: "New folder", desc: "6 more keys inside a key", icon: "folder", color: "#C99A2E" },
+      { type: "back", label: "Go back", desc: "Leaves the folder", icon: "back", color: GREY },
+      { type: "page_previous", label: "Previous page", icon: "pageprev", color: GREY },
+      { type: "page_next", label: "Next page", icon: "pagenext", color: GREY },
+      { type: "page_goto", label: "Go to page", desc: "Jumps to a given page", icon: "goto", color: GREY },
+      { type: "page_indicator", label: "Page indicator", desc: "The key shows which page you are on, e.g. 2/3", icon: "pages", color: GREY, lcd: true },
+      { type: "clock", label: "Clock", desc: "Time and date on the key; a title takes the place of the date", icon: "clock", color: "#14171D", lcd: true },
+      { type: "switch_profile", label: "Switch profile", desc: "Goes to another profile", icon: "profiles", color: GREY },
+      { type: "brightness", rotate: "brightness", label: "Display brightness", desc: "Of the device keys", icon: "sun", color: "#8A6A1F" },
+      { type: "screen_off", label: "Turn the displays off", desc: "They come back on at the first touch", icon: "power", color: "#14171D" },
     ],
   },
   {
-    group: "Finestra dell'app",
+    group: "App window",
     entries: [
-      { type: "window", op: "minimize", label: "Riduci a icona", name: "Riduci a icona", desc: "Dell'app che il tasto apre", icon: "wmin", color: GREY },
-      { type: "window", op: "toggle_maximize", label: "Ingrandisci / riduci", name: "Ingrandisci / riduci", desc: "Dell'app che il tasto apre", icon: "wmax", color: GREY },
-      { type: "window", op: "close", label: "Chiudi la finestra", name: "Chiudi la finestra", desc: "Dell'app che il tasto apre", icon: "wclose", color: RED },
-      { type: "window", op: "close_app", label: "Chiudi tutte le finestre dell'app", name: "Chiudi tutte le finestre", desc: "Dell'app che il tasto apre", icon: "wcloseall", color: RED },
+      { type: "window", op: "minimize", label: "Minimise", name: "Minimise", desc: "Of the app the key opens", icon: "wmin", color: GREY },
+      { type: "window", op: "toggle_maximize", label: "Maximise / restore", name: "Maximise / restore", desc: "Of the app the key opens", icon: "wmax", color: GREY },
+      { type: "window", op: "close", label: "Close the window", name: "Close the window", desc: "Of the app the key opens", icon: "wclose", color: RED },
+      { type: "window", op: "close_app", label: "Close all the app's windows", name: "Close all windows", desc: "Of the app the key opens", icon: "wcloseall", color: RED },
     ],
   },
   {
-    group: "Finestra in primo piano",
+    group: "Foreground window",
     entries: [
-      { type: "window", front: true, op: "minimize", label: "Riduci a icona", desc: "Di quella che hai davanti", icon: "fmin", color: GREY },
-      { type: "window", front: true, op: "toggle_maximize", label: "Ingrandisci / riduci", desc: "Di quella che hai davanti", icon: "fmax", color: GREY },
-      { type: "window", front: true, op: "close", label: "Chiudi la finestra", desc: "Di quella che hai davanti", icon: "fclose", color: RED },
-      { type: "window", front: true, op: "close_app", label: "Chiudi tutte le finestre", desc: "Di quella che hai davanti", icon: "fcloseall", color: RED },
+      { type: "window", front: true, op: "minimize", label: "Minimise", desc: "Of the one you have in front", icon: "fmin", color: GREY },
+      { type: "window", front: true, op: "toggle_maximize", label: "Maximise / restore", desc: "Of the one you have in front", icon: "fmax", color: GREY },
+      { type: "window", front: true, op: "close", label: "Close the window", desc: "Of the one you have in front", icon: "fclose", color: RED },
+      { type: "window", front: true, op: "close_app", label: "Close all windows", desc: "Of the one you have in front", icon: "fcloseall", color: RED },
     ],
   },
   {
-    group: "Impostazioni di Windows",
+    group: "Windows settings",
     plugin: "windows",
     entries: [
-      { type: "open_settings", page: "home", label: "Pagina iniziale", icon: "gear", color: BLUE },
-      { type: "open_settings", page: "system", label: "Sistema", icon: "laptop", color: BLUE },
-      { type: "open_settings", page: "display", label: "Schermo", icon: "monitor", color: BLUE },
+      { type: "open_settings", page: "home", label: "Home page", icon: "gear", color: BLUE },
+      { type: "open_settings", page: "system", label: "System", icon: "laptop", color: BLUE },
+      { type: "open_settings", page: "display", label: "Screen", icon: "monitor", color: BLUE },
       { type: "open_settings", page: "sound", label: "Audio", icon: "wave", color: BLUE },
-      { type: "open_mixer", label: "Mixer volume", desc: "Il volume di ogni app", icon: "mixer", color: BLUE },
-      { type: "open_settings", page: "bluetooth", label: "Bluetooth e dispositivi", icon: "bluetooth", color: BLUE },
-      { type: "open_settings", page: "network", label: "Rete e Internet", icon: "wifi", color: BLUE },
-      { type: "open_settings", page: "personalization", label: "Personalizzazione", icon: "brush", color: BLUE },
-      { type: "open_settings", page: "apps", label: "App", icon: "apps", color: BLUE },
-      { type: "open_settings", page: "accounts", label: "Account", icon: "user", color: BLUE },
-      { type: "open_settings", page: "time", label: "Data/ora e lingua", icon: "datetime", color: BLUE },
-      { type: "open_settings", page: "gaming", label: "Giochi", icon: "gamepad", color: BLUE },
-      { type: "open_settings", page: "accessibility", label: "Accessibilità", icon: "accessibility", color: BLUE },
-      { type: "open_settings", page: "privacy", label: "Privacy e sicurezza", icon: "shield", color: BLUE },
+      { type: "open_mixer", label: "Volume mixer", desc: "The volume of each app", icon: "mixer", color: BLUE },
+      { type: "open_settings", page: "bluetooth", label: "Bluetooth and devices", icon: "bluetooth", color: BLUE },
+      { type: "open_settings", page: "network", label: "Network and Internet", icon: "wifi", color: BLUE },
+      { type: "open_settings", page: "personalization", label: "Personalisation", icon: "brush", color: BLUE },
+      { type: "open_settings", page: "apps", label: "Apps", icon: "apps", color: BLUE },
+      { type: "open_settings", page: "accounts", label: "Accounts", icon: "user", color: BLUE },
+      { type: "open_settings", page: "time", label: "Time and language", icon: "datetime", color: BLUE },
+      { type: "open_settings", page: "gaming", label: "Gaming", icon: "gamepad", color: BLUE },
+      { type: "open_settings", page: "accessibility", label: "Accessibility", icon: "accessibility", color: BLUE },
+      { type: "open_settings", page: "privacy", label: "Privacy and security", icon: "shield", color: BLUE },
       { type: "open_settings", page: "update", label: "Windows Update", icon: "refresh", color: BLUE },
     ],
   },
@@ -229,14 +230,14 @@ export function choice(action: Action): string {
   return action.type === "mouse" || action.type === "open_settings" || action.type === "spotify" || action.type === "discord" ? entryValue(action) : action.type;
 }
 
-export const MEDIA: [string, string][] = [
-  ["play_pause", "Play/Pausa"],
-  ["next", "Brano successivo"],
-  ["previous", "Brano precedente"],
+export const MEDIA: [string, Msg][] = [
+  ["play_pause", "Play/Pause"],
+  ["next", "Next track"],
+  ["previous", "Previous track"],
   ["stop", "Stop"],
-  ["volume_up", "Volume su"],
-  ["volume_down", "Volume giù"],
-  ["mute", "Muto"],
+  ["volume_up", "Volume up"],
+  ["volume_down", "Volume down"],
+  ["mute", "Mute"],
 ];
 
 /** L'azione appena scelta dall'elenco, con valori di partenza validi. */

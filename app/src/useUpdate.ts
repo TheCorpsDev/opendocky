@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { locale } from "./i18n";
 import { invoke } from "@tauri-apps/api/core";
 
 interface Found {
@@ -24,7 +25,7 @@ export function useUpdate(automatic: boolean) {
     invoke<Found>("update_check")
       .then((answer) => {
         setFound(answer);
-        setChecked(new Date().toLocaleTimeString("it-IT"));
+        setChecked(new Date().toLocaleTimeString(locale()));
       })
       // un controllo non chiesto che non riesce (PC senza rete) resta in silenzio
       .catch((problem) => asked && setError(String(problem)))

@@ -1,5 +1,7 @@
 //! «Incolla»: il testo passa dagli appunti, che subito dopo tornano come prima.
 
+use opendocky_core::lang::tr;
+use opendocky_core::tf;
 use std::{sync::Mutex, thread, time::Duration};
 
 use windows::{
@@ -36,7 +38,7 @@ impl Owner {
         let window = unsafe {
             CreateWindowExW(WINDOW_EX_STYLE(0), w!("STATIC"), PCWSTR::null(), WINDOW_STYLE(0), 0, 0, 0, 0, Some(HWND_MESSAGE), None, None, None)
         };
-        window.map(Owner).map_err(|e| format!("appunti non disponibili: {e}"))
+        window.map(Owner).map_err(|e| tf!("appunti non disponibili: {e}", "clipboard not available: {e}"))
     }
 }
 
@@ -58,7 +60,7 @@ impl Open {
             }
             thread::sleep(Duration::from_millis(20));
         }
-        Err("gli appunti sono occupati da un altro programma".into())
+        Err(tr("gli appunti sono occupati da un altro programma", "the clipboard is in use by another program").into())
     }
 }
 
@@ -105,13 +107,13 @@ fn put(format: u32, bytes: &[u8]) -> Result<(), String> {
         let start = GlobalLock(memory) as *mut u8;
         if start.is_null() {
             let _ = GlobalFree(Some(memory));
-            return Err("memoria esaurita".into());
+            return Err(tr("memoria esaurita", "out of memory").into());
         }
         std::ptr::copy_nonoverlapping(bytes.as_ptr(), start, bytes.len());
         let _ = GlobalUnlock(memory);
         if let Err(e) = SetClipboardData(format, Some(HANDLE(memory.0))) {
             let _ = GlobalFree(Some(memory));
-            return Err(format!("appunti non scritti: {e}"));
+            return Err(tf!("appunti non scritti: {e}", "clipboard not written: {e}"));
         }
     }
     Ok(())
@@ -120,7 +122,7 @@ fn put(format: u32, bytes: &[u8]) -> Result<(), String> {
 /// Sostituisce il contenuto degli appunti, fuori dalla cronologia di Win+V e dalla sincronizzazione.
 fn write(owner: &Owner, contents: &[(u32, Vec<u8>)]) -> Result<(), String> {
     let _open = Open::new(owner)?;
-    unsafe { EmptyClipboard() }.map_err(|e| format!("appunti non svuotati: {e}"))?;
+    unsafe { EmptyClipboard() }.map_err(|e| tf!("appunti non svuotati: {e}", "clipboard not emptied: {e}"))?;
     for (format, bytes) in contents {
         put(*format, bytes)?;
     }

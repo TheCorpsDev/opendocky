@@ -1,6 +1,7 @@
 import type { Screen } from "../types";
 import type { useDrag } from "../useDrag";
 import { ProfileIcon } from "./ProfileIcon";
+import { t } from "../i18n";
 
 const MAX_PROFILES = 30;
 
@@ -25,35 +26,35 @@ export function Profiles({ screen, drag, icons, settings, onPick, onOpen, onNew,
   );
   const create = () => {
     const names = screen.profiles.map((p) => p.name);
-    onNew(["Nuovo profilo", ...Array.from({ length: MAX_PROFILES }, (_, i) => `Nuovo profilo ${i + 2}`)].find((n) => !names.includes(n)) ?? "Nuovo profilo");
+    onNew([t("New profile"), ...Array.from({ length: MAX_PROFILES }, (_, i) => t("New profile {0}", i + 2))].find((n) => !names.includes(n)) ?? t("New profile"));
   };
 
   return (
     <>
       <h2>
-        Profili <span>{screen.profiles.length}</span>
+        {t("Profiles")} <span>{screen.profiles.length}</span>
       </h2>
       <ul className="profile-list">
         {screen.profiles.map((p, i) => {
           const system = p.id === screen.default_profile;
-          const pages = `${p.pages} ${p.pages === 1 ? "pagina" : "pagine"}`;
-          const detail = p.app ? (p.app_name ?? p.app) : system ? `Di sistema, ${pages}` : pages;
+          const pages = p.pages === 1 ? t("1 page") : t("{0} pages", p.pages);
+          const detail = p.app ? (p.app_name ?? p.app) : system ? t("System, {0}", pages) : pages;
           return (
             <li key={p.id} className={`movable${p.id === screen.profile ? " on" : ""}`} {...drag.item(i)}>
-              <button type="button" className="pick" title={`${p.name}\n${detail}\nDoppio clic per il dettaglio`} onClick={() => onPick(p.id)} onDoubleClick={onOpen}>
+              <button type="button" className="pick" title={`${p.name}\n${detail}\n${t("Double-click for details")}`} onClick={() => onPick(p.id)} onDoubleClick={onOpen}>
                 <ProfileIcon profile={p} system={system} icons={icons} />
                 <span className="text">
                   <span className="pn">{p.name}</span>
                   <span className="pl">{detail}</span>
                 </span>
                 {system && (
-                  <span className="auto main" title="Il profilo di sistema: si usa quando davanti non c'è un'app con il suo">
-                    Main
+                  <span className="auto main" title={t("The system profile: used when the app in front has none of its own")}>
+                    {t("Main")}
                   </span>
                 )}
                 {p.auto && !system && (
-                  <span className="auto" title="Si attiva da solo quando l'app è davanti">
-                    Auto
+                  <span className="auto" title={t("Turns on by itself when the app is in front")}>
+                    {t("Auto")}
                   </span>
                 )}
               </button>
@@ -62,15 +63,15 @@ export function Profiles({ screen, drag, icons, settings, onPick, onOpen, onNew,
         })}
       </ul>
       <div className="foot">
-        <button type="button" className="btn" disabled={screen.profiles.length >= MAX_PROFILES} title="Nuovo profilo" onClick={create}>
+        <button type="button" className="btn" disabled={screen.profiles.length >= MAX_PROFILES} title={t("New profile")} onClick={create}>
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M12 5v14M5 12h14" />
           </svg>
-          Nuovo profilo
+          {t("New profile")}
         </button>
-        <button type="button" className="btn" aria-expanded={settings} title="Nome, app che lo attiva, duplica, elimina" onClick={onSettings}>
+        <button type="button" className="btn" aria-expanded={settings} title={t("Name, activating app, duplicate, delete")} onClick={onSettings}>
           {glyph("sliders")}
-          Impostazioni del profilo
+          {t("Profile settings")}
         </button>
       </div>
     </>

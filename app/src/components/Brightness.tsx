@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { send } from "../commands";
 import { fill } from "../fill";
 import { Icon } from "./kit";
+import { t } from "../i18n";
 
 export function Brightness({ value, label = true }: { value: number; label?: boolean }) {
   const [shown, setShown] = useState(value);
@@ -15,7 +16,7 @@ export function Brightness({ value, label = true }: { value: number; label?: boo
       {label && (
         <span className="bl">
           <Icon name="sun" />
-          Luminosità
+          {t("Brightness")}
         </span>
       )}
       <input
@@ -23,7 +24,7 @@ export function Brightness({ value, label = true }: { value: number; label?: boo
         min={10}
         max={100}
         value={shown}
-        aria-label="Luminosità"
+        aria-label={t("Brightness")}
         style={fill(shown, 10, 100)}
         onPointerDown={() => (dragging.current = true)}
         onPointerUp={() => (dragging.current = false)}

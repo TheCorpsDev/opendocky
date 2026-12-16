@@ -5,6 +5,7 @@ import { createPortal, flushSync } from "react-dom";
 import { catalogue, entryValue, type Entry } from "../actions";
 import type { Gesture, Screen, Target, PluginId } from "../types";
 import type { Into } from "./drop";
+import { t } from "../i18n";
 
 /** Pixel oltre i quali un clic diventa un trascinamento. */
 const THRESHOLD = 5;
@@ -49,7 +50,8 @@ export function search(query: string, off: PluginId[] = [], withDesc = true) {
   return catalogue(off).map((g) => ({
     group: g.group,
     entries: g.entries.filter((e) => {
-      const text = plain(withDesc ? `${e.name ?? e.label} ${e.label} ${e.desc ?? ""} ${g.group}` : `${e.name ?? e.label}`);
+      const shown = t(e.name ?? e.label);
+      const text = plain(withDesc ? `${shown} ${t(e.label)} ${e.desc ? t(e.desc) : ""} ${t(g.group)}` : shown);
       return words.every((w) => text.includes(w));
     }),
   })).filter((g) => g.entries.length);
@@ -64,8 +66,8 @@ interface Zones {
 }
 
 export function zonesFor(target: Target): [Slot, string][] {
-  if (target.kind === "knob") return [["rotate", "Rotazione"], ["tap", "Pressione"], ["hold", "Lunga"]];
-  return [["tap", "Tocco"], ["double", "Doppio"], ["hold", "Lunga"]];
+  if (target.kind === "knob") return [["rotate", t("Rotate")], ["tap", t("Press")], ["hold", t("Long")]];
+  return [["tap", t("Tap")], ["double", t("Double")], ["hold", t("Long")]];
 }
 
 interface Props {
@@ -99,7 +101,7 @@ export function Library({ screen, selected, icons, onPut, lit }: Props) {
       const r = card.getBoundingClientRect();
       const left = Math.min(Math.max(8, r.left), window.innerWidth - 238);
       const below = r.bottom + 110 < window.innerHeight;
-      setTip({ text: entry.desc ?? "", left, ...(below ? { top: r.bottom + 6 } : { bottom: window.innerHeight - r.top + 6 }) });
+      setTip({ text: entry.desc ? t(entry.desc) : "", left, ...(below ? { top: r.bottom + 6 } : { bottom: window.innerHeight - r.top + 6 }) });
     }, 280);
   };
   const [lifted, setLifted] = useState<{ entry: Entry; width: number } | null>(null);
@@ -275,8 +277,8 @@ export function Library({ screen, selected, icons, onPut, lit }: Props) {
         )}
       </span>
       <span className="text">
-        <span className="in">{entry.name ?? entry.label}</span>
-        {entry.desc && <span className="id">{entry.desc}</span>}
+        <span className="in">{t(entry.name ?? entry.label)}</span>
+        {entry.desc && <span className="id">{t(entry.desc)}</span>}
       </span>
     </>
   );
@@ -290,8 +292,8 @@ export function Library({ screen, selected, icons, onPut, lit }: Props) {
             <path d="m20 20-4-4" />
           </svg>
           <input
-            aria-label="Cerca un'azione"
-            placeholder="Cerca un'azione"
+            aria-label={t("Search for an action")}
+            placeholder={t("Search for an action")}
             autoComplete="off"
             spellCheck={false}
             value={query}
@@ -307,9 +309,9 @@ export function Library({ screen, selected, icons, onPut, lit }: Props) {
 
       <div className="cats" ref={list} onScroll={hideTip}>
         {groups.map((g) => (
-          <section key={g.group} className="cat" aria-label={g.group}>
+          <section key={g.group} className="cat" aria-label={t(g.group)}>
             <h4 data-flip={`group:${g.group}`}>
-              {g.group}
+              {t(g.group)}
               <span>{g.entries.length}</span>
             </h4>
             <div className="items">
@@ -322,8 +324,8 @@ export function Library({ screen, selected, icons, onPut, lit }: Props) {
                     type="button"
                     data-flip={id}
                     className={`item${put === id ? " put" : ""}${lifted && cardId(lifted.entry) === id ? " away" : ""}`}
-                    title={off ? (entry.type ? "Si mette su un'altra riga" : "Si regola girando una manopola: riga «Rotazione»") : undefined}
-                    aria-description={entry.desc}
+                    title={off ? (entry.type ? t("It goes on another row") : t("It is set by turning a knob: the “Rotate” row")) : undefined}
+                    aria-description={entry.desc && t(entry.desc)}
                     // non «disabled»: si deve poter trascinare lo stesso su un controllo adatto
                     aria-disabled={off || undefined}
                     onPointerDown={(e) => {
@@ -347,11 +349,11 @@ export function Library({ screen, selected, icons, onPut, lit }: Props) {
         ))}
         {!groups.length && (
           <div className="none">
-            <p>{more ? "Nessun risultato nei titoli." : `Nessuna azione per «${query.trim()}».`}</p>
+            <p>{more ? t("No result in the titles.") : t("No action for “{0}”.", query.trim())}</p>
             {more > 0 && (
               <button type="button" className="btn" onClick={() => setInDesc(true)}>
                 <Icon name="search" />
-                Cerca anche nelle descrizioni
+                {t("Search the descriptions too")}
               </button>
             )}
           </div>
@@ -381,7 +383,7 @@ function ZonePills({ zones, screen }: { zones: Zones; screen: Screen }) {
   const list = zonesFor(target);
   const control = target.kind === "key" ? screen.keys[target.index] : target.kind === "button" ? screen.buttons[target.index] : screen.knobs[target.index];
   const now = (slot: Slot) => {
-    if (slot === "rotate") return "rotate" in control && control.rotate.type !== "none" ? control.action.replace("Gira: ", "") : "";
+    if (slot === "rotate") return "rotate" in control && control.rotate.type !== "none" ? control.action.replace(t("Turn: "), "") : "";
     return control.texts[["tap", "double", "hold"].indexOf(slot)];
   };
   const width = 336;
@@ -392,7 +394,7 @@ function ZonePills({ zones, screen }: { zones: Zones; screen: Screen }) {
       {list.map(([slot, label]) => (
         <div key={slot} data-zone={slot} className={`zone${active === slot ? " on" : ""}${canPut(entry, target, slot) ? "" : " no"}`}>
           <b>{label}</b>
-          <small>{now(slot) || "Niente"}</small>
+          <small>{now(slot) || t("Nothing")}</small>
         </div>
       ))}
     </div>

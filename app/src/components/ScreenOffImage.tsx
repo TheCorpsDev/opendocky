@@ -4,6 +4,7 @@ import { useRef } from "react";
 import { send } from "../commands";
 import { Segments } from "./Appearance";
 import { MiniScreen } from "./kit";
+import { t } from "../i18n";
 
 /** Cosa mostrano i 6 display dopo «Spegni i display»: niente, l'emblema o un'immagine propria. */
 export function ScreenOffImage({ chosen, onError }: { chosen: string | null; onError: (message: string) => void }) {
@@ -23,19 +24,19 @@ export function ScreenOffImage({ chosen, onError }: { chosen: string | null; onE
 
   return (
     <div className="field wide">
-      <span>Con «Spegni i display» mostra</span>
+      <span>{t("With “Turn the displays off” show")}</span>
       <Segments
         options={[
-          ["none", "Niente", <MiniScreen kind="dark" />],
-          ["emblem", "Emblema", <MiniScreen kind="emblem" />],
-          ["own", "Un'immagine", <MiniScreen kind="image" />],
+          ["none", t("Nothing"), <MiniScreen kind="dark" />],
+          ["emblem", t("Emblem"), <MiniScreen kind="emblem" />],
+          ["own", t("A picture"), <MiniScreen kind="image" />],
         ]}
         value={!chosen ? "none" : own ? "own" : "emblem"}
         onChange={(value) => (value === "own" ? file.current?.click() : set(value === "emblem" ? "emblem" : null))}
       />
       <small className="muted">
-        {own && "Per cambiare immagine premi di nuovo «Un'immagine». "}
-        L'immagine è divisa sui 6 tasti e li lascia accesi; un tocco riporta i comandi. Con l'interruttore qui sopra attivo, a PC bloccato restano neri.
+        {own && t("To change the picture press “A picture” again.")}
+        {t("The picture is split across the 6 keys and leaves them lit; a tap brings the controls back. With the switch above on, they stay black while the PC is locked.")}
       </small>
       <input
         ref={file}

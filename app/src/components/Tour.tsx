@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { t } from "../i18n";
 
 /** Un passo della guida: `target` è il selettore CSS del pezzo da illuminare (senza, la nuvola sta al centro). */
 export type TourStep = { target?: string; title: string; body: string; before?: () => void };
@@ -91,11 +92,11 @@ export function Tour({ steps, onClose }: { steps: TourStep[]; onClose: () => voi
   });
 
   return (
-    <div className="tour" role="dialog" aria-modal="true" aria-label="Guida al primo avvio">
+    <div className="tour" role="dialog" aria-modal="true" aria-label={t("First-run guide")}>
       {box ? <div className="tour-hole" style={box} /> : <div className="tour-dim" />}
       <div className="tour-card" ref={card} style={{ left: spot.left, top: spot.top, width: CARD_W }}>
         <span className="tour-count">
-          Passo {at + 1} di {steps.length}
+          {t("Step {0} of {1}", at + 1, steps.length)}
         </span>
         <h2>{step.title}</h2>
         <p>{step.body}</p>
@@ -104,17 +105,17 @@ export function Tour({ steps, onClose }: { steps: TourStep[]; onClose: () => voi
             <span />
           ) : (
             <button type="button" className="tour-skip" onClick={onClose}>
-              Salta
+              {t("Skip")}
             </button>
           )}
           <span className="tour-nav">
             {at > 0 && (
               <button type="button" className="btn" onClick={() => go(-1)}>
-                Indietro
+                {t("Back")}
               </button>
             )}
             <button type="button" className="btn primary" ref={next} onClick={() => go(1)}>
-              {last ? "Fine" : "Avanti"}
+              {last ? t("Done") : t("Next")}
             </button>
           </span>
         </div>

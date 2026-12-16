@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 import type { Action, AppRef, Change } from "../types";
 import { Icon } from "./kit";
+import { t } from "../i18n";
 
 /** Prefisso con cui sono salvate le app scelte dall'elenco (vedi opendocky-apps). */
 const PREFIX = "shell:AppsFolder\\";
@@ -42,12 +43,12 @@ export function AppChooser({ path, name, onChange, onAssign, folders }: Props) {
   };
 
   const file = async () => {
-    const chosen = await open({ multiple: false, title: "Scegli un programma o un file" });
+    const chosen = await open({ multiple: false, title: t("Choose a program or a file") });
     if (typeof chosen === "string") assign(chosen, fileName(chosen));
   };
 
   const folder = async () => {
-    const chosen = await open({ directory: true, title: "Scegli una cartella da aprire" });
+    const chosen = await open({ directory: true, title: t("Choose a folder to open") });
     if (typeof chosen === "string") assign(chosen, chosen.split(/[\\/]/).filter(Boolean).pop() ?? chosen);
   };
 
@@ -62,20 +63,20 @@ export function AppChooser({ path, name, onChange, onAssign, folders }: Props) {
       <div className="row">
         <button type="button" className="btn" onClick={() => setChoosing(true)}>
           <Icon name="app" />
-          {path ? "Cambia app" : "Scegli un'app"}
+          {path ? t("Change app") : t("Choose an app")}
         </button>
         <button type="button" className="btn" onClick={file}>
           <Icon name="file" />
-          Altro file
+          {t("Other file")}
         </button>
         {folders && (
           <button type="button" className="btn" onClick={folder}>
             <Icon name="folder" />
-            Cartella
+            {t("Folder")}
           </button>
         )}
       </div>
-      {onAssign && <small className="muted">Il controllo prende icona e nome dell'app. Li cambi quando vuoi da "Aspetto".</small>}
+      {onAssign && <small className="muted">{t("The control takes the icon and name of the app. Change them whenever you like from “Appearance”.")}</small>}
       {choosing && <AppList onPick={pick} onClose={() => setChoosing(false)} />}
     </>
   );
@@ -115,7 +116,7 @@ export function VolumeApps({ apps, titled, pictured, edit }: VolumeProps) {
   };
 
   const file = async () => {
-    const chosen = await open({ multiple: false, title: "Scegli un programma", filters: [{ name: "Programmi", extensions: ["exe", "lnk"] }] });
+    const chosen = await open({ multiple: false, title: t("Choose a program"), filters: [{ name: t("Programs"), extensions: ["exe", "lnk"] }] });
     if (typeof chosen === "string") add({ name: fileName(chosen), path: chosen });
   };
 
@@ -124,10 +125,10 @@ export function VolumeApps({ apps, titled, pictured, edit }: VolumeProps) {
       {apps.length > 0 && (
         <ul className="volume-apps">
           {apps.map((app, index) => (
-            <li key={index} className="chosen" title={app.path || "Scritta a mano: riconosciuta dal nome del programma"}>
+            <li key={index} className="chosen" title={app.path || t("Typed by hand: recognised by the program name")}>
               {hasIcon(app.path) ? <AppIcon path={app.path} name={app.name} /> : <span className="app-icon ph">{app.name.slice(0, 1).toUpperCase()}</span>}
               <span className="name">{app.name}</span>
-              <button type="button" className="remove" aria-label={`Togli ${app.name}`} title="Togli" onClick={() => save(apps.filter((_, i) => i !== index))}>
+              <button type="button" className="remove" aria-label={t("Remove {0}", app.name)} title={t("Remove")} onClick={() => save(apps.filter((_, i) => i !== index))}>
                 ×
               </button>
             </li>
@@ -137,11 +138,11 @@ export function VolumeApps({ apps, titled, pictured, edit }: VolumeProps) {
       <div className="row">
         <button type="button" className="btn" disabled={apps.length >= MAX_APPS} onClick={() => setChoosing(true)}>
           <Icon name="app" />
-          {apps.length ? "Aggiungi app" : "Scegli un'app"}
+          {apps.length ? t("Add app") : t("Choose an app")}
         </button>
         <button type="button" className="btn" disabled={apps.length >= MAX_APPS} onClick={file}>
           <Icon name="file" />
-          Altro file
+          {t("Other file")}
         </button>
       </div>
       {choosing && (
@@ -186,15 +187,15 @@ function AppList({ onPick, onClose }: { onPick: (app: Entry) => void; onClose: (
     <dialog
       ref={dialog}
       className="apps"
-      aria-label="Scegli un'app"
+      aria-label={t("Choose an app")}
       onClose={onClose}
       // Esc chiude l'elenco, non il pannello sotto
       onKeyDown={(e) => e.stopPropagation()}
       onClick={(e) => e.target === dialog.current && onClose()}
     >
       <header>
-        <h3>Scegli un'app</h3>
-        <button type="button" className="btn ico" aria-label="Chiudi" title="Chiudi" onClick={onClose}>
+        <h3>{t("Choose an app")}</h3>
+        <button type="button" className="btn ico" aria-label={t("Close")} title={t("Close")} onClick={onClose}>
           <Icon name="x" />
         </button>
       </header>
@@ -202,7 +203,7 @@ function AppList({ onPick, onClose }: { onPick: (app: Entry) => void; onClose: (
         <Icon name="search" />
         <input
         ref={field}
-        placeholder="Cerca un'app"
+        placeholder={t("Search for an app")}
         value={search}
         onChange={(e) => setSearch(e.target.value)}
         onKeyDown={(e) => {
@@ -210,8 +211,8 @@ function AppList({ onPick, onClose }: { onPick: (app: Entry) => void; onClose: (
         }}
         />
       </label>
-      {!found && <p className="muted">{error || "Cerco le app installate"}</p>}
-      {found && !found.length && <p className="muted">Nessuna app con questo nome. Prova con «Altro file».</p>}
+      {!found && <p className="muted">{error || t("Looking for the installed apps")}</p>}
+      {found && !found.length && <p className="muted">{t("No app with this name. Try “Other file”.")}</p>}
       <ul>
         {found?.map((app) => (
           <li key={app.id}>

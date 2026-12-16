@@ -1,20 +1,23 @@
 //! Il dispositivo si lascia aprire anche mentre un altro programma lo sta usando, e i due si
 //! sovrascriverebbero i display a vicenda: meglio accorgersene e aspettare.
 
-/// Programmi che pilotano l'AKP03E: nome del processo e nome da mostrare.
-const KNOWN: [(&str, &str); 4] = [
-    ("stream dock ajazz.exe", "il software Ajazz (Stream Dock)"),
-    ("opendeck.exe", "OpenDeck"),
-    ("opendocky.exe", "il programma OpenDocky senza finestra"),
-    ("opendocky-app.exe", "l'app OpenDocky"),
+
+use crate::lang::tr;
+
+/// Programmi che pilotano l'AKP03E: nome del processo e nome da mostrare, in italiano e in inglese.
+const KNOWN: [(&str, &str, &str); 4] = [
+    ("stream dock ajazz.exe", "il software Ajazz (Stream Dock)", "the Ajazz software (Stream Dock)"),
+    ("opendeck.exe", "OpenDeck", "OpenDeck"),
+    ("opendocky.exe", "il programma OpenDocky senza finestra", "OpenDocky without a window"),
+    ("opendocky-app.exe", "l'app OpenDocky", "the OpenDocky app"),
 ];
 
 /// Cerca tra i nomi dei programmi aperti, ignorando il proprio eseguibile `own`.
 pub fn running_in(programs: &[String], own: &str) -> Option<&'static str> {
     KNOWN
         .iter()
-        .find(|(exe, _)| !exe.eq_ignore_ascii_case(own) && programs.iter().any(|p| p.eq_ignore_ascii_case(exe)))
-        .map(|(_, name)| *name)
+        .find(|(exe, _, _)| !exe.eq_ignore_ascii_case(own) && programs.iter().any(|p| p.eq_ignore_ascii_case(exe)))
+        .map(|(_, italian, english)| tr(italian, english))
 }
 
 #[cfg(test)]

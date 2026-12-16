@@ -1,5 +1,7 @@
 //! Lettura della cartella virtuale `AppsFolder` di Windows.
 
+use opendocky_core::lang::tr;
+use opendocky_core::tf;
 use std::ffi::c_void;
 
 use image::RgbaImage;
@@ -51,7 +53,7 @@ fn text(item: &IShellItem, kind: SIGDN) -> Option<String> {
 
 pub fn list() -> Result<Vec<App>, String> {
     let _com = Com::start();
-    let fail = |e: windows::core::Error| format!("non riesco a leggere le app installate: {e}");
+    let fail = |e: windows::core::Error| tf!("non riesco a leggere le app installate: {e}", "I cannot read the installed apps: {e}");
     unsafe {
         let folder: IShellItem =
             SHGetKnownFolderItem(&FOLDERID_AppsFolder, KF_FLAG_DEFAULT, None).map_err(fail)?;
@@ -77,7 +79,7 @@ pub fn list() -> Result<Vec<App>, String> {
 /// L'icona di un'app o di un file, quadrata, con trasparenza.
 pub fn icon(path: &str, size: u32) -> Result<RgbaImage, String> {
     let _com = Com::start();
-    let fail = |e: windows::core::Error| format!("icona non disponibile: {e}");
+    let fail = |e: windows::core::Error| tf!("icona non disponibile: {e}", "icon not available: {e}");
     unsafe {
         let item: IShellItem =
             SHCreateItemFromParsingName(&HSTRING::from(path), None::<&IBindCtx>).map_err(fail)?;
@@ -88,7 +90,7 @@ pub fn icon(path: &str, size: u32) -> Result<RgbaImage, String> {
             .map_err(fail)?;
         let picture = pixels(bitmap);
         let _ = DeleteObject(bitmap.into());
-        picture.ok_or_else(|| "icona illeggibile".into())
+        picture.ok_or_else(|| tr("icona illeggibile", "unreadable icon").into())
     }
 }
 

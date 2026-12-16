@@ -1,5 +1,8 @@
 //! Dai nomi dei tasti, come si leggono nella finestra, ai codici di Windows.
 
+use opendocky_core::lang::tr;
+use opendocky_core::tf;
+
 /// Un tasto da premere.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Stroke {
@@ -20,7 +23,7 @@ const fn extended(code: u16) -> Stroke {
 /// La combinazione, nell'ordine in cui va premuta.
 pub fn parse(names: &[String]) -> Result<Vec<Stroke>, String> {
     if names.is_empty() {
-        return Err("la scorciatoia è vuota".into());
+        return Err(tr("la scorciatoia è vuota", "the shortcut is empty").into());
     }
     names.iter().map(|n| one(n)).collect()
 }
@@ -74,7 +77,7 @@ fn one(name: &str) -> Result<Stroke, String> {
         "contextmenu" | "menu" => extended(0x5D),
         // "+" separa i tasti nella finestra, quindi ha un nome
         "plus" | "più" => Stroke::Char('+'),
-        _ => return Err(format!("tasto non riconosciuto: «{name}»")),
+        _ => return Err(tf!("tasto non riconosciuto: «{name}»", "unknown key: «{name}»")),
     })
 }
 
@@ -88,7 +91,7 @@ pub fn media(name: &str) -> Result<Stroke, String> {
         "previous" => 0xB1,
         "stop" => 0xB2,
         "play_pause" => 0xB3,
-        _ => return Err(format!("tasto multimediale sconosciuto: «{name}»")),
+        _ => return Err(tf!("tasto multimediale sconosciuto: «{name}»", "unknown media key: «{name}»")),
     }))
 }
 

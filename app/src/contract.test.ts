@@ -97,6 +97,7 @@ const COMMANDS: { [K in Command["type"]]: Command & { type: K } } = {
   set_actions_open: { type: "set_actions_open", on: false },
   set_tour_seen: { type: "set_tour_seen", on: true },
   set_check_updates: { type: "set_check_updates", on: true },
+  set_language: { type: "set_language", language: "en" },
   set_screen_off_image: { type: "set_screen_off_image", image: "w.png" },
   set_screensaver: { type: "set_screensaver", screensaver: { kind: "image", image: "w.png" }, minutes: 5 },
   try_screensaver: { type: "try_screensaver" },
@@ -120,7 +121,7 @@ const COMMANDS: { [K in Command["type"]]: Command & { type: K } } = {
 };
 
 // I campi che l'interfaccia legge da quello che manda il motore.
-const SCREEN: Record<keyof Screen, true> = { tour_seen: true, profile: true, profiles: true, default_profile: true, sleep_when_locked: true, popup_over_games: true, actions_open: true, check_updates: true, page: true, pages: true, page_colors: true, wall: true, folders: true, folder_ids: true, location: true, can_undo: true, can_redo: true, keys: true, buttons: true, knobs: true, folder_list: true, brightness: true, dark: true, picture: true, screen_off_image: true, off_preview: true, screensaver: true, screensaver_minutes: true, orbital_url: true, orbital_connected: true, plugins_off: true, discord_mute: true, discord_deafen: true, discord_camera: true };
+const SCREEN: Record<keyof Screen, true> = { lang: true, language: true, tour_seen: true, profile: true, profiles: true, default_profile: true, sleep_when_locked: true, popup_over_games: true, actions_open: true, check_updates: true, page: true, pages: true, page_colors: true, wall: true, folders: true, folder_ids: true, location: true, can_undo: true, can_redo: true, keys: true, buttons: true, knobs: true, folder_list: true, brightness: true, dark: true, picture: true, screen_off_image: true, off_preview: true, screensaver: true, screensaver_minutes: true, orbital_url: true, orbital_connected: true, plugins_off: true, discord_mute: true, discord_deafen: true, discord_camera: true };
 const KEY_VIEW: Record<keyof KeyView, true> = { title: true, image: true, title_position: true, hide_badge: true, icon: true, color: true, has_image: true, image_name: true, image_fit: true, image_size: true, press: true, double: true, hold: true, folder: true, action: true, texts: true };
 const CONTROL: Record<keyof Control, true> = { title: true, icon: true, color: true, color_name: true, image: true, image_tile: true, image_name: true, icon_name: true, press: true, double: true, hold: true, rotate: true, step: true, acceleration: true, popup: true, local: true, action: true, texts: true };
 const PROFILE: Record<keyof ProfileEntry, true> = { id: true, name: true, app: true, app_name: true, auto: true, pages: true, icon: true, image: true };

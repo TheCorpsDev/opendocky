@@ -2,6 +2,7 @@
 //! plugin le sue azioni non partono e al suo programma non si chiede più niente; i tasti restano dove
 //! sono, disegnati spenti.
 
+use crate::lang::tr;
 use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
@@ -58,7 +59,7 @@ impl Plugin {
             Plugin::Discord => "Discord",
             Plugin::Orbital => "Orbital",
             Plugin::Claude => "Claude Code",
-            Plugin::Windows => "Impostazioni di Windows",
+            Plugin::Windows => tr("Impostazioni di Windows", "Windows settings"),
         }
     }
 

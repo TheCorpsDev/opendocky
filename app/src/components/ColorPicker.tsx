@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useId, useRef, useState, type PointerEvent } from "react";
 import { HexColorInput, HexColorPicker } from "react-colorful";
+import { t } from "../i18n";
 
 /** Quanto spesso si manda il colore mentre si trascina: ogni invio salva e ridisegna. */
 const EVERY = 70;
@@ -24,8 +25,8 @@ export function ColorPicker({ value, custom, onChange, logo }: Props) {
         type="button"
         className={`other${custom ? " on" : ""}`}
         popoverTarget={id}
-        aria-label="Altro colore"
-        title="Altro colore"
+        aria-label={t("Another colour")}
+        title={t("Another colour")}
         style={custom ? { background: value } : undefined}
       />
       <div id={id} popover="auto" className="color-picker" onToggle={(e) => setOpen(e.newState === "open")}>
@@ -75,8 +76,8 @@ function Panel({ value, onChange, logo }: Omit<Props, "custom">) {
       {logo && <FromLogo name={logo} onPick={pick} />}
       <HexColorPicker color={color} onChange={pick} />
       <label>
-        Codice
-        <HexColorInput color={color} onChange={pick} prefixed aria-label="Codice del colore" />
+        {t("Code")}
+        <HexColorInput color={color} onChange={pick} prefixed aria-label={t("Colour code")} />
       </label>
     </div>
   );
@@ -122,7 +123,7 @@ function FromLogo({ name, onPick }: { name: string; onPick: (color: string) => v
     <div className="from-logo">
       <canvas
         ref={canvas}
-        aria-label="Logo: clicca un punto per prenderne il colore"
+        aria-label={t("Logo: click a point to pick its colour")}
         onPointerMove={(e) => setUnder(colorAt(e))}
         onPointerLeave={() => setUnder(null)}
         onPointerDown={(e) => {
@@ -137,7 +138,7 @@ function FromLogo({ name, onPick }: { name: string; onPick: (color: string) => v
             {under.toUpperCase()}
           </>
         ) : (
-          "Clicca un punto del logo"
+          t("Click a point of the logo")
         )}
       </small>
     </div>

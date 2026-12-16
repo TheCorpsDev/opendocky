@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { PasswordInput } from "./PasswordInput";
+import { t } from "../i18n";
 
 /* Il minimo che vuole il motore. */
 const MIN = 8;
@@ -19,7 +20,7 @@ export type Preview = {
   profiles: { name: string; pages: number; keys: number; passwords: number; status: "new" | "same" | "changed" }[];
 };
 
-const STATUS = { new: "nuovo", same: "ce l'hai già, uguale", changed: "diverso dal tuo" };
+const STATUS = { new: "new", same: "you already have it, identical", changed: "different from yours" } as const;
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** La domanda prima di esportare o importare. `done` che fallisce lascia aperto, con l'errore. */
@@ -53,8 +54,8 @@ export function BackupDialog({ ask, onClose }: { ask: Ask; onClose: () => void }
     e.preventDefault();
     if (busy || ask.kind === "preview") return;
     if (ask.kind === "password") return void run(() => ask.done(password));
-    if (password.length < MIN) return setError(`Almeno ${MIN} caratteri.`);
-    if (password !== again) return setError("Le due password non sono uguali.");
+    if (password.length < MIN) return setError(t("At least {0} characters.", MIN));
+    if (password !== again) return setError(t("The two passwords do not match."));
     void run(() => ask.done(password));
   };
 
@@ -74,7 +75,7 @@ export function BackupDialog({ ask, onClose }: { ask: Ask; onClose: () => void }
   const many = ask.kind === "export" && ask.secrets > 1;
   const cancel = (
     <button type="button" className="btn" disabled={busy} onClick={() => dialog.current?.close()}>
-      Annulla
+      {t("Cancel")}
     </button>
   );
   const failure = error && (
@@ -90,32 +91,32 @@ export function BackupDialog({ ask, onClose }: { ask: Ask; onClose: () => void }
     return (
       <dialog ref={dialog} className="ask" onClose={onClose} aria-labelledby="ask-title">
         <form onSubmit={submit}>
-          <h2 id="ask-title">Nel file {profiles.length === 1 ? "c'è un profilo" : `ci sono ${profiles.length} profili`}</h2>
+          <h2 id="ask-title">{profiles.length === 1 ? t("The file holds one profile") : t("The file holds {0} profiles", profiles.length)}</h2>
           <ul>
             {profiles.map((p, i) => (
               <li key={i}>
                 <b>{p.name}</b>
                 <span>
-                  {count(p.pages, "pagina", "pagine")}, {count(p.keys, "tasto", "tasti")}
-                  {p.passwords > 0 && `, ${count(p.passwords, "password", "password")}`}
+                  {count(p.pages, t("page"), t("pages"))}, {count(p.keys, t("key"), t("keys"))}
+                  {p.passwords > 0 && `, ${count(p.passwords, t("password"), t("passwords"))}`}
                 </span>
-                {!untouched && <small>{STATUS[p.status]}</small>}
+                {!untouched && <small>{t(STATUS[p.status])}</small>}
               </li>
             ))}
           </ul>
           {untouched ? (
-            <p>Qui ci sono solo i profili di esempio, mai modificati: al loro posto arrivano questi.</p>
+            <p>{t("Here there are only the example profiles, never edited: these take their place.")}</p>
           ) : (
             <>
               <p>
-                <b>Attenzione, qui hai già dei profili:</b> {here.join(", ")}.
+                <b>{t("Careful, you already have profiles here:")}</b> {here.join(", ")}.
               </p>
               <p>
-                <b>Unisci</b>: i tuoi restano e si aggiungono quelli del file. Quelli uguali non si ripetono, quelli diversi con lo stesso nome arrivano come copia.
+                <b>{t("Merge")}</b>{t(": yours stay and the ones in the file are added. Identical ones are not repeated, different ones with the same name arrive as a copy.")}
               </p>
               <p>
-                <b>Sostituisci</b>: i tuoi vengono eliminati e restano solo quelli del file. Non si annulla; di ognuno resta una copia nella cartella dei dati.
-                {blank && " Il file non porta password: quelle che hai salvato andranno rimesse."}
+                <b>{t("Replace")}</b>{t(": yours are deleted and only the ones in the file remain. It cannot be undone; a copy of each one stays in the data folder.")}
+                {blank && t(" The file carries no passwords: the ones you saved will have to be typed again.")}
               </p>
             </>
           )}
@@ -124,15 +125,15 @@ export function BackupDialog({ ask, onClose }: { ask: Ask; onClose: () => void }
             {cancel}
             {untouched ? (
               <button type="button" className="btn primary" disabled={busy} onClick={() => void run(() => ask.done(true))}>
-                Importa
+                {t("Import")}
               </button>
             ) : (
               <>
                 <button type="button" className="btn danger" disabled={busy} onClick={() => (sure ? void run(() => ask.done(true)) : setSure(true))}>
-                  {sure ? "Sicuro? Elimina i miei" : "Sostituisci"}
+                  {sure ? t("Sure? Delete mine") : t("Replace")}
                 </button>
-                <button type="button" className="btn primary" disabled={busy || nothing} title={nothing ? "Li hai già tutti" : undefined} onClick={() => void run(() => ask.done(false))}>
-                  Unisci
+                <button type="button" className="btn primary" disabled={busy || nothing} title={nothing ? t("You already have them all") : undefined} onClick={() => void run(() => ask.done(false))}>
+                  {t("Merge")}
                 </button>
               </>
             )}
@@ -147,23 +148,25 @@ export function BackupDialog({ ask, onClose }: { ask: Ask; onClose: () => void }
       <form onSubmit={submit}>
         {ask.kind === "export" ? (
           <>
-            <h2 id="ask-title">Nel file ci sono delle password</h2>
+            <h2 id="ask-title">{t("There are passwords in the file")}</h2>
             <p>
-              {many ? `Quello che esporti contiene ${ask.secrets} password salvate` : "Quello che esporti contiene una password salvata"}. Vuoi portarl{many ? "e" : "a"} con te o toglierl{many ? "e" : "a"} dal file? Nel tuo profilo resta comunque.
+              {many
+                ? t("What you are exporting holds {0} saved passwords. Do you want to take them with you or remove them from the file? They stay in your profile either way.", ask.secrets)
+                : t("What you are exporting holds one saved password. Do you want to take it with you or remove it from the file? It stays in your profile either way.")}
             </p>
             {keep && (
               <>
-                {field("Password del file", password, setPassword, true)}
-                {field("Ripetila", again, setAgain)}
-                <p className="muted">Tutto il file viene cifrato e per importarlo servirà questa password. Almeno {MIN} caratteri: se la dimentichi non si recupera.</p>
+                {field(t("File password"), password, setPassword, true)}
+                {field(t("Repeat it"), again, setAgain)}
+                <p className="muted">{t("The whole file is encrypted and this password will be needed to import it. At least {0} characters: if you forget it, it cannot be recovered.", MIN)}</p>
               </>
             )}
           </>
         ) : (
           <>
-            <h2 id="ask-title">Questo file è protetto</h2>
-            <p>Scrivi la password scelta quando è stato esportato.</p>
-            {field("Password del file", password, setPassword, true)}
+            <h2 id="ask-title">{t("This file is protected")}</h2>
+            <p>{t("Type the password chosen when it was exported.")}</p>
+            {field(t("File password"), password, setPassword, true)}
           </>
         )}
         {failure}
@@ -171,16 +174,16 @@ export function BackupDialog({ ask, onClose }: { ask: Ask; onClose: () => void }
           {cancel}
           {ask.kind === "export" && (
             <button type="button" className="btn" disabled={busy} onClick={() => void run(() => ask.done(null))}>
-              Esporta senza password
+              {t("Export without passwords")}
             </button>
           )}
           {ask.kind === "export" && !keep ? (
             <button type="button" className="btn primary" disabled={busy} onClick={() => setKeep(true)}>
-              Tieni le password
+              {t("Keep the passwords")}
             </button>
           ) : (
             <button type="submit" className="btn primary" disabled={busy || !password}>
-              {busy ? "Un momento" : ask.kind === "export" ? "Esporta protetto" : "Avanti"}
+              {busy ? t("One moment") : ask.kind === "export" ? t("Export protected") : t("Next")}
             </button>
           )}
         </div>

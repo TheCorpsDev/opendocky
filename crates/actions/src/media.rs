@@ -2,6 +2,7 @@
 //! (Spotify, il browser, i lettori video...). Di comandi: play/pausa, e per Spotify casuale, ripeti e
 //! il salto nel brano.
 
+use opendocky_core::lang::tr;
 use std::{
     sync::{
         Arc,
@@ -149,12 +150,12 @@ impl Player {
     }
 
     fn toggle(&mut self, op: Op) -> Result<(), String> {
-        let session = self.spotify().ok_or("Spotify non è aperto")?;
+        let session = self.spotify().ok_or(tr("Spotify non è aperto", "Spotify is not open"))?;
         // il pulsante di Spotify fa da sé il suo giro: spenta, casuale, casuale intelligente
         if op == Op::Shuffle && self.button.press()? {
             return Ok(());
         }
-        let now = self.spotify_state().ok_or("Spotify non dice com'è messo")?;
+        let now = self.spotify_state().ok_or(tr("Spotify non dice com'è messo", "Spotify does not say how it is set"))?;
         let accepted = match op {
             Op::Shuffle => session.TryChangeShuffleActiveAsync(now.shuffle == spotify::Shuffle::Off),
             _ => session.TryChangeAutoRepeatModeAsync(match now.repeat.next() {
@@ -166,7 +167,7 @@ impl Player {
         .and_then(|request| request.join())
         .map_err(|e| e.message())?;
         if !accepted {
-            return Err("Spotify non ha accettato il cambio".into());
+            return Err(tr("Spotify non ha accettato il cambio", "Spotify did not accept the change").into());
         }
         // ci mette un attimo a dire com'è adesso
         thread::sleep(Duration::from_millis(150));
@@ -174,7 +175,7 @@ impl Player {
     }
 
     fn seek(&mut self, seconds: i64) -> Result<(), String> {
-        let session = self.spotify().ok_or("Spotify non è aperto")?;
+        let session = self.spotify().ok_or(tr("Spotify non è aperto", "Spotify is not open"))?;
         let read = || -> windows::core::Result<_> {
             let timeline = session.GetTimelineProperties()?;
             let playing = session.GetPlaybackInfo()?.PlaybackStatus()? == Status::Playing;
@@ -191,14 +192,14 @@ impl Player {
         }
         let target = spotify::seek_target(position, since, seconds, min, max);
         if !session.TryChangePlaybackPositionAsync(target).and_then(|request| request.join()).map_err(|e| e.message())? {
-            return Err("Spotify non ha accettato il salto".into());
+            return Err(tr("Spotify non ha accettato il salto", "Spotify did not accept the jump").into());
         }
         self.jumped = Some((target, Instant::now(), updated));
         Ok(())
     }
 
     fn play_pause(&mut self) -> Result<(), String> {
-        let session = self.session().ok_or("non c'è niente in ascolto")?;
+        let session = self.session().ok_or(tr("non c'è niente in ascolto", "nothing is playing"))?;
         session.TryTogglePlayPauseAsync().and_then(|request| request.join()).map_err(|e| e.message())?;
         Ok(())
     }

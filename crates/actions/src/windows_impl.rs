@@ -1,5 +1,7 @@
 //! Le chiamate a Windows: apertura con la shell e tasti simulati.
 
+use opendocky_core::lang::tr;
+use opendocky_core::tf;
 use std::{path::Path, thread, time::Duration};
 
 use windows::{
@@ -64,7 +66,7 @@ fn send(events: &[INPUT]) -> Result<(), String> {
     if sent as usize == events.len() {
         Ok(())
     } else {
-        Err("Windows ha rifiutato i tasti (la finestra attiva è di un programma da amministratore?)".into())
+        Err(tr("Windows ha rifiutato i tasti (la finestra attiva è di un programma da amministratore?)", "Windows refused the keys (is the active window a program run as administrator?)").into())
     }
 }
 
@@ -76,7 +78,7 @@ fn of_char(c: char) -> Result<Vec<(u16, bool)>, String> {
         _ => -1,
     };
     if scan == -1 {
-        return Err(format!("la tastiera in uso non ha il tasto «{c}»"));
+        return Err(tf!("la tastiera in uso non ha il tasto «{c}»", "the keyboard in use does not have the key «{c}»"));
     }
     let (code, state) = ((scan & 0xFF) as u16, (scan >> 8) as u8);
     let mut keys: Vec<(u16, bool)> =
@@ -131,7 +133,7 @@ pub fn mouse(op: MouseOp, amount: i32, x: i32, y: i32) -> Result<(), String> {
 fn move_by(x: i32, y: i32) -> Result<(), String> {
     let mut at = POINT::default();
     unsafe { GetCursorPos(&mut at).and_then(|()| SetCursorPos(at.x + x, at.y + y)) }
-        .map_err(|e| format!("non riesco a spostare il puntatore: {}", e.message()))
+        .map_err(|e| tf!("non riesco a spostare il puntatore: {}", "I cannot move the pointer: {}", e.message()))
 }
 
 /// La disposizione di tastiera della finestra che riceverà i tasti.
@@ -306,10 +308,10 @@ pub fn audio(request: &Audio) -> Result<Option<Level>, String> {
         }
         // Windows applica i tasti un attimo dopo
         thread::sleep(Duration::from_millis(30));
-        return Ok(Some(level("Volume generale".into(), audio::master()?)));
+        return Ok(Some(level(tr("Volume generale", "Master volume").into(), audio::master()?)));
     };
     if apps.is_empty() {
-        return Err("per questa manopola non è stata scelta nessuna app".into());
+        return Err(tr("per questa manopola non è stata scelta nessuna app", "no app has been chosen for this knob").into());
     }
     Ok(match audio::change_app(apps, request.change)? {
         Some((_, _)) if matches!(request.change, AudioChange::To(_)) => None,
@@ -327,7 +329,7 @@ fn either(apps: &[AppRef]) -> String {
 /// Il livello attuale di una manopola del volume.
 pub fn peek(knob: usize, apps: Option<&[AppRef]>) -> Result<Level, String> {
     let (name, state) = match apps {
-        None => ("Volume generale".into(), Some(audio::master()?)),
+        None => (tr("Volume generale", "Master volume").into(), Some(audio::master()?)),
         Some(apps) => match audio::app(apps)? {
             Some((name, state)) => (name, Some(state)),
             None => (either(apps), None),
@@ -369,7 +371,7 @@ fn claim_foreground() {
 pub fn spotify_like() -> Result<(), String> {
     prepare();
     let Some(spotify) = window::find("Spotify.exe") else {
-        return Err("Spotify non ha una finestra aperta".into());
+        return Err(tr("Spotify non ha una finestra aperta", "Spotify has no window open").into());
     };
     let chord = keys::parse(&["Alt".to_string(), "Shift".to_string(), "B".to_string()])?;
     claim_foreground();
@@ -390,7 +392,7 @@ pub fn spotify_playlists() -> Result<(), String> {
                 std::thread::sleep(std::time::Duration::from_millis(200));
                 match window::find("Spotify.exe") {
                     Some(found) => break found,
-                    None if started.elapsed().as_secs() >= 10 => return Err("Spotify non si è aperto".into()),
+                    None if started.elapsed().as_secs() >= 10 => return Err(tr("Spotify non si è aperto", "Spotify did not open").into()),
                     None => {}
                 }
             };
@@ -422,9 +424,9 @@ pub fn open_app(target: &str) -> Result<(), String> {
 
 fn no_window(target: &str, name: &str) -> String {
     if target.is_empty() {
-        "non c'è nessuna finestra su cui agire".into()
+        tr("non c'è nessuna finestra su cui agire", "there is no window to act on").into()
     } else {
-        format!("«{}» non ha finestre aperte", if name.is_empty() { target } else { name })
+        tf!("«{}» non ha finestre aperte", "«{}» has no open windows", if name.is_empty() { target } else { name })
     }
 }
 
@@ -507,7 +509,7 @@ pub fn open_window(url: &str) -> Result<(), String> {
         None => {
             launch(url)?;
             if url.starts_with("http") {
-                return Err("sito aperto nel modo solito: con questo browser non so chiedere una finestra nuova".into());
+                return Err(tr("sito aperto nel modo solito: con questo browser non so chiedere una finestra nuova", "site opened the usual way: I cannot ask this browser for a new window").into());
             }
             Ok(())
         }
@@ -536,7 +538,7 @@ fn start(target: &str, arguments: &str) -> Result<(), String> {
         ..Default::default()
     };
     unsafe { ShellExecuteExW(&mut info) }
-        .map_err(|e| format!("Windows non riesce ad aprire «{target}»: {}", e.message()))
+        .map_err(|e| tf!("Windows non riesce ad aprire «{target}»: {}", "Windows cannot open «{target}»: {}", e.message()))
 }
 
 pub fn local_time() -> Option<opendocky_core::render::Moment> {

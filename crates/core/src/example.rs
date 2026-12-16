@@ -196,11 +196,56 @@ fn music() -> Profile {
     }
 }
 
+/// Gli esempi nella lingua in uso.
 pub fn library() -> Library {
-    Library {
+    library_in(crate::lang::english())
+}
+
+/// Gli esempi in italiano o in inglese: cambiano solo i nomi che si leggono.
+pub fn library_in(english: bool) -> Library {
+    let mut library = Library {
         settings: Settings { active_profile: "windows".into(), ..Default::default() },
         profiles: vec![windows(), music()],
+    };
+    if english {
+        library.profiles.iter_mut().for_each(to_english);
     }
+    library
+}
+
+/// I nomi inglesi di quello che negli esempi è scritto in italiano (gli id restano quelli).
+const ENGLISH: [(&str, &str); 14] = [
+    ("Indietro", "Back"),
+    ("Precedente", "Previous"),
+    ("Successivo", "Next"),
+    ("Gesti", "Gestures"),
+    ("Terminale", "Terminal"),
+    ("Avanti", "Next"),
+    ("Calcolatr.", "Calculator"),
+    ("Luce -", "Light -"),
+    ("Luce +", "Light +"),
+    ("Spegni", "Off"),
+    ("Musica", "Music"),
+    ("Pagina 1", "Page 1"),
+    ("Microfono", "Mic"),
+    ("Mi piace", "Like"),
+];
+
+fn to_english(profile: &mut Profile) {
+    let rename = |name: &mut String| {
+        let found = ENGLISH.iter().find(|(italian, _)| italian == name);
+        if let Some((_, english)) = found {
+            *name = (*english).into();
+        }
+    };
+    rename(&mut profile.name);
+    let keys = profile.pages.iter_mut().flat_map(|p| p.keys.iter_mut());
+    keys.flatten().for_each(|k| rename(&mut k.title));
+    for folder in profile.folders.values_mut() {
+        rename(&mut folder.name);
+        folder.keys.iter_mut().flatten().for_each(|k| rename(&mut k.title));
+    }
+    profile.buttons.iter_mut().for_each(|b| rename(&mut b.title));
 }
 
 #[cfg(test)]

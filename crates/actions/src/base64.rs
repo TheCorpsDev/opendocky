@@ -1,5 +1,7 @@
 //! Base64 standard, quanto basta per salvare nel profilo un blocco di byte cifrato.
 
+use opendocky_core::lang::tr;
+
 const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
 pub fn encode(bytes: &[u8]) -> String {
@@ -18,7 +20,7 @@ pub fn encode(bytes: &[u8]) -> String {
 }
 
 pub fn decode(text: &str) -> Result<Vec<u8>, String> {
-    let bad = || "dati della password non validi".to_string();
+    let bad = || tr("dati della password non validi", "invalid password data").to_string();
     let text = text.trim_end_matches('=');
     let mut out = Vec::with_capacity(text.len() * 3 / 4);
     let (mut acc, mut bits) = (0u32, 0u32);

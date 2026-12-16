@@ -1,10 +1,11 @@
 import { useState, type InputHTMLAttributes } from "react";
+import { t } from "../i18n";
 
 /** Un campo password con l'occhio sempre presente: quello del browser compare solo mentre si scrive
  * e, usciti dal campo, non torna più. */
 export function PasswordInput(props: Omit<InputHTMLAttributes<HTMLInputElement>, "type">) {
   const [shown, setShown] = useState(false);
-  const label = shown ? "Nascondi la password" : "Mostra la password";
+  const label = shown ? t("Hide the password") : t("Show the password");
   return (
     <span className="secret">
       <input autoComplete="off" spellCheck={false} {...props} type={shown ? "text" : "password"} />

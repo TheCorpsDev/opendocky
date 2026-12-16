@@ -6,11 +6,12 @@ import type { Change, Control, ImageFit, KeyView, Location, Target, TitlePositio
 import { ColorPicker } from "./ColorPicker";
 import { Icon, IconGrid, MiniFit, MiniKey } from "./kit";
 import { Draft } from "./Draft";
+import { t } from "../i18n";
 
 /* Colori proposti dal prototipo. */
 export const COLORS = ["#1C2B4A", "#5865F2", "#B20710", "#0B3D2A", "#E8823A", "#C2603C", "#2440C9", "#13502F", "#6B3FA0", "#2B3140", "#C99A2E", "#030304"];
-const POSITIONS: [TitlePosition, string, React.ReactNode][] = [["top", "Sopra", <MiniKey where="top" />], ["bottom", "Sotto", <MiniKey where="bottom" />], ["hidden", "Nascosto", <MiniKey where="none" />]];
-const FITS: [ImageFit, string, React.ReactNode][] = [["contain", "Intera", <MiniFit fit="contain" />], ["fill", "Riempi", <MiniFit fit="fill" />]];
+const positions = (): [TitlePosition, string, React.ReactNode][] => [["top", t("Top"), <MiniKey where="top" />], ["bottom", t("Bottom"), <MiniKey where="bottom" />], ["hidden", t("Hidden"), <MiniKey where="none" />]];
+const fits = (): [ImageFit, string, React.ReactNode][] => [["contain", t("Whole"), <MiniFit fit="contain" />], ["fill", t("Fill"), <MiniFit fit="fill" />]];
 
 interface Common {
   at: Location;
@@ -33,29 +34,29 @@ export function KeyAppearance({ data, walled, ...common }: Common & { data: KeyV
 
   return (
     <>
-      <Title value={data.title} edit={edit} hint="Sul display stanno circa 10 caratteri." />
+      <Title value={data.title} edit={edit} hint={t("About 10 characters fit on the display.")} />
 
       <div className="field">
-        <span>Posizione del titolo</span>
-        <Segments options={POSITIONS} value={data.title_position} onChange={(value) => edit({ field: "title_position", value })} />
+        <span>{t("Title position")}</span>
+        <Segments options={positions()} value={data.title_position} onChange={(value) => edit({ field: "title_position", value })} />
       </div>
 
       {data.folder && (
         <label className="check">
-          <input type="checkbox" checked={!data.hide_badge} onChange={(e) => edit({ field: "hide_badge", value: !e.target.checked })} /> Simbolo cartella in basso a destra
+          <input type="checkbox" checked={!data.hide_badge} onChange={(e) => edit({ field: "hide_badge", value: !e.target.checked })} /> {t("Folder symbol at the bottom right")}
         </label>
       )}
 
       <Colors chosen={data.color} shown={data.color ?? "#1e2230"} logo={data.image_name} edit={edit} />
-      {walled && <small className="muted">Qui c'è lo sfondo unico: il colore resta salvato ma non si vede.</small>}
+      {walled && <small className="muted">{t("The single wallpaper is on here: the colour stays saved but you cannot see it.")}</small>}
 
-      <ImageField {...common} has={data.has_image} hint={data.has_image && !hidden && data.image_fit === "contain" ? "Per averla più grande, nascondi il titolo." : "Puoi anche trascinarla sul tasto. Le GIF restano ferme."}>
+      <ImageField {...common} has={data.has_image} hint={data.has_image && !hidden && data.image_fit === "contain" ? t("To make it bigger, hide the title.") : t("You can also drag it onto the key. GIFs stay still.")}>
         {data.has_image && (
           <>
-            <Segments options={FITS} value={data.image_fit} onChange={(value) => edit({ field: "image_fit", value })} />
+            <Segments options={fits()} value={data.image_fit} onChange={(value) => edit({ field: "image_fit", value })} />
             {data.image_fit === "contain" && (
               <label className="range">
-                Grandezza
+                {t("Size")}
                 <input
                   type="range"
                   min={40}
@@ -87,10 +88,10 @@ export function ControlAppearance({ data, ...common }: Common & { data: Control 
   const { edit, target } = common;
   return (
     <>
-      <Title value={data.title} edit={edit} hint="Si vede solo qui: questo controllo non ha un display." />
+      <Title value={data.title} edit={edit} hint={t("It shows only here: this control has no display.")} />
       <Colors chosen={data.color_name} shown={data.color} logo={data.image_name} automatic edit={edit} />
-      <ImageField {...common} has={!!data.image} hint="Puoi anche trascinarla sul controllo." />
-      <Icons icons={common.icons} chosen={data.image ? undefined : data.icon_name} none={target.kind === "knob" ? "Auto" : "∅"} edit={edit} />
+      <ImageField {...common} has={!!data.image} hint={t("You can also drag it onto the control.")} />
+      <Icons icons={common.icons} chosen={data.image ? undefined : data.icon_name} none={target.kind === "knob" ? t("Auto") : "∅"} edit={edit} />
     </>
   );
 }
@@ -108,11 +109,11 @@ interface ColorsProps {
 function Colors({ chosen, shown, logo, automatic, edit }: ColorsProps) {
   return (
     <div className="field">
-      <span>{automatic ? "Sfondo" : "Colore"}</span>
+      <span>{automatic ? t("Wallpaper") : t("Colour")}</span>
       <div className="swatches">
         {automatic && (
           <button type="button" className={`auto${chosen ? "" : " on"}`} aria-pressed={!chosen} onClick={() => edit({ field: "color", value: null })}>
-            Auto
+            {t("Auto")}
           </button>
         )}
         {COLORS.map((color) => (
@@ -121,7 +122,7 @@ function Colors({ chosen, shown, logo, automatic, edit }: ColorsProps) {
             type="button"
             className={chosen?.toUpperCase() === color ? "on" : ""}
             style={{ background: color }}
-            aria-label={`Colore ${color}`}
+            aria-label={t("Colour {0}", color)}
             onClick={() => edit({ field: "color", value: color })}
           />
         ))}
@@ -134,7 +135,7 @@ function Colors({ chosen, shown, logo, automatic, edit }: ColorsProps) {
 function Title({ value, edit, hint }: { value: string; edit: Common["edit"]; hint: string }) {
   return (
     <label className="field">
-      <span>Titolo</span>
+      <span>{t("Title")}</span>
       <Draft value={value} maxLength={40} onCommit={(title) => edit({ field: "title", value: title })} />
       <small className="muted">{hint}</small>
     </label>
@@ -170,11 +171,11 @@ function ImageField({ at, target, edit, onError, has, hint, children }: Common &
   };
   return (
     <div className="field">
-      <span>Immagine tua</span>
+      <span>{t("Your picture")}</span>
       <div className="row">
         <label className="btn">
           <Icon name="image" />
-          {busy ? "Carico" : has ? "Cambia immagine" : "Scegli un'immagine"}
+          {busy ? t("Loading") : has ? t("Change picture") : t("Choose a picture")}
           <input
             type="file"
             accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml,image/bmp,.ico"
@@ -188,7 +189,7 @@ function ImageField({ at, target, edit, onError, has, hint, children }: Common &
         {has && (
           <button type="button" className="btn" onClick={() => edit({ field: "image", value: null })}>
             <Icon name="x" />
-            Togli
+            {t("Remove")}
           </button>
         )}
       </div>
@@ -201,7 +202,7 @@ function ImageField({ at, target, edit, onError, has, hint, children }: Common &
 function Icons({ icons, chosen, none, edit }: { icons: Common["icons"]; chosen: string | null | undefined; none: string; edit: Common["edit"] }) {
   return (
     <div className="field">
-      <span>Icona</span>
+      <span>{t("Icon")}</span>
       <IconGrid icons={icons} chosen={chosen} none={none} onNone={() => edit({ field: "icon", value: null })} onPick={(name) => edit({ field: "icon", value: name })} />
     </div>
   );

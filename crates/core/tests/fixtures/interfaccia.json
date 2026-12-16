@@ -758,6 +758,10 @@
    "on": true
   },
   {
+   "type": "set_language",
+   "language": "en"
+  },
+  {
    "type": "set_screen_off_image",
    "image": "w.png"
   },
@@ -968,6 +972,8 @@
   "folders",
   "keys",
   "knobs",
+  "lang",
+  "language",
   "location",
   "off_preview",
   "orbital_connected",

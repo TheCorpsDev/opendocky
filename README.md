@@ -5,7 +5,8 @@
 An open-source configurator for the **Ajazz AKP03E** (6 LCD keys, 3 round buttons, 3 knobs), built to
 replace the vendor software. Windows only.
 
-> The interface is currently in **Italian**. Labels quoted below are shown with a translation.
+The interface is available in **English** and **Italian**: it follows the Windows language, and you can
+change it in Device › Language.
 
 ![The main window: the device in the middle, the action catalogue on the right, and a menu that opens right on the key](docs/img/configure.png)
 

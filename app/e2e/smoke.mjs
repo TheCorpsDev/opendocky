@@ -20,6 +20,10 @@ try {
     await shown("OpenDocky");
     step("parte, crea i profili di esempio e disegna il dispositivo");
 
+    // la prova è in italiano anche su un Windows in un'altra lingua
+    await command({ type: "set_language", language: "it" });
+    await see("l'italiano", (s) => s.lang === "it");
+
     // al primo avvio c'è la guida: si percorre tutta (illumina i pezzi giusti) e a fine corsa non torna
     assert.equal(now.tour_seen, false, "la guida non è ancora stata vista");
     await shown("Benvenuto in OpenDocky");
@@ -86,6 +90,25 @@ try {
     await click("button[aria-label=Configura]");
     step("le viste si aprono senza errori");
 
+    // in inglese cambiano la finestra, il registro e le descrizioni; poi si torna all'italiano
+    await click("button[data-view=device]");
+    await click(".menu-view .pick", "Lingua");
+    await click(".menu-view .seg button", "English");
+    await see("l'inglese", (s) => s.lang === "en" && s.language === "en");
+    await shown("The language of the window");
+    await click(".menu-view .pick", "Information");
+    await shown("Replay the guide");
+    await click("button[data-view=plugins]");
+    await shown("They add actions to the catalogue");
+    await click("button[data-view=configure]");
+    await until("il catalogo in inglese", () => run("document.querySelector('section.cat[aria-label=Navigation]') !== null || document.querySelector('.side-handle') !== null"));
+    await click("button[data-view=device]");
+    await click(".menu-view .pick", "Language");
+    await click(".menu-view .seg button", "Italiano");
+    await see("di nuovo l'italiano", (s) => s.lang === "it");
+    await click("button[data-view=configure]");
+    step("passa all'inglese e torna all'italiano");
+
     // la colonna delle azioni si riapre e si riduce di nuovo
     await click(".side-toggle");
     await until("la maniglia", () => run("document.querySelector('.side-handle') !== null"));
@@ -135,7 +158,7 @@ try {
     step("chiusa e riaperta, ritrova tutto");
   });
 
-  assert.ok(!readFileSync(join(data, "opendocky.log"), "utf8").includes("ERRORE"), "errori nel registro");
+  assert.ok(!/ERRORE|ERROR:/.test(readFileSync(join(data, "opendocky.log"), "utf8")), "errori nel registro");
   step("nessun errore nel registro");
 } finally {
   rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });

@@ -7,7 +7,9 @@ use std::io::Cursor;
 use base64::Engine;
 use serde::Serialize;
 
+use crate::tf;
 use crate::{
+    lang::tr,
     plugins::{self, DiscordOp},
     edit::Location,
     icons,
@@ -34,6 +36,10 @@ pub struct Screen {
     pub actions_open: bool,
     /// La guida al primo avvio è già stata vista.
     pub tour_seen: bool,
+    /// La lingua in uso (`it` o `en`).
+    pub lang: &'static str,
+    /// La scelta fatta: `it`, `en`, o vuota per seguire Windows.
+    pub language: String,
     pub check_updates: bool,
     pub screensaver: Screensaver,
     pub screensaver_minutes: u16,
@@ -272,6 +278,8 @@ pub fn screen(library: &Library, nav: &Nav, renderer: &Renderer, dark: bool, lit
         popup_over_games: library.settings.popup_over_games,
         actions_open: library.settings.actions_open,
         tour_seen: library.settings.tour_seen,
+        lang: crate::lang::code(),
+        language: library.settings.language.clone(),
         check_updates: library.settings.check_updates,
         screensaver: library.settings.screensaver.clone(),
         screensaver_minutes: library.settings.screensaver_minutes,
@@ -360,129 +368,129 @@ fn describe(profile: &Profile, action: &Action) -> String {
     match action {
         Action::None => String::new(),
         Action::OpenFolder { folder } => {
-            format!("Apre la cartella «{}»", profile.folders.get(folder).map_or(folder, |f| &f.name))
+            tf!("Apre la cartella «{}»", "Opens the folder «{}»", profile.folders.get(folder).map_or(folder, |f| &f.name))
         }
-        Action::Back => "Torna indietro".into(),
-        Action::PagePrevious => "Pagina precedente".into(),
-        Action::PageNext => "Pagina successiva".into(),
-        Action::PageGoto { page } => format!("Va alla pagina {page}"),
-        Action::PageIndicator => "Mostra a che pagina sei".into(),
-        Action::Clock => "Mostra l'ora e la data".into(),
-        Action::NowPlaying { .. } => "Mostra il brano in ascolto; play/pausa".into(),
-        Action::Claude => "Mostra le sessioni di Claude Code".into(),
-        Action::Discord { op: DiscordOp::Mute } => "Discord: muto".into(),
-        Action::Discord { op: DiscordOp::Deafen } => "Discord: audio".into(),
-        Action::Discord { op: DiscordOp::Camera } => "Discord: webcam".into(),
+        Action::Back => tr("Torna indietro", "Go back").into(),
+        Action::PagePrevious => tr("Pagina precedente", "Previous page").into(),
+        Action::PageNext => tr("Pagina successiva", "Next page").into(),
+        Action::PageGoto { page } => tf!("Va alla pagina {page}", "Goes to page {page}"),
+        Action::PageIndicator => tr("Mostra a che pagina sei", "Shows which page you are on").into(),
+        Action::Clock => tr("Mostra l'ora e la data", "Shows time and date").into(),
+        Action::NowPlaying { .. } => tr("Mostra il brano in ascolto; play/pausa", "Shows the track playing; play/pause").into(),
+        Action::Claude => tr("Mostra le sessioni di Claude Code", "Shows the Claude Code sessions").into(),
+        Action::Discord { op: DiscordOp::Mute } => tr("Discord: muto", "Discord: mute").into(),
+        Action::Discord { op: DiscordOp::Deafen } => tr("Discord: audio", "Discord: deafen").into(),
+        Action::Discord { op: DiscordOp::Camera } => tr("Discord: webcam", "Discord: webcam").into(),
         Action::Spotify { op, .. } => match op {
-            spotify::Op::Shuffle => "Spotify: casuale",
-            spotify::Op::Repeat => "Spotify: ripeti",
-            spotify::Op::Like => "Spotify: mi piace",
-            spotify::Op::Forward => "Spotify: avanti di 15 secondi",
-            spotify::Op::Back => "Spotify: indietro di 15 secondi",
-            spotify::Op::Open => "Spotify: apre una playlist",
-            spotify::Op::Playlists => "Spotify: le mie playlist",
+            spotify::Op::Shuffle => tr("Spotify: casuale", "Spotify: shuffle"),
+            spotify::Op::Repeat => tr("Spotify: ripeti", "Spotify: repeat"),
+            spotify::Op::Like => tr("Spotify: mi piace", "Spotify: like"),
+            spotify::Op::Forward => tr("Spotify: avanti di 15 secondi", "Spotify: forward 15 seconds"),
+            spotify::Op::Back => tr("Spotify: indietro di 15 secondi", "Spotify: back 15 seconds"),
+            spotify::Op::Open => tr("Spotify: apre una playlist", "Spotify: opens a playlist"),
+            spotify::Op::Playlists => tr("Spotify: le mie playlist", "Spotify: my playlists"),
         }
         .into(),
         Action::Orbital { show } => match show {
-            Count::PullRequests => "Orbital: PR aperte",
-            Count::Checks => "Orbital: controlli falliti",
-            Count::Dependabot => "Orbital: PR di Dependabot",
-            Count::Tasks => "Orbital: task da fare",
+            Count::PullRequests => tr("Orbital: PR aperte", "Orbital: open PRs"),
+            Count::Checks => tr("Orbital: controlli falliti", "Orbital: failed checks"),
+            Count::Dependabot => tr("Orbital: PR di Dependabot", "Orbital: Dependabot PRs"),
+            Count::Tasks => tr("Orbital: task da fare", "Orbital: tasks to do"),
         }
         .into(),
-        Action::Flow { steps } if steps.len() == 1 => "Flusso di 1 passaggio".into(),
-        Action::Flow { steps } => format!("Flusso di {} passaggi", steps.len()),
-        Action::Wait { ms } => format!("Aspetta {} secondi", f64::from(*ms) / 1000.0),
+        Action::Flow { steps } if steps.len() == 1 => tr("Flusso di 1 passaggio", "Flow of 1 step").into(),
+        Action::Flow { steps } => tf!("Flusso di {} passaggi", "Flow of {} steps", steps.len()),
+        Action::Wait { ms } => tf!("Aspetta {} secondi", "Waits {} seconds", f64::from(*ms) / 1000.0),
         Action::Toggle { turn_on, turn_off, .. } => {
-            let or_nothing = |a: &Action| Some(describe(profile, a)).filter(|d| !d.is_empty()).unwrap_or_else(|| "niente".into());
-            format!("Interruttore: {} / {}", or_nothing(turn_on), or_nothing(turn_off))
+            let or_nothing = |a: &Action| Some(describe(profile, a)).filter(|d| !d.is_empty()).unwrap_or_else(|| tr("niente", "nothing").into());
+            tf!("Interruttore: {} / {}", "Toggle: {} / {}", or_nothing(turn_on), or_nothing(turn_off))
         }
-        Action::SwitchProfile { profile } => format!("Passa al profilo «{profile}»"),
-        Action::Brightness { value: Some(value), .. } => format!("Luminosità al {value}%"),
-        Action::Brightness { change, .. } => format!("Luminosità {change:+}"),
-        Action::ScreenOff => "Spegne i display".into(),
-        Action::OpenApp { path, name } if path.is_empty() && name.is_empty() => "App da scegliere".into(),
-        Action::OpenApp { path, name } => format!("Apre {}", if name.is_empty() { path } else { name }),
-        Action::OpenUrl { url, new_window } => format!("Apre {url}{}", if *new_window { " in una finestra nuova" } else { "" }),
+        Action::SwitchProfile { profile } => tf!("Passa al profilo «{profile}»", "Goes to profile «{profile}»"),
+        Action::Brightness { value: Some(value), .. } => tf!("Luminosità al {value}%", "Brightness to {value}%"),
+        Action::Brightness { change, .. } => tf!("Luminosità {change:+}", "Brightness {change:+}"),
+        Action::ScreenOff => tr("Spegne i display", "Turns the displays off").into(),
+        Action::OpenApp { path, name } if path.is_empty() && name.is_empty() => tr("App da scegliere", "App to choose").into(),
+        Action::OpenApp { path, name } => tf!("Apre {}", "Opens {}", if name.is_empty() { path } else { name }),
+        Action::OpenUrl { url, new_window } => tf!("Apre {url}{}", "Opens {url}{}", if *new_window { tr(" in una finestra nuova", " in a new window") } else { "" }),
         Action::Window { op, path, name, front } => {
             let what = match op {
-                WindowOp::Minimize => "Riduce a icona",
-                WindowOp::Maximize => "Ingrandisce",
-                WindowOp::Restore => "Riporta alla grandezza normale",
-                WindowOp::ToggleMaximize => "Ingrandisce o riporta alla grandezza normale",
-                WindowOp::Close => "Chiude",
-                WindowOp::CloseApp => "Chiude tutte le finestre di",
+                WindowOp::Minimize => tr("Riduce a icona", "Minimises"),
+                WindowOp::Maximize => tr("Ingrandisce", "Maximises"),
+                WindowOp::Restore => tr("Riporta alla grandezza normale", "Restores the normal size of"),
+                WindowOp::ToggleMaximize => tr("Ingrandisce o riporta alla grandezza normale", "Maximises or restores"),
+                WindowOp::Close => tr("Chiude", "Closes"),
+                WindowOp::CloseApp => tr("Chiude tutte le finestre di", "Closes all the windows of"),
             };
             match (path.is_empty(), name.is_empty()) {
-                (true, _) if *front && *op == WindowOp::CloseApp => "Chiude tutte le finestre del programma in primo piano".into(),
-                (true, _) if *front => format!("{what} la finestra in primo piano"),
-                (true, _) if *op == WindowOp::CloseApp => "Chiude tutte le finestre dell'app".into(),
-                (true, _) => format!("{what} la finestra dell'app"),
+                (true, _) if *front && *op == WindowOp::CloseApp => tr("Chiude tutte le finestre del programma in primo piano", "Closes all the windows of the program in front").into(),
+                (true, _) if *front => tf!("{what} la finestra in primo piano", "{what} the foreground window"),
+                (true, _) if *op == WindowOp::CloseApp => tr("Chiude tutte le finestre dell'app", "Closes all the windows of the app").into(),
+                (true, _) => tf!("{what} la finestra dell'app", "{what} the app's window"),
                 (false, true) => format!("{what} {path}"),
-                (false, false) => format!("{what} «{name}»"),
+                (false, false) => tf!("{what} «{name}»", "{what} «{name}»"),
             }
         }
         Action::Mouse { op, amount, x, y } => match op {
-            MouseOp::Click => "Clic sinistro del mouse".into(),
-            MouseOp::RightClick => "Clic destro del mouse".into(),
-            MouseOp::MiddleClick => "Clic centrale del mouse".into(),
-            MouseOp::DoubleClick => "Doppio clic del mouse".into(),
-            MouseOp::WheelUp => format!("Rotella del mouse su di {amount}"),
-            MouseOp::WheelDown => format!("Rotella del mouse giù di {amount}"),
-            MouseOp::Move => format!("Sposta il mouse di {x}, {y}"),
+            MouseOp::Click => tr("Clic sinistro del mouse", "Left mouse click").into(),
+            MouseOp::RightClick => tr("Clic destro del mouse", "Right mouse click").into(),
+            MouseOp::MiddleClick => tr("Clic centrale del mouse", "Middle mouse click").into(),
+            MouseOp::DoubleClick => tr("Doppio clic del mouse", "Double mouse click").into(),
+            MouseOp::WheelUp => tf!("Rotella del mouse su di {amount}", "Mouse wheel up by {amount}"),
+            MouseOp::WheelDown => tf!("Rotella del mouse giù di {amount}", "Mouse wheel down by {amount}"),
+            MouseOp::Move => tf!("Sposta il mouse di {x}, {y}", "Moves the mouse by {x}, {y}"),
         },
-        Action::Hotkey { keys } => format!("Scorciatoia {}", keys.join(" + ")),
-        Action::Text { enter: true, paste: true, .. } => "Incolla un testo e preme Invio".into(),
-        Action::Text { paste: true, .. } => "Incolla un testo".into(),
-        Action::Text { enter: true, .. } => "Scrive un testo e preme Invio".into(),
-        Action::Text { .. } => "Scrive un testo".into(),
-        Action::Password { secret, .. } if secret.is_empty() => "Password da impostare".into(),
-        Action::Password { enter: true, .. } => "Scrive la password e preme Invio".into(),
-        Action::Password { .. } => "Scrive la password".into(),
-        Action::Media { key } => format!("Tasto multimediale: {}", media_name(key)),
-        Action::Mute => "Muto".into(),
-        Action::Microphone => "Muta o riattiva il microfono".into(),
-        Action::SwitchAudioOutput { outputs, .. } if outputs.is_empty() => "Passa alla prossima uscita audio".into(),
-        Action::OpenMixer => "Apre il mixer del volume".into(),
-        Action::OpenSettings { page } => format!("Apre le impostazioni: {}", page.name()),
-        Action::SwitchAudioOutput { outputs, .. } => format!("Passa alla prossima delle {} uscite audio scelte", outputs.len()),
-        Action::PlaySound { file, .. } if file.is_empty() => "Suono da scegliere".into(),
+        Action::Hotkey { keys } => tf!("Scorciatoia {}", "Shortcut {}", keys.join(" + ")),
+        Action::Text { enter: true, paste: true, .. } => tr("Incolla un testo e preme Invio", "Pastes a text and presses Enter").into(),
+        Action::Text { paste: true, .. } => tr("Incolla un testo", "Pastes a text").into(),
+        Action::Text { enter: true, .. } => tr("Scrive un testo e preme Invio", "Types a text and presses Enter").into(),
+        Action::Text { .. } => tr("Scrive un testo", "Types a text").into(),
+        Action::Password { secret, .. } if secret.is_empty() => tr("Password da impostare", "Password to set").into(),
+        Action::Password { enter: true, .. } => tr("Scrive la password e preme Invio", "Types the password and presses Enter").into(),
+        Action::Password { .. } => tr("Scrive la password", "Types the password").into(),
+        Action::Media { key } => tf!("Tasto multimediale: {}", "Media key: {}", media_name(key)),
+        Action::Mute => tr("Muto", "Mute").into(),
+        Action::Microphone => tr("Muta o riattiva il microfono", "Mutes or unmutes the microphone").into(),
+        Action::SwitchAudioOutput { outputs, .. } if outputs.is_empty() => tr("Passa alla prossima uscita audio", "Switches to the next audio output").into(),
+        Action::OpenMixer => tr("Apre il mixer del volume", "Opens the volume mixer").into(),
+        Action::OpenSettings { page } => tf!("Apre le impostazioni: {}", "Opens the settings: {}", page.name()),
+        Action::SwitchAudioOutput { outputs, .. } => tf!("Passa alla prossima delle {} uscite audio scelte", "Switches to the next of the {} chosen audio outputs", outputs.len()),
+        Action::PlaySound { file, .. } if file.is_empty() => tr("Suono da scegliere", "Sound to choose").into(),
         Action::PlaySound { file, repeat, .. } => {
             let name = file.rsplit(['\\', '/']).next().unwrap_or(file);
-            format!("Riproduce {name}{}", if *repeat { " in ripetizione" } else { "" })
+            tf!("Riproduce {name}{}", "Plays {name}{}", if *repeat { tr(" in ripetizione", " on repeat") } else { "" })
         }
-        Action::StopSounds => "Ferma i suoni".into(),
+        Action::StopSounds => tr("Ferma i suoni", "Stops the sounds").into(),
     }
 }
 
 fn media_name(key: &str) -> &str {
     match key {
-        "play_pause" => "Play/Pausa",
-        "next" => "brano successivo",
-        "previous" => "brano precedente",
+        "play_pause" => tr("Play/Pausa", "Play/Pause"),
+        "next" => tr("brano successivo", "next track"),
+        "previous" => tr("brano precedente", "previous track"),
         "stop" => "stop",
-        "volume_up" => "volume su",
-        "volume_down" => "volume giù",
-        "mute" => "muto",
+        "volume_up" => tr("volume su", "volume up"),
+        "volume_down" => tr("volume giù", "volume down"),
+        "mute" => tr("muto", "mute"),
         other => other,
     }
 }
 
 fn describe_rotation(profile: &Profile, rotate: &Rotate) -> String {
     match rotate {
-        Rotate::Actions { left, right } if scrolls(left, right) => "Gira: scorre la pagina".into(),
-        Rotate::Actions { left, right } if **left == Action::None && **right == Action::None => "Gira: azioni da scegliere".into(),
+        Rotate::Actions { left, right } if scrolls(left, right) => tr("Gira: scorre la pagina", "Turn: scrolls the page").into(),
+        Rotate::Actions { left, right } if **left == Action::None && **right == Action::None => tr("Gira: azioni da scegliere", "Turn: actions to choose").into(),
         Rotate::Actions { left, right } => {
-            let side = |a: &Action| if *a == Action::None { "niente".to_string() } else { describe(profile, a) };
-            format!("A sinistra: {}. A destra: {}", side(left), side(right))
+            let side = |a: &Action| if *a == Action::None { tr("niente", "nothing").to_string() } else { describe(profile, a) };
+            tf!("A sinistra: {}. A destra: {}", "Left: {}. Right: {}", side(left), side(right))
         }
-        Rotate::None => "La rotazione non fa niente".into(),
-        Rotate::VolumeMaster => "Gira: volume generale".into(),
-        Rotate::VolumeApp { apps } if apps.is_empty() => "Gira: nessuna app scelta".into(),
+        Rotate::None => tr("La rotazione non fa niente", "Turning does nothing").into(),
+        Rotate::VolumeMaster => tr("Gira: volume generale", "Turn: master volume").into(),
+        Rotate::VolumeApp { apps } if apps.is_empty() => tr("Gira: nessuna app scelta", "Turn: no app chosen").into(),
         Rotate::VolumeApp { apps } => {
-            format!("Gira: volume di {}", apps.iter().map(|a| a.name.as_str()).collect::<Vec<_>>().join(", "))
+            tf!("Gira: volume di {}", "Turn: volume of {}", apps.iter().map(|a| a.name.as_str()).collect::<Vec<_>>().join(", "))
         }
-        Rotate::Brightness => "Gira: luminosità dei display".into(),
+        Rotate::Brightness => tr("Gira: luminosità dei display", "Turn: display brightness").into(),
     }
 }
 

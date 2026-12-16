@@ -1,5 +1,6 @@
 import { Children, isValidElement, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactElement, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { t } from "../i18n";
 
 /* I pezzi comuni dei form: un'icona, una riga di impostazione, un interruttore, tessere con anteprima,
    la griglia di icone che si apre a richiesta. Colori e caratteri restano quelli dell'app. */
@@ -267,14 +268,14 @@ export function IconGrid({ icons, chosen, none, onNone, onPick, group }: { icons
   const list = all ? icons : icons.filter(([name], i) => i < SHOWN - 1 || name === chosen);
   return (
     <>
-      <div className="icons" role="group" aria-label={group ?? "Icona"}>
+      <div className="icons" role="group" aria-label={group ?? t("Icon")}>
         {none !== undefined && (
           <button type="button" className={chosen === null ? "on" : ""} aria-pressed={chosen === null} onClick={onNone}>
             {none}
           </button>
         )}
         {list.map(([name, markup]) => (
-          <button key={name} type="button" title={name} aria-label={`Icona ${name}`} aria-pressed={chosen === name} className={chosen === name ? "on" : ""} onClick={() => onPick(name)}>
+          <button key={name} type="button" title={name} aria-label={t("Icon {0}", name)} aria-pressed={chosen === name} className={chosen === name ? "on" : ""} onClick={() => onPick(name)}>
             {/* icone integrate nell'app, non provengono dall'esterno */}
             <svg viewBox="0 0 24 24" dangerouslySetInnerHTML={{ __html: markup }} />
           </button>
@@ -283,7 +284,7 @@ export function IconGrid({ icons, chosen, none, onNone, onPick, group }: { icons
       {icons.length > SHOWN && (
         <button type="button" className={`more${all ? " open" : ""}`} aria-expanded={all} onClick={() => setAll(!all)}>
           <Icon name="chevron" />
-          {all ? "Mostra meno" : `Altre ${icons.length - list.length} icone`}
+          {all ? t("Show less") : t("{0} more icons", icons.length - list.length)}
         </button>
       )}
     </>

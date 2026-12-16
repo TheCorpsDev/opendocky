@@ -5,6 +5,7 @@ import { send } from "../commands";
 import type { Screensaver } from "../types";
 import { Segments } from "./Appearance";
 import { Group, Icon, MiniScreen, Row, Select } from "./kit";
+import { t } from "../i18n";
 
 const MINUTES = [1, 2, 5, 10, 30, 60];
 
@@ -27,14 +28,14 @@ export function ScreensaverSettings({ chosen, minutes, onError }: { chosen: Scre
   return (
     <>
       <div className="field wide">
-        <span>Cosa mostrare</span>
+        <span>{t("What to show")}</span>
         <Segments
           options={[
-            ["never", "Mai", <MiniScreen kind="never" />],
-            ["clock", "Orologio", <MiniScreen kind="clock" />],
-            ["emblem", "Emblema", <MiniScreen kind="emblem" />],
-            ["own", "Immagine", <MiniScreen kind="image" />],
-            ["dark", "Spento", <MiniScreen kind="dark" />],
+            ["never", t("Never"), <MiniScreen kind="never" />],
+            ["clock", t("Clock"), <MiniScreen kind="clock" />],
+            ["emblem", t("Emblem"), <MiniScreen kind="emblem" />],
+            ["own", t("Picture"), <MiniScreen kind="image" />],
+            ["dark", t("Off"), <MiniScreen kind="dark" />],
           ]}
           value={value}
           onChange={(next) => {
@@ -43,28 +44,28 @@ export function ScreensaverSettings({ chosen, minutes, onError }: { chosen: Scre
           }}
         />
         <small className="muted">
-          {value === "never" && "I tasti restano sempre come li hai messi."}
-          {value === "own" && "Per cambiare immagine premi di nuovo «Immagine»."}
-          {value === "dark" && "Si vede come con «Spegni i display»."}
+          {value === "never" && t("The keys always stay as you set them.")}
+          {value === "own" && t("To change the picture press “Picture” again.")}
+          {value === "dark" && t("It looks as with “Turn the displays off”.")}
         </small>
       </div>
       {value !== "never" && (
         <Group>
-          <Row title="Dopo" desc="Parte quando non tocchi il dispositivo per questo tempo. Mouse e tastiera del PC non contano.">
-            <Select aria-label="Dopo quanto parte" value={minutes} onChange={(e) => set(chosen, Number(e.target.value))}>
+          <Row title={t("After")} desc={t("Starts when you do not touch the device for this long. The PC's mouse and keyboard do not count.")}>
+            <Select aria-label={t("How long before it starts")} value={minutes} onChange={(e) => set(chosen, Number(e.target.value))}>
               {[...new Set([...MINUTES, minutes])]
                 .sort((a, b) => a - b)
                 .map((m) => (
                   <option key={m} value={m}>
-                    {m === 1 ? "1 minuto" : `${m} minuti`}
+                    {m === 1 ? t("1 minute") : t("{0} minutes", m)}
                   </option>
                 ))}
             </Select>
           </Row>
-          <Row title="Provalo adesso" desc="Il primo tocco lo chiude e basta.">
+          <Row title={t("Try it now")} desc={t("The first touch just closes it.")}>
             <button type="button" className="btn" onClick={() => send({ type: "try_screensaver" }).catch((e) => onError(String(e)))}>
               <Icon name="play" />
-              Prova
+              {t("Try")}
             </button>
           </Row>
         </Group>
