@@ -786,7 +786,9 @@ fn tapo_face(reading: Option<&tapo::Reading>, plug: &str, name: &str, symbol: &s
     };
     let picture = |symbol: &str, opacity: f32| {
         let markup = icons::markup(symbol).or_else(|| icons::markup("plug"));
-        markup.map(|markup| format!(r##"<g opacity="{opacity}">{}</g>"##, icon(markup, 20.0, 7.0, 24.0, 1.8))).unwrap_or_default()
+        // i disegni a colori delle prese sono più pieni di dettagli: un po' più grandi
+        let size = if crate::devices::NAMES.contains(&symbol) { 29.0 } else { 24.0 };
+        markup.map(|markup| format!(r##"<g opacity="{opacity}">{}</g>"##, icon(markup, 32.0 - size / 2.0, 19.0 - size / 2.0, size, 1.8))).unwrap_or_default()
     };
     let back = |color: &str| if walled { String::new() } else { background(color) };
     let title = shorten(name);

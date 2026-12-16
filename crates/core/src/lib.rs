@@ -6,6 +6,7 @@ pub mod bundle;
 pub mod claude;
 pub mod conflict;
 pub mod controller;
+pub mod devices;
 pub mod edit;
 pub mod example;
 pub mod gesture;

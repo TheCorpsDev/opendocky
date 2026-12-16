@@ -118,7 +118,7 @@ fn output_list() -> Vec<(String, String, bool, &'static str)> {
 /// Le icone integrate: nome e contenuto SVG.
 #[tauri::command]
 fn icon_list() -> Vec<(&'static str, &'static str)> {
-    icons::NAMES.iter().filter_map(|name| Some((*name, icons::markup(name)?))).collect()
+    icons::NAMES.iter().chain(opendocky_core::devices::NAMES).filter_map(|name| Some((*name, icons::markup(name)?))).collect()
 }
 
 /// Riceve i byte di un'immagine e restituisce il nome con cui è stata salvata.

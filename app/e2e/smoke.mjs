@@ -148,6 +148,9 @@ try {
     now = await screen();
     await command({ type: "edit", at: now.location, target: { kind: "key", index: 2 }, change: { field: "action", value: { trigger: "tap", action: { type: "tapo", op: "toggle", plug: "00-00-00-00-00-00", name: "Finta", watts: true } } } });
     await see("il tasto della presa", (s) => s.keys[2].press.type === "tapo");
+    await command({ type: "edit", at: now.location, target: { kind: "key", index: 2 }, change: { field: "icon", value: "tapo-coffee" } });
+    await see("il disegno della macchina del caffè", (s) => s.keys[2].icon === "tapo-coffee");
+    assert.ok((await invoke("icon_list")).some(([name]) => name === "tapo-coffee"), "il disegno arriva alla finestra");
     await sleep(8000);
     await command({ type: "set_tapo", email: "", password: null });
     await see("Tapo scollegato", (s) => !s.tapo_connected && !s.tapo_plugs.length);

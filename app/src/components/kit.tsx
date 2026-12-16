@@ -262,10 +262,17 @@ export function MiniScreen({ kind }: { kind: "never" | "clock" | "emblem" | "ima
 
 const SHOWN = 12;
 
-/** Le icone: poche subito, con quella scelta sempre in vista, il resto su richiesta. */
-export function IconGrid({ icons, chosen, none, onNone, onPick, group }: { icons: [string, string][]; chosen: string | null | undefined; none?: string; onNone?: () => void; onPick: (name: string) => void; group?: string }) {
+/** I disegni a colori di cosa c'è attaccato a una presa: si offrono solo ai tasti Tapo. */
+const isDevice = ([name]: [string, string]) => name.startsWith("tapo-");
+
+/** Le icone: poche subito, con quella scelta sempre in vista, il resto su richiesta. Con `devices`
+ * prima ci sono, tutti, i disegni per le prese. */
+export function IconGrid({ icons: every, chosen, none, onNone, onPick, group, devices }: { icons: [string, string][]; chosen: string | null | undefined; none?: string; onNone?: () => void; onPick: (name: string) => void; group?: string; devices?: boolean }) {
   const [all, setAll] = useState(false);
-  const list = all ? icons : icons.filter(([name], i) => i < SHOWN - 1 || name === chosen);
+  const own = devices ? every.filter(isDevice) : [];
+  const icons = [...own, ...every.filter((icon) => !isDevice(icon))];
+  const first = own.length || SHOWN - 1;
+  const list = all ? icons : icons.filter(([name], i) => i < first || name === chosen);
   return (
     <>
       <div className="icons" role="group" aria-label={group ?? t("Icon")}>

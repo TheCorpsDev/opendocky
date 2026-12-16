@@ -107,7 +107,7 @@ lines = [
     "    Some(match name {",
 ]
 lines += [f'        "{name}" => r##"{markup(name, file)}"##,' for name, file in entries]
-lines += ["        _ => return None,", "    })", "}", "", "pub const NAMES: &[&str] = &["]
+lines += ["        _ => return crate::devices::markup(name),", "    })", "}", "", "pub const NAMES: &[&str] = &["]
 lines += ["    " + " ".join(f'"{n}",' for n in names[i:i + 8]) for i in range(0, len(names), 8)]
 lines += ["];", ""]
 target.write_text("\n".join(lines), encoding="utf-8")

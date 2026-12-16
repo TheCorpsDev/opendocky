@@ -78,7 +78,7 @@ export function KeyAppearance({ data, walled, ...common }: Common & { data: KeyV
         )}
       </ImageField>
 
-      <Icons icons={common.icons} chosen={data.has_image ? undefined : data.icon} none="∅" edit={edit} />
+      <Icons icons={common.icons} chosen={data.has_image ? undefined : data.icon} none="∅" edit={edit} devices={data.press.type === "tapo"} />
     </>
   );
 }
@@ -199,11 +199,11 @@ function ImageField({ at, target, edit, onError, has, hint, children }: Common &
   );
 }
 
-function Icons({ icons, chosen, none, edit }: { icons: Common["icons"]; chosen: string | null | undefined; none: string; edit: Common["edit"] }) {
+function Icons({ icons, chosen, none, edit, devices }: { icons: Common["icons"]; chosen: string | null | undefined; none: string; edit: Common["edit"]; devices?: boolean }) {
   return (
     <div className="field">
       <span>{t("Icon")}</span>
-      <IconGrid icons={icons} chosen={chosen} none={none} onNone={() => edit({ field: "icon", value: null })} onPick={(name) => edit({ field: "icon", value: name })} />
+      <IconGrid icons={icons} devices={devices} chosen={chosen} none={none} onNone={() => edit({ field: "icon", value: null })} onPick={(name) => edit({ field: "icon", value: name })} />
     </div>
   );
 }
