@@ -4,6 +4,7 @@
 //! Tasti tondi e manopole si definiscono sul profilo; pagine e cartelle possono sostituirne
 //! alcuni (`overrides`), il resto si eredita.
 
+use crate::lang::tr;
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
@@ -37,6 +38,10 @@ pub struct Settings {
     /// precedente non ha il campo: chi aggiorna ha già usato l'app e non la rivede da solo.
     #[serde(default = "yes")]
     pub tour_seen: bool,
+    /// La lingua: `it`, `en`, o vuota per seguire Windows. Un file di impostazioni di una versione
+    /// precedente non ha il campo: chi aggiorna resta in italiano.
+    #[serde(default = "italian")]
+    pub language: String,
     /// Immagine divisa sui 6 tasti a display spenti (`WALL_EMBLEM` o un file di `images`); senza,
     /// restano neri.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -69,6 +74,10 @@ fn yes() -> bool {
     true
 }
 
+fn italian() -> String {
+    "it".into()
+}
+
 /// Il salvaschermo scelto. Di partenza non c'è.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -85,7 +94,7 @@ pub enum Screensaver {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { schema: SCHEMA, active_profile: String::new(), profile_order: Vec::new(), default_profile: String::new(), brightness: 80, display_size: 64, sleep_when_locked: true, popup_over_games: false, actions_open: true, tour_seen: false, screen_off_image: None, check_updates: true, screensaver: Screensaver::Never, screensaver_minutes: 5, orbital_url: String::new(), orbital_key: String::new(), plugins_off: Default::default(), discord_mute: Vec::new(), discord_deafen: Vec::new(), discord_camera: Vec::new() }
+        Self { schema: SCHEMA, active_profile: String::new(), profile_order: Vec::new(), default_profile: String::new(), brightness: 80, display_size: 64, sleep_when_locked: true, popup_over_games: false, actions_open: true, tour_seen: false, language: String::new(), screen_off_image: None, check_updates: true, screensaver: Screensaver::Never, screensaver_minutes: 5, orbital_url: String::new(), orbital_key: String::new(), plugins_off: Default::default(), discord_mute: Vec::new(), discord_deafen: Vec::new(), discord_camera: Vec::new() }
     }
 }
 
@@ -379,20 +388,20 @@ impl SettingsPage {
     /// Come si chiama in Windows.
     pub fn name(self) -> &'static str {
         match self {
-            Self::Home => "Pagina iniziale",
-            Self::System => "Sistema",
-            Self::Display => "Schermo",
-            Self::Sound => "Audio",
-            Self::Bluetooth => "Bluetooth e dispositivi",
-            Self::Network => "Rete e Internet",
-            Self::Personalization => "Personalizzazione",
-            Self::Apps => "App",
-            Self::Accounts => "Account",
-            Self::Time => "Data/ora e lingua",
-            Self::Gaming => "Giochi",
-            Self::Accessibility => "Accessibilità",
-            Self::Privacy => "Privacy e sicurezza",
-            Self::Update => "Windows Update",
+            Self::Home => tr("Pagina iniziale", "Home page"),
+            Self::System => tr("Sistema", "System"),
+            Self::Display => tr("Schermo", "Screen"),
+            Self::Sound => tr("Audio", "Audio"),
+            Self::Bluetooth => tr("Bluetooth e dispositivi", "Bluetooth and devices"),
+            Self::Network => tr("Rete e Internet", "Network and Internet"),
+            Self::Personalization => tr("Personalizzazione", "Personalisation"),
+            Self::Apps => tr("App", "Apps"),
+            Self::Accounts => tr("Account", "Accounts"),
+            Self::Time => tr("Data/ora e lingua", "Time and language"),
+            Self::Gaming => tr("Giochi", "Gaming"),
+            Self::Accessibility => tr("Accessibilità", "Accessibility"),
+            Self::Privacy => tr("Privacy e sicurezza", "Privacy and security"),
+            Self::Update => tr("Windows Update", "Windows Update"),
         }
     }
 
@@ -652,6 +661,8 @@ mod tests {
         assert!(settings.actions_open);
         assert!(settings.tour_seen, "chi aggiorna non rivede la guida");
         assert!(!Settings::default().tour_seen, "una prima installazione la vede");
+        assert_eq!(settings.language, "it", "chi aggiorna resta in italiano");
+        assert_eq!(Settings::default().language, "", "una prima installazione segue Windows");
         assert_eq!((settings.brightness, settings.default_profile.as_str()), (35, "windows"));
     }
 }

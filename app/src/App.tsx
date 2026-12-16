@@ -23,9 +23,12 @@ import { useTilt } from "./useTilt";
 import { useEngine } from "./useEngine";
 import { Icon } from "./components/kit";
 import { Tour, type TourStep } from "./components/Tour";
+import { locale, setLang, t } from "./i18n";
 
 export function App() {
   const { screen, status, log, motion, level, dials, turnDial } = useEngine();
+  // la lingua la dice il motore: va impostata prima di disegnare qualsiasi frase
+  if (screen) setLang(screen.lang);
   const [tour, setTour] = useState(false);
   /** Com'era la colonna delle azioni prima che la guida l'aprisse. */
   const sideBeforeTour = useRef<boolean | null>(null);
@@ -196,25 +199,25 @@ export function App() {
       then();
     };
     const profiles = screen.profiles.map((p) => ({
-      label: `Profilo: ${p.name}`,
-      hint: p.app ? (p.app_name ?? p.app) : "manuale",
+      label: t("Profile: {0}", p.name),
+      hint: p.app ? (p.app_name ?? p.app) : t("manual"),
       icon: p.icon ?? (p.id === screen.default_profile ? "monitor" : "grid"),
       run: configure(() => go(0, [], p.id)),
     }));
     const pages = Array.from({ length: screen.pages }, (_, i) => ({
-      label: `Vai alla pagina ${i + 1}`,
-      hint: "di questo profilo",
+      label: t("Go to page {0}", i + 1),
+      hint: t("of this profile"),
       icon: "grid",
       run: configure(() => go(i, [])),
     }));
     const own: PaletteItem[] = [
-      { label: "Aggiungi pagina", hint: "comando", icon: "grid", run: configure(() => send({ type: "add_page", profile: screen.profile })) },
-      { label: "Apri il Log", hint: "comando", icon: "grid", words: "eventi registro", run: () => setDrawer(true) },
-      { label: "Vista Configura", hint: "vista", icon: "grid", run: () => setView("configure") },
-      { label: "Vista Dispositivo", hint: "vista", icon: "monitor", words: "luminosità avvio impostazioni aggiornamenti versione", run: () => setView("device") },
-      { label: "Vista Plugin", hint: "vista", icon: "plug", words: "spotify discord orbital claude integrazioni", run: () => setView("plugins") },
-      { label: "Annulla", hint: "Ctrl+Z", icon: "back", run: () => send({ type: "undo" }) },
-      { label: "Ripristina", hint: "Ctrl+Y", icon: "back", run: () => send({ type: "redo" }) },
+      { label: t("Add page"), hint: t("command"), icon: "grid", run: configure(() => send({ type: "add_page", profile: screen.profile })) },
+      { label: t("Open the Log"), hint: t("command"), icon: "grid", words: t("events log"), run: () => setDrawer(true) },
+      { label: t("Configure view"), hint: t("view"), icon: "grid", run: () => setView("configure") },
+      { label: t("Device view"), hint: t("view"), icon: "monitor", words: t("brightness startup settings updates version"), run: () => setView("device") },
+      { label: t("Plugins view"), hint: t("view"), icon: "plug", words: t("spotify discord orbital claude integrations"), run: () => setView("plugins") },
+      { label: t("Undo"), hint: "Ctrl+Z", icon: "back", run: () => send({ type: "undo" }) },
+      { label: t("Redo"), hint: "Ctrl+Y", icon: "back", run: () => send({ type: "redo" }) },
     ];
     const actions = catalogue(screen.plugins_off).flatMap((g) =>
       g.entries
@@ -223,11 +226,11 @@ export function App() {
           const slot = selected && natural(e, selected);
           const fits = !!selected && !!slot && canPut(e, selected, slot);
           return {
-            label: `Metti ${e.name ?? e.label}`,
+            label: t("Put {0}", t(e.name ?? e.label)),
             // il gruppo distingue le voci con lo stesso nome (finestra dell'app o in primo piano)
-            hint: g.group,
+            hint: t(g.group),
             icon: e.icon,
-            words: e.desc ?? "",
+            words: e.desc ? t(e.desc) : "",
             unfit: !!selected && !fits,
             run: configure(() => (fits && selected && slot ? put(e, selected, slot) : setOpen(false))),
           };
@@ -257,16 +260,16 @@ export function App() {
         </div>
         {updates.found?.available && (
           <button type="button" className="btn primary" onClick={() => setView("device")}>
-            C'è la versione {updates.found.available}
+            {t("Version {0} is out", updates.found.available)}
           </button>
         )}
         <span className="spacer" />
         <button type="button" className="btn search" onClick={() => setSearching(true)}>
-          Cerca <kbd>Ctrl K</kbd>
+          {t("Search")} <kbd>Ctrl K</kbd>
         </button>
         {screen && (
           <div className="anchor">
-            <button type="button" className="btn" aria-label="Luminosità" title="Luminosità" aria-expanded={menu === "brightness"} onClick={() => setMenu(menu === "brightness" ? null : "brightness")}>
+            <button type="button" className="btn" aria-label={t("Brightness")} title={t("Brightness")} aria-expanded={menu === "brightness"} onClick={() => setMenu(menu === "brightness" ? null : "brightness")}>
               {glyph("sun")}
               {screen.brightness}%
             </button>
@@ -277,10 +280,10 @@ export function App() {
             )}
           </div>
         )}
-        <button type="button" className="btn ico tip" aria-label="Annulla" data-tip="Annulla (Ctrl+Z)" disabled={!screen?.can_undo} onClick={() => send({ type: "undo" })}>
+        <button type="button" className="btn ico tip" aria-label={t("Undo")} data-tip={t("Undo (Ctrl+Z)")} disabled={!screen?.can_undo} onClick={() => send({ type: "undo" })}>
           <Icon name="undo" />
         </button>
-        <button type="button" className="btn ico tip" aria-label="Ripristina" data-tip="Ripristina (Ctrl+Y)" disabled={!screen?.can_redo} onClick={() => send({ type: "redo" })}>
+        <button type="button" className="btn ico tip" aria-label={t("Redo")} data-tip={t("Redo (Ctrl+Y)")} disabled={!screen?.can_redo} onClick={() => send({ type: "redo" })}>
           <Icon name="redo" />
         </button>
         <button type="button" className="btn" aria-expanded={drawer} onClick={() => setDrawer(!drawer)}>
@@ -288,18 +291,18 @@ export function App() {
         </button>
       </header>
 
-      <div className="rail" role="navigation" aria-label="Sezioni">
-        <button type="button" aria-label="Configura" data-tip="Configura" aria-current={view === "configure" ? "page" : undefined} onClick={() => setView("configure")}>
+      <div className="rail" role="navigation" aria-label={t("Sections")}>
+        <button type="button" aria-label={t("Configure")} data-tip={t("Configure")} data-view="configure" aria-current={view === "configure" ? "page" : undefined} onClick={() => setView("configure")}>
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" />
           </svg>
         </button>
-        <button type="button" aria-label="Plugin" data-tip="Plugin" aria-current={view === "plugins" ? "page" : undefined} onClick={() => setView("plugins")}>
+        <button type="button" aria-label={t("Plugins")} data-tip={t("Plugins")} data-view="plugins" aria-current={view === "plugins" ? "page" : undefined} onClick={() => setView("plugins")}>
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M9 3v5M15 3v5M7 8h10v3a5 5 0 0 1-10 0zM12 16v5" />
           </svg>
         </button>
-        <button type="button" aria-label="Dispositivo" data-tip="Dispositivo" aria-current={view === "device" ? "page" : undefined} onClick={() => setView("device")}>
+        <button type="button" aria-label={t("Device")} data-tip={t("Device")} data-view="device" aria-current={view === "device" ? "page" : undefined} onClick={() => setView("device")}>
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M3 7h18v10H3zM7 12h.01M12 12h.01M17 12h.01" />
           </svg>
@@ -312,7 +315,7 @@ export function App() {
             <div className="path">
               {/* il profilo si sceglie qui, dove prima c'era solo il suo nome */}
               <div className="anchor who">
-                <button type="button" className="btn" aria-label="Profili" aria-expanded={menu === "profiles"} onClick={() => setMenu(menu === "profiles" ? null : "profiles")}>
+                <button type="button" className="btn" aria-label={t("Profiles")} aria-expanded={menu === "profiles"} onClick={() => setMenu(menu === "profiles" ? null : "profiles")}>
                   {profile && <ProfileIcon profile={profile} system={screen.profile === screen.default_profile} icons={glyphs} />}
                   {profile?.name}
                   <Icon name="chevron" />
@@ -355,9 +358,9 @@ export function App() {
               <button
                 type="button"
                 className={`btn ico edit tip tip-end${editing ? " on" : ""}`}
-                aria-label="Modifica"
+                aria-label={t("Edit")}
                 aria-pressed={editing}
-                data-tip={editing ? "Modifica accesa: toccala per usare i tasti senza aprire il menu" : "Modifica: accendila per cambiare i controlli"}
+                data-tip={editing ? t("Edit is on: press it to use the keys without opening their menu") : t("Edit: turn it on to change the controls")}
                 onClick={() => {
                   setEditing(!editing);
                   setOpen(false);
@@ -370,7 +373,7 @@ export function App() {
               <div className="tilt">
                 {editing && (
                   <div className="edit-flag" role="status">
-                    Modalità modifica attiva
+                    {t("Edit mode is on")}
                   </div>
                 )}
                 <Device
@@ -417,7 +420,7 @@ export function App() {
               {screen.folders.length > 0 && (
                 <button type="button" className="btn leave" onClick={() => go(screen.page, screen.folder_ids.slice(0, -1))}>
                   <Icon name="undo" />
-                  Esci dalla cartella
+                  {t("Leave the folder")}
                 </button>
               )}
               {screen.folders.length === 0 && screen.page_colors.map((colors, i) => (
@@ -425,9 +428,9 @@ export function App() {
                   <button
                     type="button"
                     className="thumb"
-                    aria-label={`Pagina ${i + 1}`}
+                    aria-label={t("Page {0}", i + 1)}
                     aria-current={i === screen.page ? "page" : undefined}
-                    title={i === screen.page ? "Trascina per spostare la pagina" : "Trascina per spostare la pagina; portaci un tasto per metterlo qui, o fermati per aprirla e scegliere dove"}
+                    title={i === screen.page ? t("Drag to move the page") : t("Drag to move the page; bring a key here to put it on this page, or rest to open it and choose where")}
                     data-page-drop={i}
                     onClick={() => go(i, [])}
                   >
@@ -441,8 +444,8 @@ export function App() {
                       type="button"
                       className="del"
                       data-nodrag
-                      aria-label={`Elimina la pagina ${i + 1}`}
-                      title={`Elimina la pagina ${i + 1} (Ctrl+Z la riporta)`}
+                      aria-label={t("Delete page {0}", i + 1)}
+                      title={t("Delete page {0} (Ctrl+Z brings it back)", i + 1)}
                       onClick={() => {
                         setSelected(null);
                         send({ type: "remove_page", profile: screen.profile, page: i });
@@ -456,7 +459,7 @@ export function App() {
                 </div>
               ))}
               {screen.folders.length === 0 && (
-                <button type="button" className="thumb add" data-page-drop="new" aria-label="Aggiungi pagina" title="Aggiungi pagina (o portaci un tasto)" disabled={screen.pages >= 99} onClick={() => send({ type: "add_page", profile: screen.profile })}>
+                <button type="button" className="thumb add" data-page-drop="new" aria-label={t("Add page")} title={t("Add page (or bring a key here)")} disabled={screen.pages >= 99} onClick={() => send({ type: "add_page", profile: screen.profile })}>
                   <svg viewBox="0 0 14 14" width="14" height="14" aria-hidden="true">
                     <path d="M7 1.5v11M1.5 7h11" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
                   </svg>
@@ -468,14 +471,14 @@ export function App() {
       </main>
 
       {!side && view === "configure" && (
-        <button type="button" className="side-handle" aria-label="Apri le azioni" onClick={toggleSide}>
+        <button type="button" className="side-handle" aria-label={t("Open the actions")} onClick={toggleSide}>
           <Icon name="chevron" />
-          <span>Azioni</span>
+          <span>{t("Actions")}</span>
         </button>
       )}
 
-      <aside aria-label="Azioni">
-        <button type="button" className="side-toggle tip" aria-label={side ? "Riduci le azioni" : "Apri le azioni"} aria-expanded={side} data-tip={side ? "Riduci le azioni" : "Apri le azioni"} onClick={toggleSide}>
+      <aside aria-label={t("Actions")}>
+        <button type="button" className="side-toggle tip" aria-label={side ? t("Collapse the actions") : t("Open the actions")} aria-expanded={side} data-tip={side ? t("Collapse the actions") : t("Open the actions")} onClick={toggleSide}>
           <Icon name="panel" />
         </button>
         <div className="pane">
@@ -505,7 +508,7 @@ export function App() {
 
       {profileDialog && screen && (
         <div className="veil" onPointerDown={(e) => e.target === e.currentTarget && setProfileDialog(false)}>
-          <div className="dialog" role="dialog" aria-label="Impostazioni del profilo">
+          <div className="dialog" role="dialog" aria-label={t("Profile settings")}>
             <ProfilePanel screen={screen} icons={icons} onClose={() => setProfileDialog(false)} onError={setError} />
           </div>
         </div>
@@ -516,7 +519,7 @@ export function App() {
           <div className="log-head">
             <h2>Log</h2>
             <button type="button" className="btn" onClick={() => setDrawer(false)}>
-              Chiudi
+              {t("Close")}
             </button>
           </div>
           <ol>
@@ -575,13 +578,13 @@ export function App() {
 function tourSteps(openSide: () => void, setView: (view: "configure" | "plugins" | "device") => void): TourStep[] {
   const configure = () => setView("configure");
   return [
-    { title: "Benvenuto in OpenDocky", body: "Una guida di un minuto: ti mostro dove sono le cose. Puoi chiuderla quando vuoi con «Salta» o con Esc, e rivederla da Dispositivo.", before: configure },
-    { target: ".device", title: "Questi sono i tuoi tasti", body: "Sei tasti con lo schermo, tre tondi e tre manopole, come sul dispositivo. Per cambiarne uno accendi prima Modifica (la matita): da spenta, un clic lo preme davvero.", before: configure },
-    { target: "aside", title: "Qui ci sono le azioni", body: "Prendi una scheda dal catalogo e trascinala sul tasto che vuoi.", before: () => (configure(), openSide()) },
-    { target: ".path .btn.edit", title: "Modifica", body: "Spenta, un clic preme il tasto davvero. Accesa, lo seleziona per cambiarlo.", before: configure },
-    { target: ".rail button[aria-label=Plugin]", title: "Plugin", body: "Spotify, Discord, Orbital e gli altri: li accendi qui e si collegano ai tasti.", before: configure },
-    { target: ".rail button[aria-label=Dispositivo]", title: "Dispositivo", body: "Sfondo, luminosità, salvaschermo, popup del volume, aggiornamenti e backup.", before: configure },
-    { title: "Pronto", body: "Per ricominciare questa guida: Dispositivo › Informazioni › «Rivedi la guida». Buon divertimento!", before: configure },
+    { title: t("Welcome to OpenDocky"), body: t("A one-minute guide: I show you where things are. Close it whenever you like with “Skip” or Esc, and see it again from Device."), before: configure },
+    { target: ".device", title: t("These are your keys"), body: t("Six keys with a screen, three round ones and three knobs, like on the device. To change one, turn Edit on first (the pencil): while it is off, a click really presses it."), before: configure },
+    { target: "aside", title: t("The actions are here"), body: t("Take a card from the catalogue and drag it onto the key you want."), before: () => (configure(), openSide()) },
+    { target: ".path .btn.edit", title: t("Edit"), body: t("Off, a click really presses the key. On, it selects it so you can change it."), before: configure },
+    { target: ".rail button[data-view=plugins]", title: t("Plugins"), body: t("Spotify, Discord, Orbital and the others: turn them on here and they connect to the keys."), before: configure },
+    { target: ".rail button[data-view=device]", title: t("Device"), body: t("Wallpaper, brightness, screensaver, language, volume popup, updates and backup."), before: configure },
+    { title: t("All set"), body: t("To run this guide again: Device › Information › “Replay the guide”. Have fun!"), before: configure },
   ];
 }
 
@@ -598,8 +601,8 @@ const BLACK = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' widt
 function LogEntry({ at, text }: { at: number; text: string }) {
   const [what, hint] = text.split("\t");
   return (
-    <li className={/^(ERRORE|Non ries?[cu])/.test(what) ? "bad" : undefined}>
-      <time>{new Date(at).toLocaleTimeString("it-IT")}</time>
+    <li className={/^(ERRORE|ERROR|Non ries?[cu]|Could not|Cannot)/.test(what) ? "bad" : undefined}>
+      <time>{new Date(at).toLocaleTimeString(locale())}</time>
       <span>{what.split(/«([^«»]*)»/).map((part, i) => (i % 2 ? <b key={i}>{part}</b> : part))}</span>
       {hint && <small>{hint}</small>}
     </li>

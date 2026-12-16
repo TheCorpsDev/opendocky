@@ -8,6 +8,7 @@ import { AppChooser } from "./AppChooser";
 import { Draft } from "./Draft";
 import { Group, Icon, IconGrid, Row, SwitchRow } from "./kit";
 import { ProfileIcon } from "./ProfileIcon";
+import { t } from "../i18n";
 
 interface Props {
   screen: Screen;
@@ -53,28 +54,28 @@ export function ProfilePanel({ screen, icons, onClose, onError }: Props) {
       <div className="profile-head">
         <div>
           <h3>{profile.name}</h3>
-          <p className="muted">Impostazioni del profilo</p>
+          <p className="muted">{t("Profile settings")}</p>
         </div>
-        <button type="button" className="btn ico" aria-label="Chiudi" title="Chiudi" onClick={onClose}>
+        <button type="button" className="btn ico" aria-label={t("Close")} title={t("Close")} onClick={onClose}>
           <Icon name="x" />
         </button>
       </div>
 
       <label className="field">
-        <span>Nome</span>
-        <Draft key={profile.id} label="Nome del profilo" required maxLength={40} value={profile.name} onCommit={(name) => run({ type: "rename_profile", profile: profile.id, name })} />
+        <span>{t("Name")}</span>
+        <Draft key={profile.id} label={t("Profile name")} required maxLength={40} value={profile.name} onCommit={(name) => run({ type: "rename_profile", profile: profile.id, name })} />
       </label>
 
       <div className="field">
-        <span>Icona</span>
+        <span>{t("Icon")}</span>
         <div className="profile-look">
           <ProfileIcon profile={profile} system={system} icons={new Map(icons)} />
           <button type="button" className={`btn${automatic ? " on" : ""}`} aria-pressed={automatic} onClick={() => setLook(null, null)}>
-            Automatica
+            {t("Automatic")}
           </button>
           <label className={`btn${profile.image ? " on" : ""}`}>
             <Icon name="image" />
-            Scegli un'immagine
+            {t("Choose a picture")}
             <input
               type="file"
               accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml,image/bmp,.ico"
@@ -87,52 +88,52 @@ export function ProfilePanel({ screen, icons, onClose, onError }: Props) {
           </label>
         </div>
         <IconGrid icons={icons} chosen={profile.icon} onPick={(name) => setLook(name, null)} />
-        <small className="muted">«Automatica» è il logo dell'app che attiva il profilo, se ne ha una.</small>
+        <small className="muted">{t("“Automatic” is the logo of the app that activates the profile, if it has one.")}</small>
       </div>
 
       <Group>
-        <Row title="Profilo di sistema" desc={system ? "Si usa quando davanti non c'è un'app con un suo profilo, anche riducendola o chiudendola." : profile.app ? "Un profilo che si attiva con un'app non può esserlo." : "Si usa quando davanti non c'è un'app con un suo profilo."}>
+        <Row title={t("System profile")} desc={system ? t("Used when the app in front has no profile of its own, also when you minimise or close it.") : profile.app ? t("A profile that an app activates cannot be it.") : t("Used when the app in front has no profile of its own.")}>
           {system ? (
             <span className="chip ok">
               <Icon name="check" />
-              È questo
+              {t("This is it")}
             </span>
           ) : (
             !profile.app && (
               <button type="button" className="btn" onClick={() => run({ type: "set_default_profile", profile: profile.id })}>
-                Usa questo
+                {t("Use this one")}
               </button>
             )
           )}
         </Row>
-        <Row stack title="Si attiva con" desc={profile.app ? undefined : "Con un'app scelta, il profilo parte ogni volta che la porti davanti. Lasciandola, riducendola o chiudendola si torna a quello di sistema."}>
+        <Row stack title={t("Activated by")} desc={profile.app ? undefined : t("With an app chosen, the profile starts every time you bring it to the front. Leave, minimise or close it and you go back to the system one.")}>
           <AppChooser path={profile.app ?? ""} name={profile.app_name ?? ""} onChange={(action: Action) => action.type === "open_app" && setApp(action.path, action.name)} />
           {profile.app && (
             <button type="button" className="btn" onClick={() => setApp(null, null)}>
               <Icon name="x" />
-              Nessuna app
+              {t("No app")}
             </button>
           )}
         </Row>
         {profile.app && (
-          <SwitchRow title="Passa a questo profilo quando l'app è davanti" checked={profile.auto} onChange={(on) => run({ type: "set_profile_auto", profile: profile.id, on })} />
+          <SwitchRow title={t("Switch to this profile when the app is in front")} checked={profile.auto} onChange={(on) => run({ type: "set_profile_auto", profile: profile.id, on })} />
         )}
       </Group>
 
       <div className="foot-actions">
         <button type="button" className="btn" onClick={() => run({ type: "duplicate_profile", profile: profile.id })}>
           <Icon name="copy" />
-          Duplica
+          {t("Duplicate")}
         </button>
         <button type="button" className="btn" onClick={() => void backup.exportProfiles(profile.name, [profile.id])}>
           <Icon name="download" />
-          Esporta
+          {t("Export")}
         </button>
         <button
           type="button"
           className="btn danger"
           disabled={screen.profiles.length <= 1}
-          title="Elimina il profilo; una copia resta tra quelle di sicurezza"
+          title={t("Delete the profile; a copy stays among the safety ones")}
           onClick={() => {
             if (!sure) return setSure(true);
             setSure(false);
@@ -140,7 +141,7 @@ export function ProfilePanel({ screen, icons, onClose, onError }: Props) {
           }}
         >
           <Icon name="trash" />
-          {sure ? "Sicuro? Elimina" : "Elimina"}
+          {sure ? t("Sure? Delete") : t("Delete")}
         </button>
       </div>
       {backup.message && (

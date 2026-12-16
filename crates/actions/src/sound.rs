@@ -2,6 +2,8 @@
 //! Windows (`MediaPlayer`), che legge wav, mp3, m4a, wma, flac e simili, suona più file insieme e
 //! permette di scegliere volume, uscita e ripetizione.
 
+use opendocky_core::lang::tr;
+use opendocky_core::tf;
 use std::{path::Path, sync::Mutex};
 
 use windows::{
@@ -54,10 +56,10 @@ fn device(id: &str) -> Option<DeviceInformation> {
 pub fn play(file: &str, volume: u8, output: &str, repeat: bool, stop_again: bool) -> Result<(), String> {
     let file = file.trim();
     if file.is_empty() {
-        return Err("non è stato scelto nessun suono".into());
+        return Err(tr("non è stato scelto nessun suono", "no sound has been chosen").into());
     }
     if !Path::new(file).is_file() {
-        return Err(format!("il file «{file}» non esiste"));
+        return Err(tf!("il file «{file}» non esiste", "the file «{file}» does not exist"));
     }
     let mut open = OPEN.lock().unwrap_or_else(|e| e.into_inner());
     prune(&mut open);
@@ -70,7 +72,7 @@ pub fn play(file: &str, volume: u8, output: &str, repeat: bool, stop_again: bool
         });
         return Ok(());
     }
-    let sound = start(file, volume, output, repeat).map_err(|e| format!("non riesco a riprodurre «{file}»: {}", e.message()))?;
+    let sound = start(file, volume, output, repeat).map_err(|e| tf!("non riesco a riprodurre «{file}»: {}", "I cannot play «{file}»: {}", e.message()))?;
     open.push(sound);
     Ok(())
 }

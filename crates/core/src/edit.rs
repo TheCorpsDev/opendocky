@@ -3,6 +3,8 @@
 //! Ogni modifica dice **dove** va applicata (profilo, pagina, cartella): se intanto si naviga dal
 //! dispositivo, non finisce sul tasto sbagliato.
 
+use crate::lang::tr;
+use crate::tf;
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -94,6 +96,8 @@ pub enum Command {
     /// La guida al primo avvio è stata vista (o chiusa con «Salta»).
     SetTourSeen { on: bool },
     SetCheckUpdates { on: bool },
+    /// `it`, `en`, o vuota per seguire la lingua di Windows.
+    SetLanguage { language: String },
     SetScreensaver { screensaver: Screensaver, minutes: u16 },
     /// Mostra subito il salvaschermo scelto, per vederlo.
     TryScreensaver,
@@ -211,8 +215,8 @@ pub fn apply(profile: &mut Profile, at: &Location, target: Target, change: &Chan
     }
     check(profile, change)?;
     match &at.folder {
-        Some(id) if !profile.folders.contains_key(id) => return Err("la cartella non esiste più".into()),
-        None if at.page >= profile.pages.len() => return Err("la pagina non esiste più".into()),
+        Some(id) if !profile.folders.contains_key(id) => return Err(tr("la cartella non esiste più", "the folder no longer exists").into()),
+        None if at.page >= profile.pages.len() => return Err(tr("la pagina non esiste più", "the page no longer exists").into()),
         _ => {}
     }
     let before = profile.clone();
@@ -227,7 +231,7 @@ pub fn apply(profile: &mut Profile, at: &Location, target: Target, change: &Chan
 /// Aggiunge una pagina vuota in fondo e restituisce il suo indice.
 pub fn add_page(profile: &mut Profile) -> Result<usize, String> {
     if profile.pages.len() >= MAX_PAGES {
-        return Err(format!("un profilo ha al massimo {MAX_PAGES} pagine"));
+        return Err(tf!("un profilo ha al massimo {MAX_PAGES} pagine", "a profile has at most {MAX_PAGES} pages"));
     }
     profile.pages.push(Page::default());
     Ok(profile.pages.len() - 1)
@@ -244,8 +248,8 @@ pub fn swap(profile: &mut Profile, at: &Location, a: Target, b: Target) -> Resul
     match (a, b) {
         (Target::Key(a), Target::Key(b)) if a < LCD_KEYS && b < LCD_KEYS => {
             let keys = match &at.folder {
-                Some(id) => &mut profile.folders.get_mut(id).ok_or("la cartella non esiste più")?.keys,
-                None => &mut profile.pages.get_mut(at.page).ok_or("la pagina non esiste più")?.keys,
+                Some(id) => &mut profile.folders.get_mut(id).ok_or(tr("la cartella non esiste più", "the folder no longer exists"))?.keys,
+                None => &mut profile.pages.get_mut(at.page).ok_or(tr("la pagina non esiste più", "the page no longer exists"))?.keys,
             };
             keys.swap(a, b);
         }
@@ -259,7 +263,7 @@ pub fn swap(profile: &mut Profile, at: &Location, a: Target, b: Target) -> Resul
             profile.pages.iter_mut().for_each(|p| p.overrides.knobs.swap(a, b));
             profile.folders.values_mut().for_each(|f| f.overrides.knobs.swap(a, b));
         }
-        _ => return Err("questi due controlli non si possono scambiare".into()),
+        _ => return Err(tr("questi due controlli non si possono scambiare", "these two controls cannot be swapped").into()),
     }
     Ok(*profile != before)
 }
@@ -270,21 +274,21 @@ pub fn swap(profile: &mut Profile, at: &Location, a: Target, b: Target) -> Resul
 /// Restituisce la pagina.
 pub fn move_key(profile: &mut Profile, at: &Location, key: usize, to: Option<usize>, slot: Option<usize>) -> Result<usize, String> {
     if at.folder.is_some() {
-        return Err("dalle cartelle i tasti non si spostano tra le pagine".into());
+        return Err(tr("dalle cartelle i tasti non si spostano tra le pagine", "keys cannot be moved from folders to other pages").into());
     }
     if slot.is_some_and(|slot| slot >= LCD_KEYS || to.is_none()) {
-        return Err("quel posto non esiste".into());
+        return Err(tr("quel posto non esiste", "that place does not exist").into());
     }
     let free = |keys: &[Option<Key>; LCD_KEYS]| if keys.get(key)?.is_none() { Some(key) } else { keys.iter().position(Option::is_none) };
     if profile.pages.get(at.page).and_then(|p| p.keys.get(key)?.as_ref()).is_none() {
-        return Err("non c'è nessun tasto da spostare".into());
+        return Err(tr("non c'è nessun tasto da spostare", "there is no key to move").into());
     }
     let (page, slot) = match to {
         None => (add_page(profile)?, 0),
-        Some(to) if to == at.page => return Err("il tasto è già in quella pagina".into()),
+        Some(to) if to == at.page => return Err(tr("il tasto è già in quella pagina", "the key is already on that page").into()),
         Some(to) => {
-            let keys = &profile.pages.get(to).ok_or("la pagina non esiste più")?.keys;
-            let full = || format!("la pagina {} è piena: fermati sulla miniatura per aprirla e scegli il tasto da scambiare", to + 1);
+            let keys = &profile.pages.get(to).ok_or(tr("la pagina non esiste più", "the page no longer exists"))?.keys;
+            let full = || tf!("la pagina {} è piena: fermati sulla miniatura per aprirla e scegli il tasto da scambiare", "page {} is full: rest on its thumbnail to open it and pick the key to swap", to + 1);
             (to, slot.or_else(|| free(keys)).ok_or_else(full)?)
         }
     };
@@ -301,11 +305,11 @@ pub(crate) fn is_wall(name: &str) -> bool {
 /// Lo sfondo unico della pagina o cartella `at`. `false` se non cambia niente.
 pub fn set_wall(profile: &mut Profile, at: &Location, wall: Option<&str>) -> Result<bool, String> {
     if wall.is_some_and(|name| !is_wall(name)) {
-        return Err("immagine dello sfondo non valida".into());
+        return Err(tr("immagine dello sfondo non valida", "invalid wallpaper picture").into());
     }
     let current = match &at.folder {
-        Some(id) => &mut profile.folders.get_mut(id).ok_or("la cartella non esiste più")?.wall,
-        None => &mut profile.pages.get_mut(at.page).ok_or("la pagina non esiste più")?.wall,
+        Some(id) => &mut profile.folders.get_mut(id).ok_or(tr("la cartella non esiste più", "the folder no longer exists"))?.wall,
+        None => &mut profile.pages.get_mut(at.page).ok_or(tr("la pagina non esiste più", "the page no longer exists"))?.wall,
     };
     let changed = current.as_deref() != wall;
     *current = wall.map(Into::into);
@@ -317,7 +321,7 @@ pub fn set_wall(profile: &mut Profile, at: &Location, wall: Option<&str>) -> Res
 pub fn move_page(profile: &mut Profile, from: usize, to: usize) -> Result<bool, String> {
     let count = profile.pages.len();
     if from >= count || to >= count {
-        return Err("la pagina non esiste più".into());
+        return Err(tr("la pagina non esiste più", "the page no longer exists").into());
     }
     if from == to {
         return Ok(false);
@@ -351,10 +355,10 @@ pub fn move_page(profile: &mut Profile, from: usize, to: usize) -> Result<bool, 
 /// continuano a portare allo stesso posto. Le cartelle restano: sono del profilo.
 pub fn remove_page(profile: &mut Profile, page: usize) -> Result<(), String> {
     if page >= profile.pages.len() {
-        return Err("la pagina non esiste più".into());
+        return Err(tr("la pagina non esiste più", "the page no longer exists").into());
     }
     if profile.pages.len() == 1 {
-        return Err("è l'unica pagina del profilo".into());
+        return Err(tr("è l'unica pagina del profilo", "it is the only page of the profile").into());
     }
     profile.pages.remove(page);
     for_each_action(profile, |action| {
@@ -377,7 +381,7 @@ const MAX_PROFILE_NAME: usize = 40;
 /// Il nome di un profilo, senza spazi attorno; non può restare vuoto.
 pub fn clean_profile_name(name: &str) -> Result<String, String> {
     let name: String = name.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(MAX_PROFILE_NAME).collect();
-    if name.is_empty() { Err("il profilo ha bisogno di un nome".into()) } else { Ok(name) }
+    if name.is_empty() { Err(tr("il profilo ha bisogno di un nome", "the profile needs a name").into()) } else { Ok(name) }
 }
 
 /// Un nome di file per il profilo: lettere e cifre del nome, e un numero se esiste già.
@@ -402,7 +406,7 @@ pub fn profile_id(profiles: &[Profile], name: &str) -> String {
 /// Un profilo vuoto: una pagina senza tasti, e tasti tondi e manopole come quelli di `like`.
 pub fn new_profile(profiles: &[Profile], like: Option<&Profile>, name: &str) -> Result<Profile, String> {
     if profiles.len() >= MAX_PROFILES {
-        return Err(format!("al massimo {MAX_PROFILES} profili"));
+        return Err(tf!("al massimo {MAX_PROFILES} profili", "at most {MAX_PROFILES} profiles"));
     }
     let name = clean_profile_name(name)?;
     let mut profile = Profile { id: profile_id(profiles, &name), name, pages: vec![Page::default()], ..Default::default() };
@@ -417,9 +421,9 @@ pub fn new_profile(profiles: &[Profile], like: Option<&Profile>, name: &str) -> 
 /// Una copia intera, con un altro nome e senza l'app che attiva l'originale.
 pub fn duplicate_profile(profiles: &[Profile], source: &Profile) -> Result<Profile, String> {
     if profiles.len() >= MAX_PROFILES {
-        return Err(format!("al massimo {MAX_PROFILES} profili"));
+        return Err(tf!("al massimo {MAX_PROFILES} profili", "at most {MAX_PROFILES} profiles"));
     }
-    let name = clean_profile_name(&format!("{} (copia)", source.name.chars().take(MAX_PROFILE_NAME - 8).collect::<String>()))?;
+    let name = clean_profile_name(&tf!("{} (copia)", "{} (copy)", source.name.chars().take(MAX_PROFILE_NAME - 8).collect::<String>()))?;
     Ok(Profile { id: profile_id(profiles, &name), name, app: None, app_name: None, ..source.clone() })
 }
 
@@ -427,7 +431,7 @@ pub fn duplicate_profile(profiles: &[Profile], source: &Profile) -> Result<Profi
 /// controllate. Un'app già presa da un altro profilo resta scritta ma spenta.
 pub fn import_profiles(existing: &[Profile], incoming: &[Profile]) -> Result<Vec<Profile>, String> {
     if existing.len() + incoming.len() > MAX_PROFILES {
-        return Err(format!("al massimo {MAX_PROFILES} profili"));
+        return Err(tf!("al massimo {MAX_PROFILES} profili", "at most {MAX_PROFILES} profiles"));
     }
     let mut all = existing.to_vec();
     for source in incoming {
@@ -442,7 +446,7 @@ pub fn import_profiles(existing: &[Profile], incoming: &[Profile]) -> Result<Vec
         };
         profile.id = profile_id(&all, &profile.name);
         if profile.pages.is_empty() || profile.pages.len() > MAX_PAGES {
-            return Err(format!("«{}» ha un numero di pagine non valido", profile.name));
+            return Err(tf!("«{}» ha un numero di pagine non valido", "«{}» has an invalid number of pages", profile.name));
         }
         let mut actions = Vec::new();
         for_each_action(&mut profile, |action| actions.push(action.clone()));
@@ -469,7 +473,7 @@ pub fn import_profiles(existing: &[Profile], incoming: &[Profile]) -> Result<Vec
 pub fn set_profile_app(profile: &mut Profile, app: Option<&str>, name: Option<&str>) -> Result<(), String> {
     let app = app.map(str::trim).filter(|a| !a.is_empty());
     if app.is_some_and(|a| a.len() > 1000) || name.is_some_and(|n| n.len() > 200) {
-        return Err("valore dell'app non valido".into());
+        return Err(tr("valore dell'app non valido", "invalid app value").into());
     }
     profile.app = app.map(Into::into);
     profile.app_name = app.and(name.map(str::trim).filter(|n| !n.is_empty()).map(Into::into));
@@ -479,10 +483,10 @@ pub fn set_profile_app(profile: &mut Profile, app: Option<&str>, name: Option<&s
 /// Icona o immagine del profilo: al più una delle due.
 pub fn set_profile_look(profile: &mut Profile, icon: Option<&str>, image: Option<&str>) -> Result<(), String> {
     if let Some(name) = icon.filter(|n| icons::markup(n).is_none()) {
-        return Err(format!("icona sconosciuta: {name}"));
+        return Err(tf!("icona sconosciuta: {name}", "unknown icon: {name}"));
     }
     if let Some(name) = image.filter(|n| !is_file_name(n)) {
-        return Err(format!("nome di immagine non valido: {name}"));
+        return Err(tf!("nome di immagine non valido: {name}", "invalid picture name: {name}"));
     }
     profile.image = image.map(Into::into);
     profile.icon = icon.filter(|_| image.is_none()).map(Into::into);
@@ -493,12 +497,12 @@ pub fn set_profile_look(profile: &mut Profile, icon: Option<&str>, image: Option
 /// Restituisce il nome. Un tasto ancora senza aspetto prende anche nome e icona.
 pub fn new_folder(profile: &mut Profile, at: &Location, target: Target, trigger: Gesture) -> Result<String, String> {
     if profile.folders.len() >= MAX_FOLDERS {
-        return Err(format!("un profilo ha al massimo {MAX_FOLDERS} cartelle"));
+        return Err(tf!("un profilo ha al massimo {MAX_FOLDERS} cartelle", "a profile has at most {MAX_FOLDERS} folders"));
     }
     let number = (1..).find(|n| !profile.folders.contains_key(&format!("cartella-{n}"))).unwrap_or(1);
-    let (id, name) = (format!("cartella-{number}"), format!("Cartella {number}"));
+    let (id, name) = (format!("cartella-{number}"), tf!("Cartella {number}", "Folder {number}"));
     let back = Key {
-        title: "Indietro".into(),
+        title: tr("Indietro", "Back").into(),
         icon: Some("back".into()),
         color: Some("#2A2D36".into()),
         action: Action::Back,
@@ -538,7 +542,7 @@ pub fn new_folder(profile: &mut Profile, at: &Location, target: Target, trigger:
 /// `Ok(false)` se non cambia niente (anche con un nome vuoto, mentre si riscrive).
 pub fn rename_folder(profile: &mut Profile, id: &str, name: &str) -> Result<bool, String> {
     let name = clean_title(name);
-    let folder = profile.folders.get_mut(id).ok_or("la cartella non esiste più")?;
+    let folder = profile.folders.get_mut(id).ok_or(tr("la cartella non esiste più", "the folder no longer exists"))?;
     if name.trim().is_empty() || folder.name == name {
         return Ok(false);
     }
@@ -554,7 +558,7 @@ pub fn rename_folder(profile: &mut Profile, id: &str, name: &str) -> Result<bool
 /// Toglie una cartella e restituisce il suo nome. I tasti che la aprivano con un tocco tornano
 /// vuoti, aspetto compreso. Le cartelle che conteneva restano nel profilo.
 pub fn remove_folder(profile: &mut Profile, id: &str) -> Result<String, String> {
-    let removed = profile.folders.remove(id).ok_or("la cartella non esiste più")?;
+    let removed = profile.folders.remove(id).ok_or(tr("la cartella non esiste più", "the folder no longer exists"))?;
     let opens = |action: &Action| matches!(action, Action::OpenFolder { folder } if folder == id);
     for key in all_keys(profile).filter_map(|k| k.as_mut()) {
         if opens(&key.action) {
@@ -638,7 +642,7 @@ fn deep(action: &mut Action, visit: &mut impl FnMut(&mut Action)) {
 /// Un'azione dentro un interruttore: niente cartelle, indicatori o altri interruttori.
 fn check_branch(profile: &Profile, action: &Action) -> Result<(), String> {
     if matches!(action, Action::Toggle { .. } | Action::OpenFolder { .. } | Action::PageIndicator | Action::Clock | Action::NowPlaying { .. } | Action::Orbital { .. } | Action::Claude) {
-        return Err("quest'azione non può stare dentro un'altra".into());
+        return Err(tr("quest'azione non può stare dentro un'altra", "this action cannot go inside another one").into());
     }
     check_action(profile, action)
 }
@@ -646,12 +650,12 @@ fn check_branch(profile: &Profile, action: &Action) -> Result<(), String> {
 /// I passaggi di un flusso: come sopra, ma niente flussi annidati; l'attesa vale solo qui.
 pub fn check_steps(profile: &Profile, steps: &[Action]) -> Result<(), String> {
     if steps.len() > MAX_STEPS {
-        return Err(format!("un flusso ha al massimo {MAX_STEPS} passaggi"));
+        return Err(tf!("un flusso ha al massimo {MAX_STEPS} passaggi", "a flow has at most {MAX_STEPS} steps"));
     }
     steps.iter().try_for_each(|step| match step {
         Action::Wait { ms } if *ms <= MAX_WAIT => Ok(()),
-        Action::Wait { .. } => Err("l'attesa è troppo lunga".into()),
-        Action::Flow { .. } => Err("un flusso non può contenerne un altro".into()),
+        Action::Wait { .. } => Err(tr("l'attesa è troppo lunga", "the wait is too long").into()),
+        Action::Flow { .. } => Err(tr("un flusso non può contenerne un altro", "a flow cannot contain another one").into()),
         other => check_branch(profile, other),
     })
 }
@@ -683,14 +687,16 @@ fn window_action(op: WindowOp) -> Action {
     Action::Window { op, path: String::new(), name: String::new(), front: false }
 }
 
-const WRONG: &str = "questa modifica non vale per questo controllo";
+fn wrong() -> &'static str {
+    tr("questa modifica non vale per questo controllo", "this change does not apply to this control")
+}
 
 fn key(profile: &mut Profile, at: &Location, index: usize, change: &Change) -> Result<(), String> {
     if index >= LCD_KEYS {
-        return Err(format!("il tasto {index} non esiste"));
+        return Err(tf!("il tasto {index} non esiste", "key {index} does not exist"));
     }
     let keys = match &at.folder {
-        Some(id) => &mut profile.folders.get_mut(id).ok_or("la cartella non esiste più")?.keys,
+        Some(id) => &mut profile.folders.get_mut(id).ok_or(tr("la cartella non esiste più", "the folder no longer exists"))?.keys,
         None => &mut profile.pages[at.page].keys,
     };
     let mut new = keys[index].clone().unwrap_or_default();
@@ -721,7 +727,7 @@ fn key(profile: &mut Profile, at: &Location, index: usize, change: &Change) -> R
             Gesture::Hold => new.hold = optional(action),
             Gesture::Double => new.double = optional(action),
         },
-        _ => return Err(WRONG.into()),
+        _ => return Err(wrong().into()),
     }
     // un tasto senza niente è un tasto libero
     keys[index] = (new != Key::default()).then_some(new);
@@ -762,13 +768,13 @@ fn follow_icon(icon: &mut Option<String>, pictured: bool, old: &Action, new: &Ac
 
 fn overrides<'a>(profile: &'a mut Profile, at: &Location) -> Result<&'a mut Overrides, String> {
     Ok(match &at.folder {
-        Some(id) => &mut profile.folders.get_mut(id).ok_or("la cartella non esiste più")?.overrides,
+        Some(id) => &mut profile.folders.get_mut(id).ok_or(tr("la cartella non esiste più", "the folder no longer exists"))?.overrides,
         None => &mut profile.pages[at.page].overrides,
     })
 }
 
 fn button(profile: &mut Profile, at: &Location, index: usize, change: &Change) -> Result<(), String> {
-    let base = profile.buttons.get(index).ok_or("il tasto tondo non esiste")?.clone();
+    let base = profile.buttons.get(index).ok_or(tr("il tasto tondo non esiste", "the round button does not exist"))?.clone();
     let over = &mut overrides(profile, at)?.buttons[index];
     if let Change::Local(local) = change {
         *over = local.then(|| over.clone().unwrap_or(base));
@@ -777,7 +783,7 @@ fn button(profile: &mut Profile, at: &Location, index: usize, change: &Change) -
     // si modifica quello che si sta guardando: la versione di qui se c'è, altrimenti quella comune
     let local = over.is_some();
     let button: &mut Button = if local {
-        overrides(profile, at)?.buttons[index].as_mut().ok_or(WRONG)?
+        overrides(profile, at)?.buttons[index].as_mut().ok_or(wrong())?
     } else {
         &mut profile.buttons[index]
     };
@@ -802,13 +808,13 @@ fn button(profile: &mut Profile, at: &Location, index: usize, change: &Change) -
             Gesture::Hold => button.hold = optional(action),
             Gesture::Double => button.double = optional(action),
         },
-        _ => return Err(WRONG.into()),
+        _ => return Err(wrong().into()),
     }
     Ok(())
 }
 
 fn knob(profile: &mut Profile, at: &Location, index: usize, change: &Change) -> Result<(), String> {
-    let base = profile.knobs.get(index).ok_or("la manopola non esiste")?.clone();
+    let base = profile.knobs.get(index).ok_or(tr("la manopola non esiste", "the knob does not exist"))?.clone();
     let over = &mut overrides(profile, at)?.knobs[index];
     if let Change::Local(local) = change {
         *over = local.then(|| over.clone().unwrap_or(base));
@@ -816,7 +822,7 @@ fn knob(profile: &mut Profile, at: &Location, index: usize, change: &Change) -> 
     }
     let local = over.is_some();
     let knob: &mut Knob = if local {
-        overrides(profile, at)?.knobs[index].as_mut().ok_or(WRONG)?
+        overrides(profile, at)?.knobs[index].as_mut().ok_or(wrong())?
     } else {
         &mut profile.knobs[index]
     };
@@ -832,13 +838,13 @@ fn knob(profile: &mut Profile, at: &Location, index: usize, change: &Change) -> 
         Change::Action { trigger, action } => match trigger {
             Gesture::Tap => knob.press = action.clone(),
             Gesture::Hold => knob.hold = optional(action),
-            Gesture::Double => return Err("le manopole non hanno il doppio tocco".into()),
+            Gesture::Double => return Err(tr("le manopole non hanno il doppio tocco", "knobs have no double tap").into()),
         },
         Change::Rotate(rotate) => knob.rotate = rotate.clone(),
         Change::Step(step) => knob.step = (*step).clamp(1, MAX_STEP),
         Change::Acceleration(on) => knob.acceleration = *on,
         Change::Popup(on) => knob.popup = *on,
-        _ => return Err(WRONG.into()),
+        _ => return Err(wrong().into()),
     }
     Ok(())
 }
@@ -877,18 +883,18 @@ fn turnable(action: &Action) -> bool {
 
 fn check(profile: &Profile, change: &Change) -> Result<(), String> {
     match change {
-        Change::Icon(Some(name)) if icons::markup(name).is_none() => Err(format!("icona sconosciuta: {name}")),
-        Change::Color(Some(color)) if !is_color(color) => Err(format!("colore non valido: {color}")),
-        Change::Image(Some(name)) if !is_file_name(name) => Err(format!("nome di immagine non valido: {name}")),
+        Change::Icon(Some(name)) if icons::markup(name).is_none() => Err(tf!("icona sconosciuta: {name}", "unknown icon: {name}")),
+        Change::Color(Some(color)) if !is_color(color) => Err(tf!("colore non valido: {color}", "invalid colour: {color}")),
+        Change::Image(Some(name)) if !is_file_name(name) => Err(tf!("nome di immagine non valido: {name}", "invalid picture name: {name}")),
         Change::Action { action, .. } => check_action(profile, action),
         Change::Rotate(Rotate::VolumeApp { apps })
             if apps.len() > 8 || apps.iter().any(|a| a.name.len() > 200 || a.path.len() > 1000) =>
         {
-            Err("troppe app per una manopola".into())
+            Err(tr("troppe app per una manopola", "too many apps for one knob").into())
         }
         Change::Rotate(Rotate::Actions { left, right }) => [left, right].into_iter().try_for_each(|action| {
             if !turnable(action) {
-                return Err("questa azione non si può mettere sulla rotazione".into());
+                return Err(tr("questa azione non si può mettere sulla rotazione", "this action cannot go on the rotation").into());
             }
             check_action(profile, action)
         }),
@@ -928,7 +934,7 @@ fn check_action(profile: &Profile, action: &Action) -> Result<(), String> {
         Action::Media { key } => MEDIA_KEYS.contains(&key.as_str()),
         _ => true,
     };
-    ok.then_some(()).ok_or_else(|| "valore dell'azione non valido".into())
+    ok.then_some(()).ok_or_else(|| tr("valore dell'azione non valido", "invalid action value").into())
 }
 
 fn is_color(text: &str) -> bool {

@@ -12,6 +12,7 @@ pub mod gesture;
 pub mod icons;
 pub mod import;
 pub mod input;
+pub mod lang;
 pub mod model;
 pub mod nav;
 pub mod orbital;

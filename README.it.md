@@ -5,6 +5,8 @@
 Un configuratore open source per l'**Ajazz AKP03E** (6 tasti LCD, 3 tasti tondi, 3 manopole), pensato per
 sostituire il software del produttore. Solo Windows.
 
+L'interfaccia è in **italiano** e in **inglese**: segue la lingua di Windows e si cambia in Dispositivo › Lingua.
+
 ![La finestra principale: il dispositivo al centro, il catalogo delle azioni a destra e un menu che si apre sul tasto](docs/img/configure.png)
 
 *Le immagini mostrano i profili di esempio inclusi nell'app, senza dispositivo collegato.*

@@ -1,20 +1,21 @@
+import type { Msg } from "./i18n";
 import type { PluginId } from "./types";
 
 export interface Plugin {
   id: PluginId;
-  name: string;
-  category: "Musica" | "Voce" | "Sviluppo" | "Sistema";
+  name: Msg;
+  category: "Music" | "Voice" | "Development" | "System";
   /** Lo sfondo del riquadro col logo. */
   color: string;
-  desc: string;
+  desc: Msg;
 }
 
 export const PLUGINS: Plugin[] = [
-  { id: "spotify", name: "Spotify", category: "Musica", color: "#000000", desc: "Casuale, ripeti, mi piace, salti nel brano e playlist." },
-  { id: "discord", name: "Discord", category: "Voce", color: "#5865F2", desc: "Muto, audio e webcam con le scorciatoie di Discord." },
-  { id: "orbital", name: "Orbital", category: "Sviluppo", color: "#2346D6", desc: "PR, controlli falliti, Dependabot e task sul tasto." },
-  { id: "claude", name: "Claude Code", category: "Sviluppo", color: "#D97757", desc: "Quante sessioni lavorano e quante ti aspettano." },
-  { id: "windows", name: "Impostazioni di Windows", category: "Sistema", color: "#0078D4", desc: "Le pagine delle Impostazioni e il mixer del volume." },
+  { id: "spotify", name: "Spotify", category: "Music", color: "#000000", desc: "Shuffle, repeat, like, jumps inside the track and playlists." },
+  { id: "discord", name: "Discord", category: "Voice", color: "#5865F2", desc: "Mute, deafen and webcam with the Discord shortcuts." },
+  { id: "orbital", name: "Orbital", category: "Development", color: "#2346D6", desc: "PRs, failed checks, Dependabot and tasks on a key." },
+  { id: "claude", name: "Claude Code", category: "Development", color: "#D97757", desc: "How many sessions are working and how many are waiting for you." },
+  { id: "windows", name: "Windows settings", category: "System", color: "#0078D4", desc: "The Settings pages and the volume mixer." },
 ];
 
 export const pluginName = (id: PluginId) => PLUGINS.find((p) => p.id === id)!.name;

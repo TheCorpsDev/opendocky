@@ -34,6 +34,10 @@ export interface Screen {
   actions_open: boolean;
   tour_seen: boolean;
   check_updates: boolean;
+  /** La lingua in uso. */
+  lang: "it" | "en";
+  /** La scelta fatta: vuota = quella di Windows. */
+  language: "" | "it" | "en";
   page: number;
   pages: number;
   /** Per ogni pagina i colori dei suoi 6 tasti. */
@@ -187,6 +191,7 @@ export type Command =
   | { type: "set_actions_open"; on: boolean }
   | { type: "set_tour_seen"; on: boolean }
   | { type: "set_check_updates"; on: boolean }
+  | { type: "set_language"; language: "" | "it" | "en" }
   | { type: "set_screen_off_image"; image: string | null }
   | { type: "set_screensaver"; screensaver: Screensaver; minutes: number }
   | { type: "try_screensaver" }

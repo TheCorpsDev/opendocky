@@ -4,6 +4,8 @@
 
 #![allow(non_snake_case, dead_code)]
 
+use opendocky_core::lang::tr;
+use opendocky_core::tf;
 use std::ffi::c_void;
 
 use windows::{
@@ -48,7 +50,7 @@ pub struct Output {
 }
 
 fn fail(error: windows::core::Error) -> String {
-    format!("le uscite audio di Windows non rispondono: {}", error.message())
+    tf!("le uscite audio di Windows non rispondono: {}", "the Windows audio outputs do not answer: {}", error.message())
 }
 
 /// Le uscite attive (cuffie collegate, casse, monitor...), con quella predefinita.
@@ -117,10 +119,10 @@ pub fn switch_to_next(allowed: &[String]) -> Result<String, String> {
     let all: Vec<Output> = outputs()?.into_iter().filter(|o| allowed.is_empty() || allowed.contains(&o.id) || o.current).collect();
     let candidates: Vec<&Output> = all.iter().filter(|o| allowed.is_empty() || allowed.contains(&o.id)).collect();
     if candidates.is_empty() {
-        return Err("nessuna delle uscite audio scelte è collegata".into());
+        return Err(tr("nessuna delle uscite audio scelte è collegata", "none of the chosen audio outputs is connected").into());
     }
     let at = match candidates.iter().position(|o| o.current) {
-        Some(i) if candidates.len() == 1 => return Err(format!("«{}» è già l'unica uscita scelta in uso", candidates[i].name)),
+        Some(i) if candidates.len() == 1 => return Err(tf!("«{}» è già l'unica uscita scelta in uso", "«{}» is already the only chosen output in use", candidates[i].name)),
         Some(i) => (i + 1) % candidates.len(),
         None => 0,
     };

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { send } from "./commands";
 
 import type { EngineEvent, InputNote, Level, LogLine, Screen, Status } from "./types";
+import { t } from "./i18n";
 
 const LOG_LINES = 60;
 /** Quanto resta in vista un livello dopo l'ultimo cambio. */
@@ -25,7 +26,7 @@ export interface Motion {
 
 export function useEngine() {
   const [screen, setScreen] = useState<Screen | null>(null);
-  const [status, setStatus] = useState<Status>({ connected: false, message: "Avvio…" });
+  const [status, setStatus] = useState<Status>({ connected: false, message: t("Starting…") });
   const [log, setLog] = useState<LogLine[]>([]);
   const [motion, setMotion] = useState<Motion>({
     pressed: new Set(),

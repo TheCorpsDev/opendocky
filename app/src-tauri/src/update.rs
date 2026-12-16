@@ -2,6 +2,8 @@
 //! dice l'utente. Il file scaricato deve portare la firma di chi pubblica (la chiave pubblica è in
 //! `tauri.conf.json`).
 
+use opendocky_core::lang::tr;
+use opendocky_core::tf;
 use serde::Serialize;
 use tauri::AppHandle;
 use tauri_plugin_updater::{Error, Update, UpdaterExt};
@@ -43,7 +45,7 @@ pub async fn update_check(app: AppHandle) -> Result<Found, String> {
         Ok(found) => found,
         // su GitHub non c'è ancora niente di pubblicato
         Err(Error::ReleaseNotFound) => None,
-        Err(error) => return Err(format!("Non riesco a controllare: {error}")),
+        Err(error) => return Err(tf!("Non riesco a controllare: {error}", "Could not check: {error}")),
     };
     Ok(Found { current: app.package_info().version.to_string(), available: found.map(|u| u.version), installable: installed() })
 }
@@ -52,10 +54,10 @@ pub async fn update_check(app: AppHandle) -> Result<Found, String> {
 #[tauri::command]
 pub async fn update_install(app: AppHandle) -> Result<(), String> {
     if !installed() {
-        return Err("Questa copia non è quella installata".into());
+        return Err(tr("Questa copia non è quella installata", "This copy is not the installed one").into());
     }
-    let failed = |error: Error| format!("Aggiornamento non riuscito: {error}");
-    let update = find(&app).await.map_err(failed)?.ok_or("Non c'è una versione nuova")?;
+    let failed = |error: Error| tf!("Aggiornamento non riuscito: {error}", "Update failed: {error}");
+    let update = find(&app).await.map_err(failed)?.ok_or(tr("Non c'è una versione nuova", "There is no new version"))?;
     update.download_and_install(|_, _| {}, || {}).await.map_err(failed)
 }
 

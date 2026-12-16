@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { plain } from "./Library";
+import { t } from "../i18n";
 
 export interface PaletteItem {
   label: string;
@@ -48,7 +49,7 @@ export function Palette({ commands, icons, onClose }: Props) {
   return (
     <dialog
       className="palette"
-      aria-label="Cerca"
+      aria-label={t("Search")}
       ref={dialog}
       onClose={onClose}
       // un clic sullo sfondo arriva al riquadro stesso
@@ -57,7 +58,7 @@ export function Palette({ commands, icons, onClose }: Props) {
       <input
         type="text"
         autoFocus
-        placeholder="Cerca azioni, profili, comandi"
+        placeholder={t("Search actions, profiles, commands")}
         value={query}
         onChange={(e) => {
           setQuery(e.target.value);
@@ -88,7 +89,7 @@ export function Palette({ commands, icons, onClose }: Props) {
           </li>
         ))}
       </ul>
-      {found.length === 0 && <p>Nessun risultato.</p>}
+      {found.length === 0 && <p>{t("No results.")}</p>}
     </dialog>
   );
 }

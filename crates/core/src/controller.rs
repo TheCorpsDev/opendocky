@@ -1,6 +1,8 @@
 //! La logica di funzionamento, senza dispositivo né orologio: riceve ingressi e tempo e dice
 //! cosa fare. Così gesti, navigazione, luminosità e display spenti si provano con i test.
 
+use crate::lang::{self, tr};
+use crate::tf;
 use std::collections::HashSet;
 
 use crate::{
@@ -181,6 +183,7 @@ pub struct Controller {
 impl Controller {
     pub fn new(mut library: Library) -> Self {
         ensure_default(&mut library);
+        lang::apply(&library.settings.language);
         let nav = Nav::new(&library);
         // all'avvio si può essere rimasti sul profilo di un'app che ora non è davanti
         let following = nav.current_profile(&library).filter(|p| p.app.is_some()).map(|p| p.id.clone());
@@ -216,6 +219,7 @@ impl Controller {
     /// I file sono cambiati: tiene la posizione se esiste ancora.
     pub fn reload(&mut self, mut library: Library) -> Vec<Out> {
         ensure_default(&mut library);
+        lang::apply(&library.settings.language);
         // la cronologia annullerebbe anche le modifiche fatte a mano nei file
         self.history.clear();
         self.library = library;
@@ -244,7 +248,7 @@ impl Controller {
     fn brightness_level(&self, knob: usize) -> Level {
         Level {
             knob: Some(knob),
-            name: "Luminosità display".into(),
+            name: tr("Luminosità display", "Display brightness").into(),
             percent: self.library.settings.brightness,
             muted: false,
             missing: false,
@@ -270,7 +274,7 @@ impl Controller {
             Command::SetWall { at, wall } => self.set_wall(at, wall, &mut out),
             Command::SetScreenOffImage { image } => {
                 if image.as_deref().is_some_and(|name| !edit::is_wall(name)) {
-                    out.push(Out::Log("Immagine non valida".into()));
+                    out.push(Out::Log(tr("Immagine non valida", "Invalid image").into()));
                 } else {
                     self.library.settings.screen_off_image = image;
                     out.push(Out::SaveSettings);
@@ -297,6 +301,14 @@ impl Controller {
                 self.library.settings.check_updates = on;
                 out.push(Out::SaveSettings);
                 out.push(Out::Refresh);
+            }
+            Command::SetLanguage { language } => {
+                if matches!(language.as_str(), "" | "it" | "en") {
+                    lang::apply(&language);
+                    self.library.settings.language = language;
+                    out.push(Out::SaveSettings);
+                    out.push(Out::Redraw);
+                }
             }
             Command::AddPage { profile } => self.add_page(profile, &mut out),
             Command::Swap { at, a, b } => self.swap(at, a, b, &mut out),
@@ -327,7 +339,7 @@ impl Controller {
                             self.add_profile(profile, usize::MAX, &mut out);
                         }
                     }
-                    Err(e) => out.push(Out::Log(format!("Importazione non riuscita: {e}"))),
+                    Err(e) => out.push(Out::Log(tf!("Importazione non riuscita: {e}", "Import failed: {e}"))),
                 }
             }
             Command::TryFlow { steps } => {
@@ -335,13 +347,13 @@ impl Controller {
                     Some(Ok(())) => {
                         self.execute(Action::Flow { steps }, &Bound::default(), &mut out);
                     }
-                    Some(Err(e)) => out.push(Out::Log(format!("Flusso non provato: {e}"))),
+                    Some(Err(e)) => out.push(Out::Log(tf!("Flusso non provato: {e}", "Flow not tried: {e}"))),
                     None => {}
                 }
             }
             Command::SetScreensaver { screensaver, minutes } => {
                 if matches!(&screensaver, Screensaver::Image { image } if !edit::is_wall(image)) {
-                    out.push(Out::Log("Immagine non valida".into()));
+                    out.push(Out::Log(tr("Immagine non valida", "Invalid image").into()));
                 } else {
                     self.library.settings.screensaver = screensaver;
                     self.library.settings.screensaver_minutes = minutes.clamp(1, MAX_SCREENSAVER_MINUTES);
@@ -407,7 +419,7 @@ impl Controller {
             self.slept = true;
             out.push(Out::Brightness(0));
             out.push(Out::Redraw);
-            out.push(Out::Log("«Display spenti»\tPC bloccato".into()));
+            out.push(Out::Log(tr("«Display spenti»\tPC bloccato", "«Displays off»\tPC locked").into()));
         } else if pictured && self.dark_picture().is_none() {
             // a PC bloccato niente immagine
             out.push(Out::Brightness(0));
@@ -446,7 +458,7 @@ impl Controller {
             out.push(Out::Brightness(0));
         }
         out.push(Out::Redraw);
-        out.push(Out::Log("«Salvaschermo»\tun tocco lo chiude".into()));
+        out.push(Out::Log(tr("«Salvaschermo»\tun tocco lo chiude", "«Screensaver»\ta tap closes it").into()));
     }
 
     fn set_profile_auto(&mut self, id: String, on: bool, out: &mut Vec<Out>) {
@@ -460,9 +472,9 @@ impl Controller {
             Ok(())
         };
         if self.change_profile(&id, set, place, out).is_some() {
-            let what = if on { "attivo" } else { "spento" };
+            let what = if on { tr("attivo", "on") } else { tr("spento", "off") };
             let name = self.library.profile(&id).map_or("", |p| p.name.as_str());
-            out.push(Out::Log(format!("Cambio automatico {what} per «{name}»\tCtrl+Z per annullare")));
+            out.push(Out::Log(tf!("Cambio automatico {what} per «{name}»\tCtrl+Z per annullare", "Automatic switching {what} for «{name}»\tCtrl+Z to undo")));
             out.push(Out::Refresh);
         }
     }
@@ -481,7 +493,7 @@ impl Controller {
             return;
         }
         let bound = self.bind(slot);
-        out.push(Out::Log(format!("Clic su {}", bound.name)));
+        out.push(Out::Log(tf!("Clic su {}", "Click on {}", bound.name)));
         self.execute(bound.tap.clone(), &bound, out);
     }
 
@@ -543,7 +555,7 @@ impl Controller {
         if !changed {
             return;
         }
-        let what = if on { "acceso" } else { "spento" };
+        let what = if on { tr("acceso", "on") } else { tr("spento", "off") };
         out.push(Out::Log(format!("«{}» {what}", plugin.name())));
         out.push(Out::SaveSettings);
         out.push(Out::Redraw);
@@ -562,15 +574,15 @@ impl Controller {
     /// La scorciatoia da premere per un'azione di Discord; senza, dice dove si sceglie.
     fn discord_keys(&self, op: DiscordOp, out: &mut Vec<Out>) -> Option<Action> {
         let (keys, what) = match op {
-            DiscordOp::Mute => (&self.library.settings.discord_mute, "il muto"),
-            DiscordOp::Deafen => (&self.library.settings.discord_deafen, "l'audio"),
-            DiscordOp::Camera => (&self.library.settings.discord_camera, "la webcam"),
+            DiscordOp::Mute => (&self.library.settings.discord_mute, tr("il muto", "mute")),
+            DiscordOp::Deafen => (&self.library.settings.discord_deafen, tr("l'audio", "deafen")),
+            DiscordOp::Camera => (&self.library.settings.discord_camera, tr("la webcam", "the webcam")),
         };
         if keys.is_empty() && !op.default_keys().is_empty() {
             return Some(Action::Hotkey { keys: op.default_keys().iter().map(|k| (*k).to_string()).collect() });
         }
         if keys.is_empty() {
-            out.push(Out::Log(format!("«Discord» non ha la scorciatoia per {what}\tsi sceglie in «Plugin»")));
+            out.push(Out::Log(tf!("«Discord» non ha la scorciatoia per {what}\tsi sceglie in «Plugin»", "«Discord» has no shortcut for {what}\tpick it in «Plugins»")));
             return None;
         }
         Some(Action::Hotkey { keys: keys.clone() })
@@ -579,7 +591,7 @@ impl Controller {
     /// Se `action` è di un plugin spento lo dice e restituisce `true`.
     fn blocked(&self, action: &Action, out: &mut Vec<Out>) -> bool {
         let Some(plugin) = plugins::switched_off(action, &self.library.settings.plugins_off) else { return false };
-        out.push(Out::Log(format!("«{}» è spento\tsi accende in «Plugin»", plugin.name())));
+        out.push(Out::Log(tf!("«{}» è spento\tsi accende in «Plugin»", "«{}» is off\tturn it on in «Plugins»", plugin.name())));
         true
     }
 
@@ -594,7 +606,7 @@ impl Controller {
 
     fn edit(&mut self, at: Location, target: Target, change: Change, now: u64, out: &mut Vec<Out>) {
         let Some(profile) = self.library.profiles.iter_mut().find(|p| p.id == at.profile) else {
-            out.push(Out::Log("Modifica ignorata: il profilo non esiste più.".into()));
+            out.push(Out::Log(tr("Modifica ignorata: il profilo non esiste più.", "Change ignored: the profile no longer exists.").into()));
             return;
         };
         let before = profile.clone();
@@ -606,7 +618,7 @@ impl Controller {
                 self.wake_for_window(out);
                 out.push(Out::Redraw);
             }
-            Err(e) => out.push(Out::Log(format!("Modifica ignorata: {e}"))),
+            Err(e) => out.push(Out::Log(tf!("Modifica ignorata: {e}", "Change ignored: {e}"))),
         }
     }
 
@@ -614,7 +626,7 @@ impl Controller {
     fn add_page(&mut self, id: String, out: &mut Vec<Out>) {
         let place = |page: &usize| Location { profile: id.clone(), page: *page, folder: None };
         let Some(page) = self.change_profile(&id, edit::add_page, place, out) else { return };
-        out.push(Out::Log(format!("«Pagina {}» aggiunta", page + 1)));
+        out.push(Out::Log(tf!("«Pagina {}» aggiunta", "«Page {}» added", page + 1)));
         self.go(Nav { profile: id, page, folders: Vec::new() }, out);
     }
 
@@ -622,11 +634,11 @@ impl Controller {
         let place = |_: &bool| at.clone();
         let Some(true) = self.change_profile(&at.profile, |p| edit::swap(p, &at, a, b), place, out) else { return };
         let what = |t: Target| match t {
-            Target::Key(i) => format!("«Tasto {}»", i + 1),
-            Target::Button(i) => format!("«Tondo {}»", i + 1),
-            Target::Knob(i) => format!("«Manopola {}»", i + 1),
+            Target::Key(i) => tf!("«Tasto {}»", "«Key {}»", i + 1),
+            Target::Button(i) => tf!("«Tondo {}»", "«Round {}»", i + 1),
+            Target::Knob(i) => tf!("«Manopola {}»", "«Knob {}»", i + 1),
         };
-        out.push(Out::Log(format!("Scambiati {} e {}\tCtrl+Z per annullare", what(a), what(b))));
+        out.push(Out::Log(tf!("Scambiati {} e {}\tCtrl+Z per annullare", "Swapped {} and {}\tCtrl+Z to undo", what(a), what(b))));
         self.wake_for_window(out);
         out.push(Out::Redraw);
     }
@@ -636,7 +648,7 @@ impl Controller {
     fn move_key(&mut self, at: Location, key: usize, to: Option<usize>, slot: Option<usize>, out: &mut Vec<Out>) {
         let place = |page: &usize| Location { page: if slot.is_some() { *page } else { at.page }, ..at.clone() };
         let Some(page) = self.change_profile(&at.profile, |p| edit::move_key(p, &at, key, to, slot), place, out) else { return };
-        out.push(Out::Log(format!("«Tasto {}» spostato nella pagina «{}»\tCtrl+Z per annullare", key + 1, page + 1)));
+        out.push(Out::Log(tf!("«Tasto {}» spostato nella pagina «{}»\tCtrl+Z per annullare", "«Key {}» moved to page «{}»\tCtrl+Z to undo", key + 1, page + 1)));
         self.wake_for_window(out);
         out.push(Out::Redraw);
     }
@@ -644,8 +656,8 @@ impl Controller {
     fn set_wall(&mut self, at: Location, wall: Option<String>, out: &mut Vec<Out>) {
         let place = |_: &bool| at.clone();
         let Some(true) = self.change_profile(&at.profile, |p| edit::set_wall(p, &at, wall.as_deref()), place, out) else { return };
-        let what = if wall.is_some() { "messo" } else { "tolto" };
-        out.push(Out::Log(format!("«Sfondo unico» {what}\tCtrl+Z per annullare")));
+        let what = if wall.is_some() { tr("messo", "set") } else { tr("tolto", "removed") };
+        out.push(Out::Log(tf!("«Sfondo unico» {what}\tCtrl+Z per annullare", "«Single wallpaper» {what}\tCtrl+Z to undo")));
         self.wake_for_window(out);
         out.push(Out::Redraw);
     }
@@ -653,7 +665,7 @@ impl Controller {
     fn move_page(&mut self, id: String, from: usize, to: usize, out: &mut Vec<Out>) {
         let place = |_: &bool| Location { profile: id.clone(), page: to, folder: None };
         let Some(true) = self.change_profile(&id, |p| edit::move_page(p, from, to), place, out) else { return };
-        out.push(Out::Log(format!("«Pagina {}» spostata al posto «{}»\tCtrl+Z per annullare", from + 1, to + 1)));
+        out.push(Out::Log(tf!("«Pagina {}» spostata al posto «{}»\tCtrl+Z per annullare", "«Page {}» moved to position «{}»\tCtrl+Z to undo", from + 1, to + 1)));
         if self.nav.profile == id {
             // si resta su quello che si guardava: la pagina spostata o quella che ha cambiato posto
             let shown = match self.nav.page {
@@ -675,7 +687,7 @@ impl Controller {
         if self.change_profile(&id, remove, place, out).is_none() {
             return;
         }
-        out.push(Out::Log(format!("«Pagina {}» eliminata\tCtrl+Z per annullare", page + 1)));
+        out.push(Out::Log(tf!("«Pagina {}» eliminata\tCtrl+Z per annullare", "«Page {}» deleted\tCtrl+Z to undo", page + 1)));
         if self.nav.profile == id {
             // si resta sulla stessa pagina; se era quella tolta, su quella che ne prende il posto
             let shown = self.nav.page - usize::from(self.nav.page > page);
@@ -690,7 +702,7 @@ impl Controller {
     /// l'ordine per il ricaricamento, e ci va.
     fn add_profile(&mut self, profile: Profile, at: usize, out: &mut Vec<Out>) {
         let id = profile.id.clone();
-        out.push(Out::Log(format!("Profilo «{}» creato", profile.name)));
+        out.push(Out::Log(tf!("Profilo «{}» creato", "Profile «{}» created", profile.name)));
         let at = at.min(self.library.profiles.len());
         self.library.profiles.insert(at, profile);
         self.library.settings.profile_order = self.library.profiles.iter().map(|p| p.id.clone()).collect();
@@ -718,7 +730,7 @@ impl Controller {
         ensure_default(&mut self.library);
         out.extend(ids.into_iter().map(Out::SaveProfile));
         out.push(Out::SaveSettings);
-        out.push(Out::Log(format!("Profili sostituiti: ora sono «{}»\tcopia di sicurezza salvata", self.library.profiles.len())));
+        out.push(Out::Log(tf!("Profili sostituiti: ora sono «{}»\tcopia di sicurezza salvata", "Profiles replaced: now they are «{}»\tsafety copy saved", self.library.profiles.len())));
         self.go(Nav { profile: first, page: 0, folders: Vec::new() }, out);
     }
 
@@ -726,7 +738,7 @@ impl Controller {
         let like = self.nav.current_profile(&self.library);
         match edit::new_profile(&self.library.profiles, like, &name) {
             Ok(profile) => self.add_profile(profile, usize::MAX, out),
-            Err(e) => out.push(Out::Log(format!("Profilo non creato: {e}"))),
+            Err(e) => out.push(Out::Log(tf!("Profilo non creato: {e}", "Profile not created: {e}"))),
         }
     }
 
@@ -735,7 +747,7 @@ impl Controller {
         match edit::duplicate_profile(&self.library.profiles, &self.library.profiles[index]) {
             // la copia sta sotto l'originale
             Ok(profile) => self.add_profile(profile, index + 1, out),
-            Err(e) => out.push(Out::Log(format!("Profilo non duplicato: {e}"))),
+            Err(e) => out.push(Out::Log(tf!("Profilo non duplicato: {e}", "Profile not duplicated: {e}"))),
         }
     }
 
@@ -766,14 +778,14 @@ impl Controller {
 
     fn remove_profile(&mut self, id: String, out: &mut Vec<Out>) {
         if self.library.profiles.len() <= 1 {
-            out.push(Out::Log("Profilo non eliminato: è l'unico.".into()));
+            out.push(Out::Log(tr("Profilo non eliminato: è l'unico.", "Profile not deleted: it is the only one.").into()));
             return;
         }
         let Some(at) = self.library.profiles.iter().position(|p| p.id == id) else { return };
         let removed = self.library.profiles.remove(at);
         self.history.forget(&id);
         out.push(Out::DeleteProfile(id.clone()));
-        out.push(Out::Log(format!("Profilo «{}» eliminato\tcopia di sicurezza salvata", removed.name)));
+        out.push(Out::Log(tf!("Profilo «{}» eliminato\tcopia di sicurezza salvata", "Profile «{}» deleted\tsafety copy saved", removed.name)));
         self.front = None;
         if self.nav.profile == id {
             let next = self.library.profiles.get(at.saturating_sub(1)).map(|p| p.id.clone()).unwrap_or_default();
@@ -818,7 +830,7 @@ impl Controller {
                 let Some(name) = self.library.profile(&id).map(|p| p.name.clone()) else { return out };
                 self.following = Some(id.clone());
                 if self.nav.profile != id {
-                    out.push(Out::Log(format!("App in primo piano: profilo «{name}»")));
+                    out.push(Out::Log(tf!("App in primo piano: profilo «{name}»", "App in front: profile «{name}»")));
                     self.go(Nav { profile: id, page: 0, folders: Vec::new() }, &mut out);
                 }
             }
@@ -826,7 +838,7 @@ impl Controller {
                 // un profilo senza app scelto a mano non viene tolto
                 let on_app = self.nav.current_profile(&self.library).is_some_and(|p| p.app.is_some() && !p.auto_off);
                 if self.following.take().is_some() && on_app {
-                    self.go_default("Lasciata l'app", &mut out);
+                    self.go_default(tr("Lasciata l'app", "App left"), &mut out);
                 }
             }
         }
@@ -844,7 +856,7 @@ impl Controller {
         // un profilo scelto a mano nel frattempo resta
         if self.following.take().is_some_and(|id| id == self.nav.profile) {
             self.front = None;
-            self.go_default("App ridotta o chiusa", &mut out);
+            self.go_default(tr("App ridotta o chiusa", "App minimised or closed"), &mut out);
         }
         out
     }
@@ -855,7 +867,7 @@ impl Controller {
             return;
         }
         let Some(name) = self.library.profile(&id).map(|p| p.name.clone()) else { return };
-        out.push(Out::Log(format!("{why}: profilo di sistema «{name}»")));
+        out.push(Out::Log(tf!("{why}: profilo di sistema «{name}»", "{why}: system profile «{name}»")));
         self.go(Nav { profile: id, page: 0, folders: Vec::new() }, out);
     }
 
@@ -878,7 +890,7 @@ impl Controller {
         let name = profile.name.clone();
         // se si attivasse con un'app, lasciandola si resterebbe dove si è
         if profile.app.is_some() {
-            out.push(Out::Log(format!("«{name}» si attiva con un'app: non può essere il profilo di sistema")));
+            out.push(Out::Log(tf!("«{name}» si attiva con un'app: non può essere il profilo di sistema", "«{name}» is activated by an app: it cannot be the system profile")));
             return;
         }
         if self.library.settings.default_profile == id {
@@ -886,7 +898,7 @@ impl Controller {
         }
         self.library.settings.default_profile = id;
         out.push(Out::SaveSettings);
-        out.push(Out::Log(format!("«{name}» è il profilo di sistema")));
+        out.push(Out::Log(tf!("«{name}» è il profilo di sistema", "«{name}» is the system profile")));
         out.push(Out::Refresh);
     }
 
@@ -905,7 +917,7 @@ impl Controller {
     fn new_folder(&mut self, at: Location, target: Target, trigger: Gesture, out: &mut Vec<Out>) {
         let create = |p: &mut Profile| edit::new_folder(p, &at, target, trigger);
         let Some(name) = self.change_profile(&at.profile, create, |_| at.clone(), out) else { return };
-        out.push(Out::Log(format!("Cartella «{name}» creata")));
+        out.push(Out::Log(tf!("Cartella «{name}» creata", "Folder «{name}» created")));
         self.wake_for_window(out);
         out.push(Out::Redraw);
     }
@@ -922,7 +934,7 @@ impl Controller {
                 self.wake_for_window(out);
                 out.push(Out::Redraw);
             }
-            Err(e) => out.push(Out::Log(format!("Modifica ignorata: {e}"))),
+            Err(e) => out.push(Out::Log(tf!("Modifica ignorata: {e}", "Change ignored: {e}"))),
         }
     }
 
@@ -934,7 +946,7 @@ impl Controller {
         }
         let remove = |p: &mut Profile| edit::remove_folder(p, &folder);
         let Some(name) = self.change_profile(&id, remove, |_| at, out) else { return };
-        out.push(Out::Log(format!("Cartella «{name}» eliminata\tCtrl+Z per annullare")));
+        out.push(Out::Log(tf!("Cartella «{name}» eliminata\tCtrl+Z per annullare", "Folder «{name}» deleted\tCtrl+Z to undo")));
         // se ci si era dentro, `clamp` riporta fuori
         self.go(self.nav.clone(), out);
     }
@@ -958,7 +970,7 @@ impl Controller {
         out: &mut Vec<Out>,
     ) -> Option<T> {
         let Some(profile) = self.library.profiles.iter_mut().find(|p| p.id == id) else {
-            out.push(Out::Log("Modifica ignorata: il profilo non esiste più.".into()));
+            out.push(Out::Log(tr("Modifica ignorata: il profilo non esiste più.", "Change ignored: the profile no longer exists.").into()));
             return None;
         };
         let before = profile.clone();
@@ -969,7 +981,7 @@ impl Controller {
                 Some(done)
             }
             Err(e) => {
-                out.push(Out::Log(format!("Modifica ignorata: {e}")));
+                out.push(Out::Log(tf!("Modifica ignorata: {e}", "Change ignored: {e}")));
                 None
             }
         }
@@ -978,7 +990,7 @@ impl Controller {
     fn step_back(&mut self, redo: bool, out: &mut Vec<Out>) {
         let Some(at) = self.history.step(&mut self.library.profiles, redo) else { return };
         out.push(Out::SaveProfile(at.profile.clone()));
-        out.push(Out::Log(if redo { "Ripristinato" } else { "Annullato" }.into()));
+        out.push(Out::Log(if redo { tr("Ripristinato", "Redone") } else { tr("Annullato", "Undone") }.into()));
         // porta davanti agli occhi quello che è cambiato
         let folders = if at.profile == self.nav.profile && self.nav.folders.last() == at.folder.as_ref() {
             self.nav.folders.clone()
@@ -1080,39 +1092,39 @@ impl Controller {
         self.slept = false;
         out.push(Out::Brightness(self.library.settings.brightness));
         out.push(Out::Redraw);
-        out.push(Out::Log("«Display riaccesi»".into()));
+        out.push(Out::Log(tr("«Display riaccesi»", "«Displays on again»").into()));
     }
 
     fn bind(&self, slot: usize) -> Bound {
         if slot < LCD_KEYS {
             match self.nav.keys(&self.library)[slot] {
                 Some(k) => Bound {
-                    name: subject(&k.title, "tasto", "Tasto", slot + 1),
+                    name: subject(&k.title, tr("tasto", "key"), tr("Tasto", "Key"), slot + 1),
                     tap: k.action.clone(),
                     hold: k.hold.clone(),
                     double: k.double.clone(),
                     place: Some(self.place_of(slot)),
                     ..Default::default()
                 },
-                None => Bound { name: format!("«Tasto {}» (libero)", slot + 1), ..Default::default() },
+                None => Bound { name: tf!("«Tasto {}» (libero)", "«Key {}» (free)", slot + 1), ..Default::default() },
             }
         } else if slot < LCD_KEYS + BUTTONS {
             let index = slot - LCD_KEYS;
             match self.nav.button(&self.library, index) {
                 Some(b) => Bound {
-                    name: subject(&b.title, "tondo", "Tondo", index + 1),
+                    name: subject(&b.title, tr("tondo", "round"), tr("Tondo", "Round"), index + 1),
                     tap: b.press.clone(),
                     hold: b.hold.clone(),
                     double: b.double.clone(),
                     ..Default::default()
                 },
-                None => Bound { name: subject("", "tondo", "Tondo", index + 1), ..Default::default() },
+                None => Bound { name: subject("", tr("tondo", "round"), tr("Tondo", "Round"), index + 1), ..Default::default() },
             }
         } else {
             let index = slot - LCD_KEYS - BUTTONS;
             match self.nav.knob(&self.library, index) {
                 Some(k) => Bound {
-                    name: subject(&k.title, "manopola", "Manopola", index + 1),
+                    name: subject(&k.title, tr("manopola", "knob"), tr("Manopola", "Knob"), index + 1),
                     tap: k.press.clone(),
                     hold: k.hold.clone(),
                     double: None,
@@ -1123,7 +1135,7 @@ impl Controller {
                     },
                     place: None,
                 },
-                None => Bound { name: subject("", "manopola", "Manopola", index + 1), ..Default::default() },
+                None => Bound { name: subject("", tr("manopola", "knob"), tr("Manopola", "Knob"), index + 1), ..Default::default() },
             }
         }
     }
@@ -1131,11 +1143,11 @@ impl Controller {
     fn gesture(&mut self, slot: usize, gesture: Gesture, out: &mut Vec<Out>) {
         let bound = self.bound[slot].clone();
         let (label, action) = match gesture {
-            Gesture::Tap => ("Tocco", Some(bound.tap.clone())),
-            Gesture::Hold => ("Pressione lunga", bound.hold.clone()),
-            Gesture::Double => ("Doppio tocco", bound.double.clone()),
+            Gesture::Tap => (tr("Tocco", "Tap"), Some(bound.tap.clone())),
+            Gesture::Hold => (tr("Pressione lunga", "Long press"), bound.hold.clone()),
+            Gesture::Double => (tr("Doppio tocco", "Double tap"), bound.double.clone()),
         };
-        out.push(Out::Log(format!("{label} su {}", bound.name)));
+        out.push(Out::Log(tf!("{label} su {}", "{label} on {}", bound.name)));
         if let Some(action) = action {
             self.execute(action, &bound, out);
         }
@@ -1179,7 +1191,7 @@ impl Controller {
         out.push(Out::SaveSettings);
         // le immagini dei tasti non cambiano: rimandarle a ogni scatto bloccherebbe la manopola
         out.push(Out::Refresh);
-        out.push(Out::Log(format!("Luminosità «{value}%»")));
+        out.push(Out::Log(tf!("Luminosità «{value}%»", "Brightness «{value}%»")));
     }
 
     /// Il nome di un tasto nella schermata di adesso: gli interruttori accesi si ricordano così, finché
@@ -1267,14 +1279,14 @@ impl Controller {
                     out.push(Out::Brightness(0));
                 }
                 out.push(Out::Redraw);
-                out.push(Out::Log("«Display spenti»\tun tocco li riaccende".into()));
+                out.push(Out::Log(tr("«Display spenti»\tun tocco li riaccende", "«Displays off»\ta tap turns them on").into()));
             }
             Effect::External(action) => match action {
                 // la finestra è quella dell'app che il controllo apre; senza, quella in primo piano
                 Action::Window { op, path, front: false, .. } if path.is_empty() => match from.app() {
                     Some((path, name)) => out.push(Out::Run(Action::Window { op, path, name, front: false })),
                     None => out.push(Out::Log(
-                        "Questo controllo non apre un'app: scegli per lui una voce di «Finestra in primo piano»".into(),
+                        tr("Questo controllo non apre un'app: scegli per lui una voce di «Finestra in primo piano»", "This control does not open an app: pick an entry of «Foreground window» for it").into(),
                     )),
                 },
                 Action::OpenApp { ref path, ref name } => {
@@ -1303,7 +1315,7 @@ impl Controller {
                     }
                 }
                 Action::Orbital { show } => match self.library.settings.orbital_url.as_str() {
-                    "" => out.push(Out::Log("Orbital non è collegato: si fa in «Plugin»".into())),
+                    "" => out.push(Out::Log(tr("Orbital non è collegato: si fa in «Plugin»", "Orbital is not connected: do it in «Plugins»").into())),
                     base => out.push(Out::Run(Action::OpenUrl { url: format!("{base}{}", show.page()), new_window: false })),
                 },
                 Action::Mute => {
@@ -1313,7 +1325,7 @@ impl Controller {
                     let popup = self.by_hand && from.apps.is_some() && wanted;
                     out.push(Out::Audio(Audio { knob: from.knob, apps: from.apps.clone(), change, popup }))
                 }
-                other => out.push(Out::Log(format!("Azione non ancora disponibile: {other:?}"))),
+                other => out.push(Out::Log(tf!("Azione non ancora disponibile: {other:?}", "Action not available yet: {other:?}"))),
             },
         }
     }

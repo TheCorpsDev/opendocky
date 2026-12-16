@@ -31,6 +31,7 @@ try {
     };
 
     let now = await screen();
+    await command({ type: "set_language", language: "it" });
     await command({ type: "set_tour_seen", on: true });
     await gone("la guida chiusa", ".tour");
     await command({ type: "set_wall", at: now.location, wall: null });

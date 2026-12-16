@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import type { Action } from "../types";
 import { Draft } from "./Draft";
+import { t } from "../i18n";
 
 const LIKED = "spotify:collection:tracks";
 /** Un link intero: a metà mentre si scrive non si chiede niente. */
@@ -22,7 +23,7 @@ export function SpotifyLink({ action, bare, onChange, onAssign }: Props) {
 
   const look = async (link: string) => {
     if (!onAssign) return;
-    setMessage("Chiedo a Spotify");
+    setMessage(t("Asking Spotify"));
     try {
       const { title, image } = await invoke<{ title: string; image: string | null }>("spotify_look", { link });
       onAssign({ ...action, link }, title, image);
@@ -40,13 +41,13 @@ export function SpotifyLink({ action, bare, onChange, onAssign }: Props) {
 
   return (
     <>
-      <Draft label="Link di Spotify" value={link} placeholder="Incolla il link di Spotify" onCommit={set} />
+      <Draft label={t("Spotify link")} value={link} placeholder={t("Paste the Spotify link")} onCommit={set} />
       <button type="button" className="btn" onClick={() => set(LIKED)}>
-        Brani che ti piacciono
+        {t("Liked songs")}
       </button>
       {onAssign && COMPLETE.test(link.trim()) && (
         <button type="button" className="btn" onClick={() => look(link)}>
-          Prendi nome e copertina
+          {t("Get name and cover")}
         </button>
       )}
       {message && <p className="note">{message}</p>}

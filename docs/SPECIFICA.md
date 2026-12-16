@@ -208,11 +208,12 @@ Disinstalla. Badge con il numero di aggiornamenti sulla barra laterale.
 
 ## 7. Vista Dispositivo
 
-Un menu a sinistra con sette pagine, in tre gruppi.
+Un menu a sinistra con nove pagine, in tre gruppi.
 - **Schermo**: **Display** (luminosità, spegnimento con PC bloccato, immagine a display spenti: niente,
   emblema o un'immagine), **Salvaschermo** (orologio sui 6 tasti / sfondo / spento, dopo N minuti,
-  anteprima), **Popup del volume** (anche sopra i giochi).
-- **Applicazione**: **Avvio** (con Windows) e **Aggiornamenti** (stato dell'ultimo controllo, controllo
+  anteprima), **Aspetto** (lo sfondo unico della pagina).
+- **Applicazione**: **Lingua** (automatica, italiano o inglese), **Avvio** (con Windows), **Popup del
+  volume** (anche sopra i giochi) e **Aggiornamenti** (stato dell'ultimo controllo, controllo
   automatico, scarico dalla pagina del rilascio quando non si installa da soli).
 - **Dati**: **Backup** (esporta o importa i profili) e **Informazioni** (versione, modello, USB,
   firmware) con la plancia vuota.
@@ -221,6 +222,9 @@ Il cambio profilo automatico (un'app che attiva un profilo) si imposta nelle imp
 
 ## 8. Trasversali
 
+- **Italiano e inglese**: finestra, scritte sui tasti, registro, avvisi e menu vicino all'orologio. Di
+  partenza si segue la lingua di Windows; chi aggiorna resta in italiano. I nomi dati a tasti, pagine e
+  profili non si traducono.
 - **Annulla/Ripeti** (Ctrl+Z / Ctrl+Y) su ogni modifica, fino a 60 passi.
 - **Ricerca globale** (Ctrl+K): profili, azioni da assegnare, viste, comandi.
 - **Invia al dispositivo** (Ctrl+S) e indicatore di modifiche non inviate.

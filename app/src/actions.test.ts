@@ -4,6 +4,7 @@ import { CATALOGUE, choice, entryOf, entryValue, fresh, SCROLL, TURNABLE, catalo
 import type { PluginId } from "./types";
 import { canPut, cardId, natural, plain, search } from "./components/Library";
 import type { Screen, Target } from "./types";
+import { setLang } from "./i18n";
 
 const screen = { profile: "a", profiles: [{ id: "a" }, { id: "b" }], folder_list: [{ id: "dev", name: "Dev" }] } as unknown as Screen;
 const entries = CATALOGUE.flatMap((group) => group.entries);
@@ -65,7 +66,12 @@ describe("dove si può mettere un'azione", () => {
 describe("ricerca", () => {
   test("non bada a maiuscole e accenti", () => {
     expect(plain("Luminosità")).toBe("luminosita");
-    expect(search("LUMINOSITA").flatMap((g) => g.entries).map((e) => e.label)).toContain("Luminosità display");
+    expect(search("LUMINOSITA").flatMap((g) => g.entries).map((e) => e.label)).toContain("Display brightness");
+    // si cerca nella lingua che si legge
+    setLang("en");
+    expect(search("BRIGHTNESS").flatMap((g) => g.entries).map((e) => e.label)).toContain("Display brightness");
+    expect(search("luminosita").flatMap((g) => g.entries)).toHaveLength(0);
+    setLang("it");
   });
 
   test("vuole tutte le parole, e senza risultati non lascia gruppi vuoti", () => {

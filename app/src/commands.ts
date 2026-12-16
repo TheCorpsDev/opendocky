@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 
 import type { Command, Location, Target } from "./types";
+import { t } from "./i18n";
 
 export const send = (command: Command) => invoke<void>("command", { command });
 
@@ -24,9 +25,9 @@ export function pictureName(url: string): Promise<string> {
         canvas.width = image.naturalWidth;
         canvas.height = image.naturalHeight;
         canvas.getContext("2d")?.drawImage(image, 0, 0);
-        canvas.toBlob((blob) => (blob ? done(blob) : fail(new Error("immagine non leggibile"))), "image/png");
+        canvas.toBlob((blob) => (blob ? done(blob) : fail(new Error(t("unreadable picture")))), "image/png");
       };
-      image.onerror = () => fail(new Error("immagine non trovata"));
+      image.onerror = () => fail(new Error(t("picture not found")));
       image.src = url;
     })
       .then((blob) => blob.arrayBuffer())

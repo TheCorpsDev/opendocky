@@ -1,6 +1,7 @@
 //! Quello che si chiede a Windows e non è un'azione dei tasti: se il PC è bloccato e l'avvio insieme
 //! a Windows.
 
+use opendocky_core::tf;
 use windows::{
     Win32::{
         Foundation::ERROR_FILE_NOT_FOUND,
@@ -60,5 +61,5 @@ pub fn set_startup_command(key: &str, command: Option<&str>) -> Result<(), Strin
             },
         }
     };
-    done.ok().map_err(|e| format!("Windows non lo permette: {e}"))
+    done.ok().map_err(|e| tf!("Windows non lo permette: {e}", "Windows does not allow it: {e}"))
 }

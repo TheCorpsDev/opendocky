@@ -1,6 +1,8 @@
 //! Disegno di un tasto: compone un SVG e lo trasforma in un'immagine quadrata RGB.
 //! La rotazione per il display la applica il driver al momento dell'invio.
 
+use crate::lang::tr;
+use crate::tf;
 use std::{
     borrow::Cow,
     collections::HashMap,
@@ -55,10 +57,10 @@ pub struct Moment {
 impl Moment {
     /// L'ora («09:05») e la data («ven 11 dic»).
     fn text(&self) -> (String, String) {
-        const DAYS: [&str; 7] = ["dom", "lun", "mar", "mer", "gio", "ven", "sab"];
-        const MONTHS: [&str; 12] = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"];
-        let day = DAYS[usize::from(self.weekday) % 7];
-        let month = MONTHS[usize::from(self.month.clamp(1, 12)) - 1];
+        let days: [&str; 7] = if crate::lang::english() { ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] } else { ["dom", "lun", "mar", "mer", "gio", "ven", "sab"] };
+        let months: [&str; 12] = if crate::lang::english() { ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] } else { ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"] };
+        let day = days[usize::from(self.weekday) % 7];
+        let month = months[usize::from(self.month.clamp(1, 12)) - 1];
         (format!("{:02}:{:02}", self.hour, self.minute), format!("{day} {} {month}", self.day))
     }
 }
@@ -217,7 +219,7 @@ impl Renderer {
         if self.silenced(Some(key)) {
             // lo stato si deve vedere sempre, anche sopra un'immagine propria
             return Some(Cow::Owned(Key {
-                title: "Muto".into(),
+                title: tr("Muto", "Muted").into(),
                 image: None,
                 icon: Some("micoff".into()),
                 color: Some(MUTED_COLOR.into()),
@@ -640,7 +642,7 @@ fn now_playing(found: Option<&NowPlaying>, cover_only: bool, walled: bool, pixel
             s.push_str(&background("#1E2230"));
         }
         s.push_str(&format!(r##"<g opacity="0.55">{}</g>"##, music(18.0, 12.0, 28.0)));
-        s.push_str(&line(55, 9.5, "#8b93a7", 600, if walled { HALO } else { "" }, "Silenzio"));
+        s.push_str(&line(55, 9.5, "#8b93a7", 600, if walled { HALO } else { "" }, tr("Silenzio", "Silence")));
         return s;
     };
 
@@ -689,18 +691,18 @@ fn spotify_face(op: spotify::Op, state: Option<spotify::State>, walled: bool) ->
         format!(r##"<text x="32" y="{y}" text-anchor="middle" font-family="Segoe UI, sans-serif" font-weight="{weight}" font-size="{size}" fill="{color}"{halo}>{}</text>"##, escape(value))
     };
     let shuffle = op == spotify::Op::Shuffle;
-    let name = if shuffle { "Casuale" } else { "Ripeti" };
+    let name = if shuffle { tr("Casuale", "Shuffle") } else { tr("Ripeti", "Repeat") };
     let (on, detail) = match state {
-        None => (false, "apri Spotify"),
+        None => (false, tr("apri Spotify", "open Spotify")),
         Some(state) if shuffle => match state.shuffle {
-            spotify::Shuffle::Off => (false, "spenta"),
-            spotify::Shuffle::On => (true, "attiva"),
-            spotify::Shuffle::Smart => (true, "intelligente"),
+            spotify::Shuffle::Off => (false, tr("spenta", "off")),
+            spotify::Shuffle::On => (true, tr("attiva", "on")),
+            spotify::Shuffle::Smart => (true, tr("intelligente", "smart")),
         },
         Some(state) => match state.repeat {
-            spotify::Repeat::Off => (false, "spento"),
-            spotify::Repeat::All => (true, "tutto"),
-            spotify::Repeat::One => (true, "questo brano"),
+            spotify::Repeat::Off => (false, tr("spento", "off")),
+            spotify::Repeat::All => (true, tr("tutto", "all")),
+            spotify::Repeat::One => (true, tr("questo brano", "this track")),
         },
     };
     let picture = icons::markup(if shuffle { "shuffle" } else { "rotate" }).map(|markup| icon(markup, 18.0, 7.0, 28.0, 1.8)).unwrap_or_default();
@@ -729,20 +731,20 @@ fn claude_face(sessions: Option<Sessions>, walled: bool) -> String {
     let quiet = |top: &str, bottom: &str| {
         format!(r##"{}<g opacity="0.55">{}</g>{}{}"##, back("#1E2230"), picture(20.0, 9.0, 24.0), text(32, 46, "middle", 9.5, "#c9cfdd", 600, top), text(32, 57, "middle", 8.0, "#8b93a7", 400, bottom))
     };
-    let Some(Sessions { working, waiting }) = sessions else { return quiet("Collega", "Claude") };
+    let Some(Sessions { working, waiting }) = sessions else { return quiet(tr("Collega", "Connect"), "Claude") };
     if working == 0 && waiting == 0 {
-        return quiet("Claude", "fermo");
+        return quiet("Claude", tr("fermo", "idle"));
     }
     let (number, label, fill) = match waiting {
-        0 => (working, "al lavoro", "#152447"),
-        1 => (waiting, "ti aspetta", "#3d2a0c"),
-        _ => (waiting, "ti aspettano", "#3d2a0c"),
+        0 => (working, tr("al lavoro", "working"), "#152447"),
+        1 => (waiting, tr("ti aspetta", "waiting"), "#3d2a0c"),
+        _ => (waiting, tr("ti aspettano", "waiting"), "#3d2a0c"),
     };
     // con tutte e due, chi lavora sta in piccolo nell'angolo
     let others = match (waiting, working) {
         (0, _) | (_, 0) => String::new(),
-        (_, 1) => text(60, 13, "end", 8.0, "#aab2c5", 600, "1 attiva"),
-        (_, n) => text(60, 13, "end", 8.0, "#aab2c5", 600, &format!("{n} attive")),
+        (_, 1) => text(60, 13, "end", 8.0, "#aab2c5", 600, tr("1 attiva", "1 busy")),
+        (_, n) => text(60, 13, "end", 8.0, "#aab2c5", 600, &tf!("{n} attive", "{n} busy")),
     };
     let value = if number > 99 { "99+".to_string() } else { number.to_string() };
     format!("{}{}{others}{}{}", back(fill), picture(4.0, 4.0, 15.0), text(32, 41, "middle", if number > 99 { 20.0 } else { 27.0 }, "#fff", 700, &value), text(32, 56, "middle", 9.0, "#c9cfdd", 600, label))
@@ -769,29 +771,29 @@ fn orbital_face(status: Option<&orbital::Status>, what: Count, walled: bool) -> 
     };
     let counts = match status {
         None => return quiet("…", "Orbital", symbol),
-        Some(Err(Problem::NotConnected)) => return quiet("Collega", "Orbital", "orbit"),
-        Some(Err(Problem::KeyRefused)) => return quiet("Chiave", "rifiutata", "lock"),
-        Some(Err(Problem::Unreachable(_))) => return quiet("Orbital", "non risponde", "orbit"),
+        Some(Err(Problem::NotConnected)) => return quiet(tr("Collega", "Connect"), "Orbital", "orbit"),
+        Some(Err(Problem::KeyRefused)) => return quiet(tr("Chiave", "Key"), tr("rifiutata", "refused"), "lock"),
+        Some(Err(Problem::Unreachable(_))) => return quiet("Orbital", tr("non risponde", "no answer"), "orbit"),
         Some(Ok(counts)) => counts,
     };
     let Some(number) = counts.get(what) else { return quiet("…", "Orbital", symbol) };
     if number == 0 {
         let label = match what {
-            Count::PullRequests => "Nessuna PR",
-            Count::Checks => "Tutto a posto",
-            Count::Dependabot => "Aggiornato",
-            Count::Tasks => "Nessun task",
+            Count::PullRequests => tr("Nessuna PR", "No PRs"),
+            Count::Checks => tr("Tutto a posto", "All good"),
+            Count::Dependabot => tr("Aggiornato", "Up to date"),
+            Count::Tasks => tr("Nessun task", "No tasks"),
         };
         let check = r##"<path d="M20 27l8 8 16-17" fill="none" stroke="#35d07f" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>"##;
         return format!("{}{check}{}", back("#10241a"), text(55, 9.5, "#9fd9b8", 600, label));
     }
     let label = match (what, number) {
-        (Count::PullRequests, 1) => "PR aperta",
-        (Count::PullRequests, _) => "PR aperte",
-        (Count::Checks, 1) => "CI fallita",
-        (Count::Checks, _) => "CI fallite",
+        (Count::PullRequests, 1) => tr("PR aperta", "open PR"),
+        (Count::PullRequests, _) => tr("PR aperte", "open PRs"),
+        (Count::Checks, 1) => tr("CI fallita", "CI failed"),
+        (Count::Checks, _) => tr("CI fallite", "CI failed"),
         (Count::Dependabot, _) => "Dependabot",
-        (Count::Tasks, _) => "Task",
+        (Count::Tasks, _) => tr("Task", "Tasks"),
     };
     let value = if number > 99 { "99+".to_string() } else { number.to_string() };
     let fill = if what == Count::Checks { "#3a1519" } else { "#14171D" };

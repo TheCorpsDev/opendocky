@@ -1,6 +1,7 @@
 //! Orbital (la dashboard personale dei repository): cosa si conta sui tasti e come si leggono le
 //! risposte del suo server MCP. Qui solo testo e JSON: la rete sta in `opendocky-actions`.
 
+use crate::lang::tr;
 use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
@@ -74,12 +75,12 @@ pub fn base_url(text: &str) -> Result<String, String> {
     let host = rest.split(['/', ':']).next().unwrap_or("");
     // con «@» l'host vero potrebbe non essere quello che si legge
     if host.is_empty() || rest.contains(|c: char| c.is_whitespace() || c == '@') {
-        return Err("scrivi l'indirizzo di Orbital".into());
+        return Err(tr("scrivi l'indirizzo di Orbital", "type the Orbital address").into());
     }
     if scheme == "https" || scheme == "http" && matches!(host, "localhost" | "127.0.0.1") {
         Ok(format!("{scheme}://{rest}"))
     } else {
-        Err("l'indirizzo deve cominciare con https://".into())
+        Err(tr("l'indirizzo deve cominciare con https://", "the address must start with https://").into())
     }
 }
 
@@ -89,7 +90,7 @@ fn request(tool: &str, arguments: Value) -> String {
 
 /// L'elenco dentro la risposta di uno strumento: un testo JSON dentro `result.content`.
 fn list(body: &str) -> Result<Vec<Value>, Problem> {
-    let unreadable = || Problem::Unreachable("risposta non riconosciuta".into());
+    let unreadable = || Problem::Unreachable(tr("risposta non riconosciuta", "answer not recognised").into());
     let body = body.trim();
     let reply: Value = serde_json::from_str(body.strip_prefix("data:").unwrap_or(body).trim()).map_err(|_| unreadable())?;
     if let Some(message) = reply["error"]["message"].as_str() {

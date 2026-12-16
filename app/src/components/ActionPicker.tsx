@@ -18,6 +18,7 @@ import { Draft } from "./Draft";
 import { SpotifyLink } from "./SpotifyLink";
 import { Segments } from "./Appearance";
 import { Icon, IconGrid, Select } from "./kit";
+import { locale, t } from "../i18n";
 
 interface Props {
   label: string;
@@ -69,19 +70,19 @@ export function ActionPicker({ label, action, screen, onChange, onAssign, bare, 
           <div className="slot-pick">
             <span className="gi">{now && <svg viewBox="0 0 24 24" dangerouslySetInnerHTML={{ __html: icons.get(now.icon) ?? "" }} />}</span>
             <span className="text">
-              <span className={`gv${action.type === "none" ? " empty" : ""}`}>{action.type === "none" ? "Trascina qui un'azione" : (now?.name ?? now?.label ?? action.type)}</span>
+              <span className={`gv${action.type === "none" ? " empty" : ""}`}>{action.type === "none" ? t("Drop an action here") : now ? t(now.name ?? now.label) : action.type}</span>
             </span>
           </div>
           {action.type !== "none" && (
-            <button type="button" className="slot-clear" aria-label={`Togli: ${label}`} title="Togli" onClick={() => onChange({ type: "none" })}>
+            <button type="button" className="slot-clear" aria-label={t("Remove: {0}", label)} title={t("Remove")} onClick={() => onChange({ type: "none" })}>
               ×
             </button>
           )}
         </DropZone>
       )}
-      {off && <p className="note">Il plugin {pluginName(off)} è spento: questa azione non parte finché non lo riaccendi in «Plugin».</p>}
+      {off && <p className="note">{t("The {0} plugin is off: this action will not run until you turn it back on in “Plugins”.", t(pluginName(off)))}</p>}
       <Settings key={choice(action)} action={action} screen={screen} onChange={onChange} onAssign={onAssign} bare={bare} folders={folders} app={app} only={only} />
-      {soon && <small className="muted">Si salva già, ma verrà eseguita in una fase successiva.</small>}
+      {soon && <small className="muted">{t("It is saved already, but it will run in a later phase.")}</small>}
     </div>
   );
 }
@@ -95,13 +96,13 @@ function Settings({ action, screen, onChange, onAssign, bare, folders, app, only
       return <Toggle action={action} screen={screen} onChange={onChange} folders={folders} app={app} />;
     case "spotify": {
       const note = {
-        shuffle: "Come il pulsante di Spotify: spenta, casuale, casuale intelligente. Senza aprirlo; se è chiuso vicino all'orologio va solo su sì o no.",
-        repeat: "A ogni pressione: spento, tutto, questo brano. Senza aprire Spotify.",
-        like: "Spotify passa davanti un istante e poi torni dov'eri. Se il brano era già tra quelli che ti piacciono, lo toglie.",
-        back: "Senza aprire Spotify.",
-        forward: "Senza aprire Spotify.",
-        open: "Incolla il link preso con «Condividi»: playlist, album, artista o podcast. Spotify si apre lì.",
-        playlists: "Porta davanti Spotify (lo apre se è chiuso) sulla tua sezione playlist.",
+        shuffle: t("Like the Spotify button: off, shuffle, smart shuffle. Without opening it; if it is closed next to the clock it only switches on or off."),
+        repeat: t("Each press: off, all, this track. Without opening Spotify."),
+        like: t("Spotify comes to the front for an instant and then you are back where you were. If the track was already one of your liked songs, it removes it."),
+        back: t("Without opening Spotify."),
+        forward: t("Without opening Spotify."),
+        open: t("Paste the link you got with “Share”: playlist, album, artist or podcast. Spotify opens there."),
+        playlists: t("Brings Spotify to the front (opens it if closed) on your playlists section."),
       }[action.op];
       return (
         <>
@@ -111,12 +112,11 @@ function Settings({ action, screen, onChange, onAssign, bare, folders, app, only
       );
     }
     case "discord":
-      return <p className="note">Preme la scorciatoia di Discord (quella di partenza o la tua, scelta in «Plugin»). Il tasto non mostra lo stato.</p>;
+      return <p className="note">{t("Presses the Discord shortcut (the default one or yours, chosen in “Plugins”). The key does not show the state.")}</p>;
     case "claude":
       return (
         <p className="note">
-          Quante sessioni di Claude Code stanno lavorando e quante ti aspettano, perché hanno finito o chiedono un permesso. Premendo il tasto segni come viste quelle che aspettano. Per collegare Claude Code serve un piccolo
-          comando: come si fa è in «Plugin», alla voce «Claude Code».
+          {t("How many Claude Code sessions are working and how many are waiting for you, because they finished or ask for a permission. Pressing the key marks the waiting ones as seen. Claude Code needs a small command to connect: how to do it is in “Plugins”, under “Claude Code”.")}
         </p>
       );
     case "orbital":
@@ -125,14 +125,14 @@ function Settings({ action, screen, onChange, onAssign, bare, folders, app, only
           <p className="note">
             {
               {
-                pull_requests: "Le pull request aperte, senza quelle di Dependabot.",
-                checks: "I workflow il cui ultimo giro su main è fallito, più le pull request con i controlli falliti.",
-                dependabot: "Le pull request di Dependabot aperte.",
-                tasks: "I task da fare e in corso.",
+                pull_requests: t("The open pull requests, without Dependabot's."),
+                checks: t("The workflows whose last run on main failed, plus the pull requests with failed checks."),
+                dependabot: t("The open Dependabot pull requests."),
+                tasks: t("The tasks to do and in progress."),
               }[action.show]
             }{" "}
-            Premendo il tasto si apre Orbital.
-            {!screen.orbital_connected && " Orbital non è ancora collegato: si fa in «Plugin»."}
+            {t("Pressing the key opens Orbital.")}
+            {!screen.orbital_connected && t(" Orbital is not connected yet: do it in “Plugins”.")}
           </p>
         </>
       );
@@ -141,20 +141,20 @@ function Settings({ action, screen, onChange, onAssign, bare, folders, app, only
         <>
           <Segments
             options={[
-              ["full", "Titolo e artista"],
-              ["cover", "Solo copertina"],
+              ["full", t("Title and artist")],
+              ["cover", t("Cover only")],
             ]}
             value={action.cover_only ? "cover" : "full"}
             onChange={(look) => onChange({ ...action, cover_only: look === "cover" })}
           />
-          <p className="note">Mostra quello che suona sul PC (Spotify, browser, lettori video). Premendo il tasto metti in pausa o riprendi.</p>
+          <p className="note">{t("Shows what is playing on the PC (Spotify, browsers, video players). Pressing the key pauses or resumes.")}</p>
         </>
       );
     case "open_folder": {
       const current = screen.folder_list.find((f) => f.id === action.folder);
       return (
         <>
-          <Select aria-label="Cartella" value={action.folder} onChange={(e) => onChange({ ...action, folder: e.target.value })}>
+          <Select aria-label={t("Folder")} value={action.folder} onChange={(e) => onChange({ ...action, folder: e.target.value })}>
             {screen.folder_list.map((f) => (
               <option key={f.id} value={f.id}>
                 {f.name}
@@ -164,19 +164,19 @@ function Settings({ action, screen, onChange, onAssign, bare, folders, app, only
           {current && (
             // la chiave: cambiando cartella, quello che si stava scrivendo resta alla precedente
             <label key={current.id} className="named">
-              Nome
-              <Draft label="Nome della cartella" required maxLength={40} value={current.name} onCommit={(name) => folders.rename(current.id, name)} />
+              {t("Name")}
+              <Draft label={t("Folder name")} required maxLength={40} value={current.name} onCommit={(name) => folders.rename(current.id, name)} />
             </label>
           )}
           <div className="row">
             <button type="button" className="btn" disabled={!current || screen.location.folder === current.id} onClick={() => folders.open(action.folder)}>
-              Apri
+              {t("Open")}
             </button>
             <button type="button" className="btn" onClick={folders.create}>
-              Nuova
+              {t("New")}
             </button>
-            <button type="button" className="btn danger" disabled={!current} title="Elimina la cartella e i suoi tasti (Ctrl+Z la riporta)" onClick={() => folders.remove(action.folder)}>
-              Elimina cartella
+            <button type="button" className="btn danger" disabled={!current} title={t("Delete the folder and its keys (Ctrl+Z brings it back)")} onClick={() => folders.remove(action.folder)}>
+              {t("Delete folder")}
             </button>
           </div>
         </>
@@ -184,17 +184,17 @@ function Settings({ action, screen, onChange, onAssign, bare, folders, app, only
     }
     case "page_goto":
       return (
-        <Select aria-label="Pagina" value={action.page} onChange={(e) => onChange({ ...action, page: Number(e.target.value) })}>
+        <Select aria-label={t("Page")} value={action.page} onChange={(e) => onChange({ ...action, page: Number(e.target.value) })}>
           {Array.from({ length: Math.max(screen.pages, action.page) }, (_, i) => (
             <option key={i} value={i + 1}>
-              Pagina {i + 1}
+              {t("Page {0}", i + 1)}
             </option>
           ))}
         </Select>
       );
     case "switch_profile":
       return (
-        <Select aria-label="Profilo" value={action.profile} onChange={(e) => onChange({ ...action, profile: e.target.value })}>
+        <Select aria-label={t("Profile")} value={action.profile} onChange={(e) => onChange({ ...action, profile: e.target.value })}>
           {screen.profiles.map((p) => (
             <option key={p.id} value={p.id}>
               {p.name}
@@ -207,10 +207,10 @@ function Settings({ action, screen, onChange, onAssign, bare, folders, app, only
       const pick = (v: string) =>
         onChange(v.startsWith("=") ? { type: "brightness", change: action.change, value: Number(v.slice(1)) } : { type: "brightness", change: Number(v) });
       return (
-        <Select aria-label="Di quanto" value={fixed === null ? action.change : `=${fixed}`} onChange={(e) => pick(e.target.value)}>
+        <Select aria-label={t("By how much")} value={fixed === null ? action.change : `=${fixed}`} onChange={(e) => pick(e.target.value)}>
           {[...new Set([-30, -20, -10, 10, 20, 30, action.change])].sort((a, b) => a - b).map((v) => (
             <option key={v} value={v}>
-              {v > 0 ? `Aumenta di ${v}` : `Diminuisci di ${-v}`}
+              {v > 0 ? t("Raise by {0}", v) : t("Lower by {0}", -v)}
             </option>
           ))}
           {/* girando una manopola, un valore fisso non avrebbe senso */}
@@ -219,7 +219,7 @@ function Settings({ action, screen, onChange, onAssign, bare, folders, app, only
               .sort((a, b) => a - b)
               .map((v) => (
                 <option key={`=${v}`} value={`=${v}`}>
-                  Imposta al {v}%
+                  {t("Set to {0}%", v)}
                 </option>
               ))}
         </Select>
@@ -227,10 +227,10 @@ function Settings({ action, screen, onChange, onAssign, bare, folders, app, only
     }
     case "media":
       return (
-        <Select aria-label="Tasto multimediale" value={action.key} onChange={(e) => onChange({ ...action, key: e.target.value })}>
+        <Select aria-label={t("Media key")} value={action.key} onChange={(e) => onChange({ ...action, key: e.target.value })}>
           {MEDIA.map(([value, name]) => (
             <option key={value} value={value}>
-              {name}
+              {t(name)}
             </option>
           ))}
         </Select>
@@ -238,18 +238,18 @@ function Settings({ action, screen, onChange, onAssign, bare, folders, app, only
     case "open_url":
       return (
         <>
-          <Draft value={action.url} placeholder="https://esempio.it" onCommit={(url) => onChange({ ...action, url })} />
+          <Draft value={action.url} placeholder={t("https://example.com")} onCommit={(url) => onChange({ ...action, url })} />
           <label className="check">
-            <input type="checkbox" checked={action.new_window} onChange={(e) => onChange({ ...action, new_window: e.target.checked })} /> In una finestra nuova
+            <input type="checkbox" checked={action.new_window} onChange={(e) => onChange({ ...action, new_window: e.target.checked })} /> {t("In a new window")}
           </label>
         </>
       );
     case "text":
       return (
         <>
-          <Draft multiline value={action.text} placeholder="Il testo da scrivere" onCommit={(text) => onChange({ ...action, text })} />
+          <Draft multiline value={action.text} placeholder={t("The text to type")} onCommit={(text) => onChange({ ...action, text })} />
           <label className="check">
-            <input type="checkbox" checked={!!action.paste} onChange={(e) => onChange({ ...action, paste: e.target.checked })} /> Incolla invece di digitare
+            <input type="checkbox" checked={!!action.paste} onChange={(e) => onChange({ ...action, paste: e.target.checked })} /> {t("Paste instead of typing")}
           </label>
           <Enter checked={action.enter} onChange={(enter) => onChange({ ...action, enter })} />
         </>
@@ -265,25 +265,25 @@ function Settings({ action, screen, onChange, onAssign, bare, folders, app, only
       if (action.op === "move")
         return (
           <div className="row">
-            <NumberField label="Orizzontale" value={action.x} min={-5000} max={5000} onChange={(x) => onChange({ ...action, x })} />
-            <NumberField label="Verticale" value={action.y} min={-5000} max={5000} onChange={(y) => onChange({ ...action, y })} />
-            <small className="muted">punti dalla posizione attuale; negativo = a sinistra / in alto</small>
+            <NumberField label={t("Horizontal")} value={action.x} min={-5000} max={5000} onChange={(x) => onChange({ ...action, x })} />
+            <NumberField label={t("Vertical")} value={action.y} min={-5000} max={5000} onChange={(y) => onChange({ ...action, y })} />
+            <small className="muted">{t("points from the current position; negative = left / up")}</small>
           </div>
         );
       if (action.op === "wheel_up" || action.op === "wheel_down")
-        return <NumberField label="Scatti" value={action.amount} min={1} max={100} onChange={(amount) => onChange({ ...action, amount })} />;
-      return <small className="muted">Preme dove si trova il puntatore, in qualunque programma.</small>;
+        return <NumberField label={t("Notches")} value={action.amount} min={1} max={100} onChange={(amount) => onChange({ ...action, amount })} />;
+      return <small className="muted">{t("Presses where the pointer is, in any program.")}</small>;
     case "window":
-      if (action.front) return <small className="muted">Agisce sul programma che hai davanti in quel momento.</small>;
+      if (action.front) return <small className="muted">{t("Acts on the program you have in front at that moment.")}</small>;
       return app ? (
-        <small className="muted">Agisce sulla finestra di {app}, l'app che apre questo controllo.</small>
+        <small className="muted">{t("Acts on the window of {0}, the app this control opens.", app)}</small>
       ) : (
-        <small className="error">Questo controllo non apre un'app, quindi non fa niente: metti «Apri app» su un suo gesto, o scegli una voce di «Finestra in primo piano».</small>
+        <small className="error">{t("This control does not open an app, so it does nothing: put “Open app” on one of its gestures, or pick an entry of “Foreground window”.")}</small>
       );
     case "open_app":
       return <AppChooser path={action.path} name={action.name} onChange={onChange} onAssign={onAssign} folders />;
     case "microphone":
-      return <small className="muted">Silenzia il microfono predefinito di Windows; mentre è muto il tasto diventa rosso con la scritta «Muto».</small>;
+      return <small className="muted">{t("Mutes the Windows default microphone; while it is muted the key turns red and says “Muted”.")}</small>;
     case "switch_audio_output":
       return <Outputs action={action} onChange={onChange} />;
     case "play_sound":
@@ -322,45 +322,45 @@ function Flow({ action, screen, onChange, folders, app }: { action: Extract<Acti
       <ol>
         {steps.map((step, i) => (
           <li key={`${i}-${step.type}`} className="movable" {...order.item(i)}>
-            <div className="step-bar" title="Trascina per spostare il passaggio">
+            <div className="step-bar" title={t("Drag to move the step")}>
               <b>
                 <Icon name="grip" />
-                Passaggio {i + 1}
+                {t("Step {0}", i + 1)}
               </b>
-              <button type="button" data-nodrag aria-label={`Togli il passaggio ${i + 1}`} title="Togli" onClick={() => save(steps.filter((_, j) => j !== i))}>
+              <button type="button" data-nodrag aria-label={t("Remove step {0}", i + 1)} title={t("Remove")} onClick={() => save(steps.filter((_, j) => j !== i))}>
                 <Icon name="x" />
               </button>
             </div>
             <div data-nodrag>
               {step.type === "wait" ? (
-                <Select aria-label={`Attesa del passaggio ${i + 1}`} value={step.ms} onChange={(e) => set(i, { type: "wait", ms: Number(e.target.value) })}>
+                <Select aria-label={t("Wait of step {0}", i + 1)} value={step.ms} onChange={(e) => set(i, { type: "wait", ms: Number(e.target.value) })}>
                   {[...new Set([...WAITS, step.ms])].sort((a, b) => a - b).map((ms) => (
                     <option key={ms} value={ms}>
-                      Aspetta {(ms / 1000).toLocaleString("it-IT")} {ms === 1000 ? "secondo" : "secondi"}
+                      {ms === 1000 ? t("Wait 1 second") : t("Wait {0} seconds", (ms / 1000).toLocaleString(locale()))}
                     </option>
                   ))}
                 </Select>
               ) : (
-                <ActionPicker nested step label={`Passaggio ${i + 1}`} action={step} screen={screen} onChange={(n) => set(i, n)} folders={folders} app={app} />
+                <ActionPicker nested step label={t("Step {0}", i + 1)} action={step} screen={screen} onChange={(n) => set(i, n)} folders={folders} app={app} />
               )}
             </div>
           </li>
         ))}
       </ol>
       <DropZone into={next} className="libhint">
-        Trascina qui il prossimo passaggio
+        {t("Drag the next step here")}
       </DropZone>
       <div className="flow-add">
         <button type="button" className="btn" disabled={steps.length >= MAX_STEPS} onClick={() => save([...steps, { type: "wait", ms: 1000 }])}>
           <Icon name="plus" />
-          Attesa
+          {t("Wait")}
         </button>
         <button type="button" className="btn" disabled={!steps.length} onClick={() => void send({ type: "try_flow", steps })}>
           <Icon name="play" />
-          Prova
+          {t("Try")}
         </button>
       </div>
-      {!steps.length && <small className="muted">I passaggi partono uno dopo l'altro. Se uno non riesce, il flusso si ferma lì.</small>}
+      {!steps.length && <small className="muted">{t("The steps run one after another. If one fails, the flow stops there.")}</small>}
     </div>
   );
 }
@@ -378,34 +378,33 @@ function Toggle({ action, screen, onChange, folders, app }: { action: Extract<Ac
       <details className="hint">
         <summary>
           <Icon name="info" />
-          Come funziona un interruttore
+          {t("How a toggle works")}
         </summary>
         <p>
-          Un tasto con due stati: premendolo si accende, ripremendolo si spegne. Per esempio con OBS: da spento Ctrl+F9 avvia la registrazione e il tasto diventa rosso con «REC», da acceso Ctrl+F10 la ferma. Se fermi la
-          registrazione da OBS, il tasto resta acceso: premilo per rimetterlo in pari.
+          {t("A key with two states: press it and it turns on, press it again and it turns off. With OBS for example: when off, Ctrl+F9 starts recording and the key turns red with “REC”; when on, Ctrl+F10 stops it. If you stop the recording from OBS the key stays on: press it to bring it back in step.")}
         </p>
       </details>
-      <ActionPicker nested label="Premendo da spento" action={action.turn_on} screen={screen} onChange={part("turn_on")} folders={folders} app={app} />
-      <ActionPicker nested label="Premendo da acceso" action={action.turn_off} screen={screen} onChange={part("turn_off")} folders={folders} app={app} />
+      <ActionPicker nested label={t("Pressing while off")} action={action.turn_on} screen={screen} onChange={part("turn_on")} folders={folders} app={app} />
+      <ActionPicker nested label={t("Pressing while on")} action={action.turn_off} screen={screen} onChange={part("turn_off")} folders={folders} app={app} />
       <div className="field">
-        <span>Titolo da acceso</span>
-        <Draft value={action.title} placeholder="Come da spento" maxLength={40} onCommit={(title) => onChange({ ...action, title })} />
+        <span>{t("Title when on")}</span>
+        <Draft value={action.title} placeholder={t("As when off")} maxLength={40} onCommit={(title) => onChange({ ...action, title })} />
       </div>
       <div className="field">
-        <span>Colore da acceso</span>
+        <span>{t("Colour when on")}</span>
         <div className="swatches">
           <button type="button" className={`auto${action.color ? "" : " on"}`} aria-pressed={!action.color} onClick={() => onChange({ ...action, color: null })}>
-            Come da spento
+            {t("As when off")}
           </button>
           {COLORS.map((color) => (
-            <button key={color} type="button" className={action.color?.toUpperCase() === color ? "on" : ""} style={{ background: color }} aria-label={`Colore ${color}`} onClick={() => onChange({ ...action, color })} />
+            <button key={color} type="button" className={action.color?.toUpperCase() === color ? "on" : ""} style={{ background: color }} aria-label={t("Colour {0}", color)} onClick={() => onChange({ ...action, color })} />
           ))}
           <ColorPicker value={shown} logo={null} custom={!!action.color && !COLORS.includes(action.color.toUpperCase())} onChange={(color) => onChange({ ...action, color })} />
         </div>
       </div>
       <div className="field">
-        <span>Icona da acceso</span>
-        <IconGrid icons={icons} chosen={action.icon ?? null} none="=" onNone={() => onChange({ ...action, icon: null })} onPick={(name) => onChange({ ...action, icon: name })} group="Icona da acceso" />
+        <span>{t("Icon when on")}</span>
+        <IconGrid icons={icons} chosen={action.icon ?? null} none="=" onNone={() => onChange({ ...action, icon: null })} onPick={(name) => onChange({ ...action, icon: name })} group={t("Icon when on")} />
       </div>
     </div>
   );
@@ -413,7 +412,7 @@ function Toggle({ action, screen, onChange, folders, app }: { action: Extract<Ac
 
 function FilePath({ value, placeholder, extensions, onChange }: { value: string; placeholder: string; extensions?: string[]; onChange: (v: string) => void }) {
   const browse = async () => {
-    const chosen = await open({ multiple: false, filters: extensions ? [{ name: "Audio", extensions }] : undefined });
+    const chosen = await open({ multiple: false, filters: extensions ? [{ name: t("Audio"), extensions }] : undefined });
     if (typeof chosen === "string") onChange(chosen);
   };
   return (
@@ -421,7 +420,7 @@ function FilePath({ value, placeholder, extensions, onChange }: { value: string;
       <Draft value={value} placeholder={placeholder} onCommit={onChange} />
       <button type="button" className="btn" onClick={browse}>
         <Icon name="folder" />
-        Sfoglia
+        {t("Browse")}
       </button>
     </div>
   );
@@ -436,31 +435,31 @@ function Sound({ action, onChange }: { action: Extract<Action, { type: "play_sou
   const output = action.output ?? "";
   return (
     <>
-      <FilePath value={action.file} placeholder="File audio" extensions={["mp3", "wav", "m4a", "wma", "flac"]} onChange={(file) => onChange({ ...action, file })} />
+      <FilePath value={action.file} placeholder={t("Audio file")} extensions={["mp3", "wav", "m4a", "wma", "flac"]} onChange={(file) => onChange({ ...action, file })} />
       <label className="range">
-        Volume
+        {t("Volume")}
         <input type="range" min={0} max={100} step={5} value={action.volume} style={fill(action.volume, 0, 100)} onChange={(e) => onChange({ ...action, volume: Number(e.target.value) })} />
         <output>{action.volume}%</output>
       </label>
       <label className="named">
-        Esce da
+        {t("Plays on")}
         <Select value={output} onChange={(e) => onChange({ ...action, output: e.target.value })}>
-          <option value="">Uscita predefinita di Windows</option>
+          <option value="">{t("Windows default output")}</option>
           {list.map(([id, name]) => (
             <option key={id} value={id}>
               {name}
             </option>
           ))}
-          {output && !list.some(([id]) => id === output) && <option value={output}>Uscita non collegata (si usa la predefinita)</option>}
+          {output && !list.some(([id]) => id === output) && <option value={output}>{t("Output not connected (the default one is used)")}</option>}
         </Select>
       </label>
       <label className="check">
-        <input type="checkbox" checked={action.repeat} onChange={(e) => onChange({ ...action, repeat: e.target.checked })} /> Ripeti finché non lo fermi
+        <input type="checkbox" checked={action.repeat} onChange={(e) => onChange({ ...action, repeat: e.target.checked })} /> {t("Repeat until you stop it")}
       </label>
       <label className="check">
-        <input type="checkbox" checked={action.stop_again} onChange={(e) => onChange({ ...action, stop_again: e.target.checked })} /> Premendo di nuovo si ferma
+        <input type="checkbox" checked={action.stop_again} onChange={(e) => onChange({ ...action, stop_again: e.target.checked })} /> {t("Pressing again stops it")}
       </label>
-      {action.repeat && !action.stop_again && <small className="muted">Per fermarlo serve «Ferma i suoni».</small>}
+      {action.repeat && !action.stop_again && <small className="muted">{t("To stop it you need “Stop sounds”.")}</small>}
     </>
   );
 }
@@ -505,15 +504,15 @@ function Outputs({ action, onChange }: { action: Extract<Action, { type: "switch
             <input type="checkbox" checked={chosen.includes(id)} onChange={() => toggle(id)} />
             <span>
               {name}
-              {current && <small className="muted"> (in uso)</small>}
+              {current && <small className="muted"> {t("(in use)")}</small>}
             </span>
           </label>
-          <div className="icons" role="group" aria-label={`Icona per ${name}`}>
+          <div className="icons" role="group" aria-label={t("Icon for {0}", name)}>
             {OUTPUT_ICONS.map((icon) => (
               <button
                 key={icon}
                 type="button"
-                aria-label={`Icona ${icon}`}
+                aria-label={t("Icon {0}", icon)}
                 aria-pressed={(action.icons?.[id] ?? own) === icon}
                 className={(action.icons?.[id] ?? own) === icon ? "on" : ""}
                 onClick={() => pick(id, icon, own)}
@@ -526,8 +525,7 @@ function Outputs({ action, onChange }: { action: Extract<Action, { type: "switch
         </div>
       ))}
       <small className="muted">
-        {chosen.length ? "Alterna tra le uscite spuntate." : "Nessuna spuntata: alterna tra tutte quelle collegate."} Ogni pressione passa alla successiva. Il tasto mostra
-        l'icona dell'uscita in uso (se gli dai un'immagine tua, resta quella).
+        {chosen.length ? t("Switches between the ticked outputs.") : t("None ticked: switches between all the connected ones.")} {t("Each press moves to the next one. The key shows the icon of the output in use (if you give it your own picture, that stays).")}
       </small>
     </div>
   );
@@ -545,7 +543,7 @@ function NumberField({ label, value, min, max, onChange }: { label: string; valu
 function Enter({ checked, onChange }: { checked: boolean; onChange: (enter: boolean) => void }) {
   return (
     <label className="check">
-      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} /> Poi premi Invio
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} /> {t("Then press Enter")}
     </label>
   );
 }
@@ -569,9 +567,9 @@ function Password({ saved, onSave }: { saved: boolean; onSave: (secret: string) 
   if (!editing) {
     return (
       <div className="row">
-        <span className="saved-secret">Password salvata ••••••••</span>
+        <span className="saved-secret">{t("Password saved ••••••••")}</span>
         <button type="button" className="btn" onClick={() => setEditing(true)}>
-          Cambia
+          {t("Change")}
         </button>
       </div>
     );
@@ -580,17 +578,17 @@ function Password({ saved, onSave }: { saved: boolean; onSave: (secret: string) 
     <>
       <div className="row">
         <PasswordInput
-          aria-label="Password"
-          placeholder="La password da scrivere"
+          aria-label={t("Password")}
+          placeholder={t("The password to type")}
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && save()}
         />
         <button type="button" className="btn" disabled={!text} onClick={save}>
-          Salva
+          {t("Save")}
         </button>
       </div>
-      <small className="muted">Si salva cifrata da Windows e non si può rivedere, solo cambiare. Lascia questo computer solo in un file esportato con password.</small>
+      <small className="muted">{t("It is saved encrypted by Windows and cannot be shown again, only changed. It leaves this computer only inside a file exported with a password.")}</small>
       {error && <small className="error">{error}</small>}
     </>
   );
@@ -618,10 +616,10 @@ export function Hotkey({ keys, onChange, placeholder = "Ctrl + Shift + M" }: { k
       <div className="row">
         <Draft value={keys.join(" + ")} placeholder={placeholder} onCommit={(text) => onChange(text.split("+").map((k) => k.trim()).filter(Boolean))} />
         <button type="button" className="btn" onClick={() => setRecording(!recording)}>
-          {recording ? "Annulla" : "Registra"}
+          {recording ? t("Cancel") : t("Record")}
         </button>
       </div>
-      {recording && <small className="muted">Premi la combinazione. Quelle che Windows tiene per sé, scrivile a mano.</small>}
+      {recording && <small className="muted">{t("Press the combination. The ones Windows keeps for itself, type by hand.")}</small>}
     </>
   );
 }

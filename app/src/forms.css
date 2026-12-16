@@ -1714,6 +1714,23 @@ input[type="number"]::-webkit-outer-spin-button {
   justify-self: start;
   text-align: left;
 }
+/* «Rivedi la guida»: un pulsante largo quanto la scheda, con la sua icona */
+.menu-view .page.info .set-row > .ct:has(> .replay) {
+  justify-self: stretch;
+  margin-top: 8px;
+}
+.btn.replay {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 36px;
+}
+.btn.replay .ic {
+  width: 15px;
+  height: 15px;
+}
 @media (max-width: 1100px) {
   .menu-view .page.info {
     grid-template-columns: minmax(0, 1fr);

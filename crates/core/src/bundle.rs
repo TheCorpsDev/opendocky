@@ -3,6 +3,7 @@
 //! Le password salvate nei tasti sono cifrate da Windows e altrove non si rileggono. Per portarle con
 //! sé tutto il file si chiude con una password scelta esportando (versione 2); senza, restano fuori.
 
+use crate::lang::tr;
 use std::{
     collections::{BTreeMap, hash_map::DefaultHasher},
     fs,
@@ -159,36 +160,36 @@ pub fn parse(text: &str, password: Option<&str>) -> Result<Parsed, String> {
     if !is_locked(text) {
         return parse_open(text);
     }
-    let Some(password) = password else { return Err("il file è protetto: serve la sua password".into()) };
+    let Some(password) = password else { return Err(tr("il file è protetto: serve la sua password", "the file is protected: its password is needed").into()) };
     let file: Locked = serde_json::from_str(text).map_err(|e| e.to_string())?;
     if file.version != 2 {
-        return Err("il file è di una versione più nuova di OpenDocky".into());
+        return Err(tr("il file è di una versione più nuova di OpenDocky", "the file comes from a newer version of OpenDocky").into());
     }
     parse_open(&vault::open(&file.locked, password)?)
 }
 
 fn parse_open(text: &str) -> Result<Parsed, String> {
-    const NOT_OURS: &str = "non è un file di profili di OpenDocky";
+    let not_ours = || tr("non è un file di profili di OpenDocky", "this is not an OpenDocky profile file");
     if text.len() > MAX_FILE {
-        return Err("il file è troppo grande".into());
+        return Err(tr("il file è troppo grande", "the file is too large").into());
     }
-    let bundle: Bundle = serde_json::from_str(text).map_err(|_| NOT_OURS.to_string())?;
+    let bundle: Bundle = serde_json::from_str(text).map_err(|_| not_ours().to_string())?;
     if bundle.format != FORMAT {
-        return Err(NOT_OURS.into());
+        return Err(not_ours().into());
     }
     if bundle.version != 1 {
-        return Err("il file è di una versione più nuova di OpenDocky".into());
+        return Err(tr("il file è di una versione più nuova di OpenDocky", "the file comes from a newer version of OpenDocky").into());
     }
     if bundle.profiles.is_empty() {
-        return Err("il file non contiene profili".into());
+        return Err(tr("il file non contiene profili", "the file has no profiles").into());
     }
     // il nome nel file non conta: si salva con quello del contenuto, così non può uscire dalla cartella
     let mut names = BTreeMap::new();
     let mut images = Vec::new();
     for (name, data) in &bundle.images {
-        let png = STANDARD.decode(data).map_err(|_| NOT_OURS.to_string())?;
+        let png = STANDARD.decode(data).map_err(|_| not_ours().to_string())?;
         if png.len() > MAX_IMAGE || image::ImageReader::with_format(Cursor::new(&png), image::ImageFormat::Png).decode().is_err() {
-            return Err("il file contiene un'immagine non valida".into());
+            return Err(tr("il file contiene un'immagine non valida", "the file holds an invalid picture").into());
         }
         let mut hasher = DefaultHasher::new();
         hasher.write(&png);
@@ -246,8 +247,11 @@ pub fn status(here: &[Profile], incoming: &Profile) -> Status {
 
 /// Ci sono solo i profili di esempio, mai toccati: importando non si perde niente.
 pub fn untouched(here: &[Profile]) -> bool {
-    let example = crate::example::library().profiles;
-    here.len() == example.len() && example.iter().all(|p| status(here, p) == Status::Same)
+    // in tutte e due le lingue: cambiando lingua gli esempi restano quelli di prima
+    [false, true].into_iter().any(|english| {
+        let example = crate::example::library_in(english).profiles;
+        here.len() == example.len() && example.iter().all(|p| status(here, p) == Status::Same)
+    })
 }
 
 /// Svuota le password che qui non si rileggono (vengono da un altro PC o utente) e dice quante sono.
@@ -341,7 +345,7 @@ mod tests {
         assert!(is_locked(&locked) && !is_locked(&plain));
         assert!(!locked.contains("chiaro") && !locked.contains("c2VncmV0") && !locked.contains(&lib.profiles[0].name));
         assert!(parse(&locked, None).is_err());
-        assert_eq!(parse(&locked, Some("password sbaglia")).err(), Some(vault::WRONG_PASSWORD.into()));
+        assert_eq!(parse(&locked, Some("password sbaglia")).err(), Some(vault::wrong_password().into()));
         let mut back = parse(&locked, Some("password lunga")).unwrap().profiles;
         map_secrets(&mut back, seal).unwrap();
         assert_eq!(back[0].pages[0].keys[0], lib.profiles[0].pages[0].keys[0]);

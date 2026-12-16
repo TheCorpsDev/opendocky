@@ -3,11 +3,12 @@ import { fill } from "../fill";
 import type { Change, Control, Rotate, Screen } from "../types";
 import { ActionPicker, type FolderControls } from "./ActionPicker";
 import { VolumeApps } from "./AppChooser";
+import { t } from "../i18n";
 
 export type Tab = "actions" | "look";
 
-export const BUTTON_NAMES = ["Tasto tondo sinistro", "Tasto tondo centrale", "Tasto tondo destro"];
-export const KNOB_NAMES = ["Manopola grande", "Manopola piccola sinistra", "Manopola piccola destra"];
+export const BUTTON_NAMES = ["Left round button", "Middle round button", "Right round button"] as const;
+export const KNOB_NAMES = ["Large knob", "Small left knob", "Small right knob"] as const;
 export function RoundPreview({ control }: { control: Control }) {
   return (
     <span className="round-preview" style={{ background: control.color }}>
@@ -30,14 +31,14 @@ export function Rotation({ control, edit, screen, folders }: { control: Control;
     <div className="field block">
       {pair && (
         <>
-          <ActionPicker label="A sinistra" action={pair.left} screen={screen} only={TURNABLE} onChange={(left) => rotate({ ...pair, left })} folders={folders} />
-          <ActionPicker label="A destra" action={pair.right} screen={screen} only={TURNABLE} onChange={(right) => rotate({ ...pair, right })} folders={folders} />
+          <ActionPicker label={t("On the left")} action={pair.left} screen={screen} only={TURNABLE} onChange={(left) => rotate({ ...pair, left })} folders={folders} />
+          <ActionPicker label={t("On the right")} action={pair.right} screen={screen} only={TURNABLE} onChange={(right) => rotate({ ...pair, right })} folders={folders} />
         </>
       )}
       {control.rotate.type === "volume_app" && <VolumeApps apps={control.rotate.apps} titled={!!control.title} pictured={!!(control.image || control.icon_name)} edit={edit} />}
       {type !== "none" && !stepped && (
         <label className="range">
-          Passo
+          {t("Step")}
           <input type="range" min={1} max={20} value={control.step} style={fill(control.step, 1, 20)} onChange={(e) => edit({ field: "step", value: Number(e.target.value) })} />
           <output>{control.step}%</output>
         </label>
@@ -45,17 +46,17 @@ export function Rotation({ control, edit, screen, folders }: { control: Control;
       {type !== "none" && (!stepped || wheel) && (
         <label className="check">
           <input type="checkbox" checked={control.acceleration} onChange={(e) => edit({ field: "acceleration", value: e.target.checked })} />
-          Accelera se giri veloce
+          {t("Speed up when you turn fast")}
         </label>
       )}
       {control.rotate.type === "volume_app" && (
         <label className="check">
           <input type="checkbox" checked={control.popup} onChange={(e) => edit({ field: "popup", value: e.target.checked })} />
-          Mostra il popup del volume sullo schermo
+          {t("Show the volume popup on screen")}
         </label>
       )}
-      {control.rotate.type === "volume_app" && control.rotate.apps.length > 1 && <small className="muted">Vale la prima app dell'elenco che sta usando l'audio.</small>}
-      {type === "volume_master" && <small className="muted">Sul dispositivo si muove di 2 punti alla volta, come i tasti del volume di Windows.</small>}
+      {control.rotate.type === "volume_app" && control.rotate.apps.length > 1 && <small className="muted">{t("The first app in the list that is using audio counts.")}</small>}
+      {type === "volume_master" && <small className="muted">{t("On the device it moves 2 points at a time, like the Windows volume keys.")}</small>}
     </div>
   );
 }

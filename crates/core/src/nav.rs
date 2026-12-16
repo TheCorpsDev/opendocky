@@ -1,5 +1,7 @@
 //! Dove si trova il dispositivo (profilo, pagina, cartelle aperte) e cosa succede con un'azione.
 
+use crate::lang::tr;
+use crate::tf;
 use crate::{
     model::{Action, Button, Folder, Key, Knob, Overrides, Page, Profile, LCD_KEYS},
     store::Library,
@@ -100,8 +102,8 @@ impl Nav {
 
     /// Descrizione della posizione, per il log.
     pub fn place(&self, library: &Library) -> String {
-        let Some(profile) = self.current_profile(library) else { return "nessun profilo".into() };
-        let mut text = format!("{}, pagina {}/{}", profile.name, self.page + 1, profile.pages.len());
+        let Some(profile) = self.current_profile(library) else { return tr("nessun profilo", "no profile").into() };
+        let mut text = tf!("{}, pagina {}/{}", "{}, page {}/{}", profile.name, self.page + 1, profile.pages.len());
         for id in &self.folders {
             if let Some(folder) = profile.folders.get(id) {
                 text.push_str(" › ");
@@ -113,10 +115,10 @@ impl Nav {
 
     /// Dove si è arrivati, detto per gli eventi della finestra.
     pub fn announce(&self, library: &Library) -> String {
-        let Some(profile) = self.current_profile(library) else { return "Nessun profilo".into() };
+        let Some(profile) = self.current_profile(library) else { return tr("Nessun profilo", "No profile").into() };
         match self.folders.last().and_then(|id| profile.folders.get(id)) {
-            Some(folder) => format!("Aperta la cartella «{}»", folder.name),
-            None => format!("Profilo «{}», pagina «{}» di {}", profile.name, self.page + 1, profile.pages.len()),
+            Some(folder) => tf!("Aperta la cartella «{}»", "Opened the folder «{}»", folder.name),
+            None => tf!("Profilo «{}», pagina «{}» di {}", "Profile «{}», page «{}» of {}", profile.name, self.page + 1, profile.pages.len()),
         }
     }
 

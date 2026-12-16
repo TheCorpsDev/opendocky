@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useState } from "react";
 
 import { send } from "../commands";
+import { t } from "../i18n";
 
 /** Indirizzo e chiave di Orbital. La chiave si cifra subito e la finestra non la rivede più. */
 export function OrbitalSettings({ url, connected }: { url: string; connected: boolean }) {
@@ -24,8 +25,8 @@ export function OrbitalSettings({ url, connected }: { url: string; connected: bo
     }
   };
   const test = () => {
-    setMessage("Provo il collegamento");
-    invoke("orbital_check").then(() => setMessage("Orbital risponde."), fail);
+    setMessage(t("Trying the connection"));
+    invoke("orbital_check").then(() => setMessage(t("Orbital answers.")), fail);
   };
   const forget = () => {
     setAddress("");
@@ -37,16 +38,16 @@ export function OrbitalSettings({ url, connected }: { url: string; connected: bo
   return (
     <div className="plugin-form">
       <label className="field">
-        <span>Indirizzo</span>
-        <input value={address} placeholder="https://orbital.esempio.it" onChange={(e) => setAddress(e.target.value)} />
+        <span>{t("Address")}</span>
+        <input value={address} placeholder={t("https://orbital.example.com")} onChange={(e) => setAddress(e.target.value)} />
       </label>
       <label className="field">
-        <span>Chiave</span>
+        <span>{t("Key")}</span>
         <input
           type="password"
           value={connected && !editing ? "••••••••••••••••" : key}
           autoComplete="off"
-          placeholder={connected ? "Scrivi la nuova chiave" : "La chiave di Orbital"}
+          placeholder={connected ? t("Type the new key") : t("The Orbital key")}
           onFocus={() => setEditing(true)}
           onBlur={() => !key && setEditing(false)}
           onChange={(e) => setKey(e.target.value)}
@@ -54,18 +55,18 @@ export function OrbitalSettings({ url, connected }: { url: string; connected: bo
       </label>
       <div className="row">
         <button type="button" className="btn" disabled={!address.trim()} onClick={() => void save()}>
-          Salva
+          {t("Save")}
         </button>
         <button type="button" className="btn" disabled={!connected} onClick={test}>
-          Prova collegamento
+          {t("Test connection")}
         </button>
         <button type="button" className="btn" disabled={!url} onClick={forget}>
-          Scollega
+          {t("Disconnect")}
         </button>
       </div>
       {message && <p className="note">{message}</p>}
       <p className="note">
-        {connected ? "Collegato. " : ""}La chiave si crea in Orbital, «Impostazioni» e poi «Agenti», in sola lettura. Qui resta cifrata; cambiando indirizzo va rimessa.
+        {connected ? t("Connected. ") : ""}{t("The key is created in Orbital, “Settings” then “Agents”, read-only. It stays encrypted here; if you change the address it has to be typed again.")}
       </p>
     </div>
   );
