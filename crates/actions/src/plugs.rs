@@ -129,7 +129,7 @@ impl Handler {
     /// rifare la richiesta non inverte due volte.
     async fn talk(&self, job: Job, target: &mut Option<bool>) -> Result<PlugState, Error> {
         let (mut on, _) = self.info().await?;
-        let mut watts = None;
+        let mut milliwatts = None;
         match job {
             Job::Switch(op) => {
                 let wanted = *target.get_or_insert(match op {
@@ -140,16 +140,18 @@ impl Handler {
                 self.switch(wanted).await?;
                 on = wanted;
             }
-            Job::Read { watts: true } if on => watts = self.watts().await,
+            Job::Read { watts: true } if on => milliwatts = self.milliwatts().await,
             Job::Read { .. } => {}
         }
-        Ok(PlugState { on, watts })
+        Ok(PlugState { on, milliwatts })
     }
 
-    async fn watts(&self) -> Option<u64> {
-        match self {
-            Handler::Plain(_) => None,
-            Handler::Metered(plug) => plug.get_current_power().await.ok().map(|power| power.current_power),
+    /// Il consumo in millesimi di watt. La lettura in watt interi serve solo se l'altra manca.
+    async fn milliwatts(&self) -> Option<u64> {
+        let Handler::Metered(plug) = self else { return None };
+        match plug.get_energy_usage().await.ok().and_then(|usage| usage.current_power) {
+            Some(milliwatts) => Some(milliwatts),
+            None => plug.get_current_power().await.ok().map(|power| power.current_power * 1000),
         }
     }
 }

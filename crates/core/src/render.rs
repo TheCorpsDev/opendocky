@@ -793,8 +793,8 @@ fn tapo_face(reading: Option<&tapo::Reading>, plug: &str, name: &str, symbol: &s
     let (fill, symbol, opacity, top, bottom, bright) = match reading {
         _ if plug.is_empty() => ("#1E2230", symbol, 0.55, "Tapo".to_string(), tr("scegli presa", "choose a plug").to_string(), false),
         Some(Ok(state)) => {
-            let shown = match state.watts.filter(|_| watts && state.on) {
-                Some(watts) => format!("{watts} W"),
+            let shown = match state.milliwatts.filter(|_| watts && state.on) {
+                Some(milliwatts) => tapo::power_text(milliwatts),
                 None if state.on => tr("Accesa", "On").to_string(),
                 None => tr("Spenta", "Off").to_string(),
             };

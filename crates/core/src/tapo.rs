@@ -28,8 +28,9 @@ pub enum TapoOp {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PlugState {
     pub on: bool,
-    /// Consumo del momento, solo per le prese che lo misurano e se un tasto lo chiede.
-    pub watts: Option<u64>,
+    /// Consumo del momento in millesimi di watt, solo per le prese che lo misurano e se un tasto lo
+    /// chiede.
+    pub milliwatts: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -42,6 +43,18 @@ pub enum Problem {
 }
 
 pub type Reading = Result<PlugState, Problem>;
+
+/// Il consumo da scrivere sul tasto. Sotto i 10 W con un decimale: un caricatore a vuoto non è «0 W».
+pub fn power_text(milliwatts: u64) -> String {
+    if milliwatts == 0 || milliwatts >= 9_950 {
+        format!("{} W", (milliwatts + 500) / 1000)
+    } else {
+        let tenths = (milliwatts + 50) / 100;
+        // meno di un decimo di watt si scrive come il minimo leggibile, non come zero
+        let tenths = tenths.max(1);
+        format!("{}{}{} W", tenths / 10, crate::lang::tr(",", "."), tenths % 10)
+    }
+}
 
 /// I modelli che misurano il consumo.
 pub fn measures_power(model: &str) -> bool {
@@ -57,6 +70,12 @@ pub fn supported(model: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn small_loads_keep_a_decimal() {
+        let shown = |mw| power_text(mw).replace('.', ",");
+        assert_eq!([0, 30, 400, 2_345, 9_949, 9_950, 12_400, 617_600].map(shown), ["0 W", "0,1 W", "0,4 W", "2,3 W", "9,9 W", "10 W", "12 W", "618 W"]);
+    }
 
     #[test]
     fn knows_which_plugs_it_drives_and_which_measure() {
