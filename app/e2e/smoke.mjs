@@ -13,7 +13,7 @@ const key = { kind: "key", index: 0 };
 let exported;
 
 try {
-  await withApp(async ({ invoke, screen, command, see, click, shown, run }) => {
+  await withApp(async ({ invoke, screen, command, see, click, shown, run, call }) => {
     let now = await screen();
     assert.deepEqual([now.keys.length, now.buttons.length, now.knobs.length], [6, 3, 3]);
     assert.ok(now.keys[0].image.startsWith("data:image/png;base64,"), "i tasti sono disegnati");
@@ -115,6 +115,18 @@ try {
     await click(".side-handle");
     await until("la colonna aperta", () => run("document.querySelector('.side-handle') === null"));
     step("colonna delle azioni aperta e ridotta");
+
+    // trascinando una scheda, la sua copia segue il puntatore; rilasciata nel vuoto non cambia niente
+    await sleep(600);
+    const card = await run("(() => { const r = document.querySelector('aside .item').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()");
+    const mouse = (type, x, y) => call("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1 });
+    await mouse("mousePressed", card.x, card.y);
+    await mouse("mouseMoved", card.x - 120, card.y + 60);
+    await mouse("mouseMoved", card.x - 200, card.y + 90);
+    const floating = await until("la copia della scheda", () => run("(() => { const g = document.querySelector('.item.ghost'); if (!g) return null; const r = g.getBoundingClientRect(); return { left: r.left, top: r.top }; })()"));
+    assert.ok(Math.abs(floating.left - (card.x - 200)) < 150 && Math.abs(floating.top - (card.y + 90)) < 100, `la copia è lontana dal puntatore: ${JSON.stringify(floating)}`);
+    await mouse("mouseReleased", card.x - 200, card.y + 90);
+    step("la scheda trascinata segue il puntatore");
 
     // sfondo a tinta unita: il colore si salva e i tasti liberi lo prendono
     await command({ type: "set_wall", at: now.location, wall: "color:#1E5BD8" });
