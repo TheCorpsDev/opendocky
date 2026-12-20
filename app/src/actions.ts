@@ -214,6 +214,7 @@ export const CATALOGUE: Group[] = [
       { type: "open_settings", page: "display", label: "Screen", icon: "monitor", color: BLUE },
       { type: "open_settings", page: "sound", label: "Audio", icon: "wave", color: BLUE },
       { type: "open_mixer", label: "Volume mixer", desc: "The volume of each app", icon: "mixer", color: BLUE },
+      { type: "open_task_manager", label: "Task Manager", desc: "Opens Windows Task Manager; if it is already open it comes to the front", icon: "list", color: BLUE },
       { type: "open_settings", page: "bluetooth", label: "Bluetooth and devices", icon: "bluetooth", color: BLUE },
       { type: "open_settings", page: "network", label: "Network and Internet", icon: "wifi", color: BLUE },
       { type: "open_settings", page: "personalization", label: "Personalisation", icon: "brush", color: BLUE },

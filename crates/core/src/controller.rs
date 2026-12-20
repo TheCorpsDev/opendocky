@@ -1500,6 +1500,7 @@ impl Controller {
                 | Action::WebRequest { .. }
                 | Action::NowPlaying { .. }
                 | Action::OpenMixer
+                | Action::OpenTaskManager
                 | Action::OpenSettings { .. }
                 | Action::Spotify { .. }
                 | Action::Media { .. } => {

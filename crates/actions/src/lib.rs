@@ -370,6 +370,7 @@ pub fn execute(action: &Action) -> Result<(), String> {
         }
         // la pagina «Mixer volume» delle Impostazioni
         Action::OpenMixer => system::open("ms-settings:apps-volume"),
+        Action::OpenTaskManager => system::open_app("taskmgr.exe"),
         Action::Spotify { op: spotify::Op::Like, .. } => system::spotify_like(),
         Action::Spotify { op: spotify::Op::Playlists, .. } => system::spotify_playlists(),
         Action::Spotify { op: spotify::Op::Open, link } => {
