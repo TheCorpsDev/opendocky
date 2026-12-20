@@ -1496,7 +1496,6 @@ impl Controller {
                 | Action::StopSounds
                 | Action::SwitchAudioOutput { .. }
                 | Action::Microphone
-                | Action::PcStatus { .. }
                 | Action::WebRequest { .. }
                 | Action::NowPlaying { .. }
                 | Action::OpenMixer

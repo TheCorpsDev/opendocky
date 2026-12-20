@@ -478,7 +478,7 @@ fn describe(profile: &Profile, action: &Action) -> String {
                 crate::pcstats::Metric::Disk => tr("il disco", "the disk"),
                 crate::pcstats::Metric::Network => tr("la rete", "the network"),
             };
-            tf!("Mostra {what}; premuto apre Gestione attività", "Shows {what}; pressed it opens Task Manager")
+            tf!("Mostra {what}", "Shows {what}")
         }
         Action::Microphone => tr("Muta o riattiva il microfono", "Mutes or unmutes the microphone").into(),
         Action::SwitchAudioOutput { outputs, .. } if outputs.is_empty() => tr("Passa alla prossima uscita audio", "Switches to the next audio output").into(),

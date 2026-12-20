@@ -377,7 +377,6 @@ pub fn execute(action: &Action) -> Result<(), String> {
             system::open(&spotify::uri(link).ok_or(tr("questo non è il link di una playlist, un album o un artista di Spotify", "this is not the link of a Spotify playlist, album or artist"))?)
         }
         Action::Microphone => system::toggle_microphone().map(drop),
-        Action::PcStatus { .. } => system::open_app("taskmgr.exe"),
         Action::WebRequest { url, .. } if opendocky_core::web::blank(url) => Err(tr("non è stato scritto nessun indirizzo", "no address has been written").into()),
         Action::WebRequest { method, url, body, auth } => {
             let reply = web::send_blocking(*method, url.clone(), body.clone(), auth.clone());
