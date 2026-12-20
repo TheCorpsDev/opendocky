@@ -293,6 +293,9 @@ mod system {
     pub fn microphone_muted() -> Option<bool> {
         None
     }
+    pub fn open_performance() -> Result<(), String> {
+        Err("si può solo su Windows".into())
+    }
     pub fn apps_open(_targets: &[String]) -> Vec<String> {
         Vec::new()
     }
@@ -371,6 +374,7 @@ pub fn execute(action: &Action) -> Result<(), String> {
         // la pagina «Mixer volume» delle Impostazioni
         Action::OpenMixer => system::open("ms-settings:apps-volume"),
         Action::OpenTaskManager => system::open_app("taskmgr.exe"),
+        Action::PcStatus { .. } => system::open_performance(),
         Action::Spotify { op: spotify::Op::Like, .. } => system::spotify_like(),
         Action::Spotify { op: spotify::Op::Playlists, .. } => system::spotify_playlists(),
         Action::Spotify { op: spotify::Op::Open, link } => {
