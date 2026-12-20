@@ -202,17 +202,17 @@ try {
     await until("la prima lettura sul tasto", async () => (await look(5)) !== pcBefore);
     const secret = await invoke("seal_secret", { plain: "Bearer chiave-di-prova" });
     await edit(3, { type: "server_status", url: `http://127.0.0.1:${port}/su`, auth: secret });
-    await until("la richiesta di controllo arrivata al server", () => requests.some((r) => r.url === "/su"));
+    await until("la richiesta di controllo arrivata al server", async () => requests.some((r) => r.url === "/su"));
     await sleep(1500);
     const online = await look(3);
     await edit(3, { type: "server_status", url: `http://127.0.0.1:${port}/giu`, auth: "" });
-    await until("il controllo dell'indirizzo che dà errore", () => requests.some((r) => r.url === "/giu"));
+    await until("il controllo dell'indirizzo che dà errore", async () => requests.some((r) => r.url === "/giu"));
     await sleep(1500);
     assert.notEqual(await look(3), online, "in linea e fuori linea si vedono diversi");
     assert.ok(requests.some((r) => r.url === "/su" && r.auth === "Bearer chiave-di-prova"), "l'intestazione arriva solo all'indirizzo del tasto");
     await edit(4, { type: "web_request", method: "post", url: `http://127.0.0.1:${port}/invia`, body: "{\"acceso\":true}", auth: "" });
     await command({ type: "press", target: { kind: "key", index: 4 } });
-    await until("la richiesta arrivata al server", () => requests.some((r) => r.url === "/invia" && r.method === "POST" && r.body === "{\"acceso\":true}"));
+    await until("la richiesta arrivata al server", async () => requests.some((r) => r.url === "/invia" && r.method === "POST" && r.body === "{\"acceso\":true}"));
     step("stato del PC, indirizzo in linea e fuori linea, richiesta web");
 
     const sealed = await invoke("seal_secret", { plain: "segreto-di-prova" });
