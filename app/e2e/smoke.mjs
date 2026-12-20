@@ -1,5 +1,5 @@
 // Prova l'app vera, compilata: la avvia senza dispositivo e con dati usa e getta, poi la guida dalla
-// porta di debug di WebView2. Solo Windows. Non preme mai un tasto: nessuna azione viene eseguita.
+// porta di debug di WebView2. Solo Windows. Preme solo i tasti che non toccano il PC (un timer).
 //
 // node app/e2e/smoke.mjs [percorso di opendocky-app.exe]
 // Si lancia a mano, da un terminale non di amministratore: non fa parte dei controlli su GitHub.
@@ -155,6 +155,28 @@ try {
     await command({ type: "set_tapo", email: "", password: null });
     await see("Tapo scollegato", (s) => !s.tapo_connected && !s.tapo_plugs.length);
     step("un tasto Tapo con una presa che non c'è");
+
+    // un timer: va avanti da solo, si ferma e si riprende; la pressione lunga che lo azzera è già al suo posto
+    now = await screen();
+    const timer = { kind: "key", index: 4 };
+    const action = { type: "timer", op: "toggle", mode: "countdown", minutes: 2, pause: 5 };
+    await command({ type: "edit", at: now.location, target: timer, change: { field: "action", value: { trigger: "tap", action } } });
+    await see("il tasto del timer", (s) => s.keys[4].press.type === "timer");
+    await see("la pressione lunga che lo azzera", (s) => s.keys[4].hold?.type === "timer" && s.keys[4].hold.op === "reset");
+    const picture = async () => (await screen()).keys[4].image;
+    const idle = await picture();
+    await command({ type: "press", target: timer });
+    await until("il tasto in corso", async () => (await picture()) !== idle);
+    const running = await picture();
+    await until("un secondo in meno", async () => (await picture()) !== running);
+    await command({ type: "press", target: timer });
+    await sleep(500);
+    const paused = await picture();
+    await sleep(2200);
+    assert.equal(await picture(), paused, "in pausa non scorre");
+    await command({ type: "press", target: timer });
+    await until("di nuovo in corso", async () => (await picture()) !== paused);
+    step("un timer parte, scorre, si ferma e riprende");
 
     const sealed = await invoke("seal_secret", { plain: "segreto-di-prova" });
     assert.ok(sealed && !sealed.includes("segreto-di-prova"), "la password è cifrata");

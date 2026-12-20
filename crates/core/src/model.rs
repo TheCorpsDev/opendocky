@@ -462,6 +462,22 @@ pub enum Action {
     },
     /// Un'attesa tra due passaggi di un flusso.
     Wait { ms: u32 },
+    /// Un timer sul tasto: conto alla rovescia o Pomodoro. Tocco: avvia, ferma o riprende.
+    Timer {
+        #[serde(default)]
+        op: crate::timer::Op,
+        #[serde(default)]
+        mode: crate::timer::Mode,
+        /// Minuti del conto alla rovescia, o del lavoro.
+        #[serde(default = "work_minutes")]
+        minutes: u16,
+        /// Minuti della pausa del Pomodoro.
+        #[serde(default = "pause_minutes")]
+        pause: u16,
+        /// Un file audio da suonare alla fine; vuoto = nessun suono.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        sound: String,
+    },
     /// Due azioni che si alternano a ogni pressione. Da spento il tasto ha il suo aspetto; da acceso
     /// quello scritto qui, dove manca qualcosa resta il suo.
     Toggle {
@@ -610,6 +626,14 @@ pub enum Action {
 
 fn full_volume() -> u8 {
     100
+}
+
+fn work_minutes() -> u16 {
+    25
+}
+
+fn pause_minutes() -> u16 {
+    5
 }
 
 #[cfg(test)]

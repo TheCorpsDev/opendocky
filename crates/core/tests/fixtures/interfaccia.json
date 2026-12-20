@@ -39,6 +39,14 @@
    "type": "clock"
   },
   {
+   "type": "timer",
+   "op": "reset",
+   "mode": "pomodoro",
+   "minutes": 25,
+   "pause": 5,
+   "sound": "C:\\sounds\\end.mp3"
+  },
+  {
    "type": "now_playing",
    "cover_only": true
   },
@@ -392,6 +400,20 @@
   },
   {
    "type": "clock"
+  },
+  {
+   "type": "timer",
+   "op": "toggle",
+   "mode": "countdown",
+   "minutes": 25,
+   "pause": 5
+  },
+  {
+   "type": "timer",
+   "op": "reset",
+   "mode": "countdown",
+   "minutes": 25,
+   "pause": 5
   },
   {
    "type": "switch_profile",

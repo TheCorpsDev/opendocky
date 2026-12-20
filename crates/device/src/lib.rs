@@ -56,18 +56,27 @@ impl Akp03 {
     /// Ogni immagine va alla sua dimensione (quadrata).
     pub async fn draw(&self, images: &[RgbImage]) -> Result<(), String> {
         for (index, img) in images.iter().enumerate() {
-            let format = ImageFormat {
-                mode: ImageMode::JPEG,
-                size: (img.width() as usize, img.height() as usize),
-                rotation: ImageRotation::Rot90,
-                mirror: ImageMirroring::None,
-            };
-            self.device
-                .set_button_image(index as u8, format, DynamicImage::ImageRgb8(img.clone()))
-                .await
-                .map_err(err)?;
+            self.send(index, img).await?;
         }
         self.device.flush().await.map_err(err)
+    }
+
+    /// Come `draw`, ma solo per i tasti dati: chi ridisegna ogni secondo (un timer) non rimanda gli altri.
+    pub async fn draw_some(&self, images: &[(usize, RgbImage)]) -> Result<(), String> {
+        for (index, img) in images {
+            self.send(*index, img).await?;
+        }
+        self.device.flush().await.map_err(err)
+    }
+
+    async fn send(&self, index: usize, img: &RgbImage) -> Result<(), String> {
+        let format = ImageFormat {
+            mode: ImageMode::JPEG,
+            size: (img.width() as usize, img.height() as usize),
+            rotation: ImageRotation::Rot90,
+            mirror: ImageMirroring::None,
+        };
+        self.device.set_button_image(index as u8, format, DynamicImage::ImageRgb8(img.clone())).await.map_err(err)
     }
 
     /// Il firmware, senza questo segnale periodico, torna al suo simbolo.

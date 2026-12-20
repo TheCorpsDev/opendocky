@@ -646,7 +646,7 @@ fn deep(action: &mut Action, visit: &mut impl FnMut(&mut Action)) {
 
 /// Un'azione dentro un interruttore: niente cartelle, indicatori o altri interruttori.
 fn check_branch(profile: &Profile, action: &Action) -> Result<(), String> {
-    if matches!(action, Action::Toggle { .. } | Action::OpenFolder { .. } | Action::PageIndicator | Action::Clock | Action::NowPlaying { .. } | Action::Orbital { .. } | Action::Claude) {
+    if matches!(action, Action::Toggle { .. } | Action::OpenFolder { .. } | Action::PageIndicator | Action::Clock | Action::Timer { .. } | Action::NowPlaying { .. } | Action::Orbital { .. } | Action::Claude) {
         return Err(tr("quest'azione non può stare dentro un'altra", "this action cannot go inside another one").into());
     }
     check_action(profile, action)
@@ -688,6 +688,20 @@ fn first_app(before: &Action, after: &Action) -> bool {
     chosen(after) && !matches!(before, Action::OpenApp { path, .. } if !path.trim().is_empty())
 }
 
+/// Il primo timer su un tasto si porta dietro la pressione lunga che lo azzera, ben visibile nel menu e
+/// cambiabile; se il timer se ne va, se ne va anche quella.
+fn timer_hold(hold: &mut Option<Action>, before: &Action, after: &Action) {
+    let reset = |action: &Action| matches!(action, Action::Timer { op: crate::timer::Op::Reset, .. });
+    match (before, after) {
+        (Action::Timer { .. }, Action::Timer { .. }) => {}
+        (_, Action::Timer { op: crate::timer::Op::Toggle, mode, minutes, pause, sound }) if hold.is_none() => {
+            *hold = Some(Action::Timer { op: crate::timer::Op::Reset, mode: *mode, minutes: *minutes, pause: *pause, sound: sound.clone() });
+        }
+        (Action::Timer { .. }, _) if hold.as_ref().is_some_and(reset) => *hold = None,
+        _ => {}
+    }
+}
+
 fn window_action(op: WindowOp) -> Action {
     Action::Window { op, path: String::new(), name: String::new(), front: false }
 }
@@ -727,6 +741,7 @@ fn key(profile: &mut Profile, at: &Location, index: usize, change: &Change) -> R
                     new.double.get_or_insert(window_action(WindowOp::Minimize));
                     new.hold.get_or_insert(window_action(WindowOp::Close));
                 }
+                timer_hold(&mut new.hold, &new.action, action);
                 new.action = action.clone();
             }
             Gesture::Hold => new.hold = optional(action),
@@ -937,6 +952,10 @@ fn check_action(profile: &Profile, action: &Action) -> Result<(), String> {
         Action::Mouse { amount, x, y, .. } => (-100..=100).contains(amount) && x.abs() <= 5000 && y.abs() <= 5000,
         Action::Hotkey { keys } => keys.len() <= 8 && keys.iter().all(|k| k.len() <= 20),
         Action::Media { key } => MEDIA_KEYS.contains(&key.as_str()),
+        Action::Timer { minutes, pause, sound, .. } => {
+            let range = 1..=crate::timer::MAX_MINUTES;
+            range.contains(minutes) && range.contains(pause) && sound.len() <= 1000
+        }
         _ => true,
     };
     ok.then_some(()).ok_or_else(|| tr("valore dell'azione non valido", "invalid action value").into())
@@ -966,6 +985,7 @@ fn burst(change: &Change) -> Option<(&'static str, u8)> {
                 Action::OpenApp { .. } => 3,
                 Action::PlaySound { .. } => 4,
                 Action::Hotkey { .. } => 5,
+                Action::Timer { .. } => 7,
                 _ => return None,
             };
             let field = match trigger {
