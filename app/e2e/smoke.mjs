@@ -200,6 +200,11 @@ try {
     await edit(5, { type: "pc_status", metric: "ram" });
     await see("il tasto dello stato del PC", (s) => s.keys[5].press.type === "pc_status");
     await until("la prima lettura sul tasto", async () => (await look(5)) !== pcBefore);
+    // l'indirizzo appena messo dalla scheda ("https://") non si rifiuta: il tasto resta e dice cosa manca
+    await edit(2, { type: "server_status", url: "https://" });
+    await see("il tasto di stato ancora senza indirizzo", (s) => s.keys[2].press.type === "server_status");
+    await edit(2, { type: "web_request", method: "get", url: "https://" });
+    await see("la richiesta web ancora senza indirizzo", (s) => s.keys[2].press.type === "web_request");
     const secret = await invoke("seal_secret", { plain: "Bearer chiave-di-prova" });
     await edit(3, { type: "server_status", url: `http://127.0.0.1:${port}/su`, auth: secret });
     await until("la richiesta di controllo arrivata al server", async () => requests.some((r) => r.url === "/su"));
