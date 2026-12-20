@@ -375,7 +375,7 @@ function Settings({ action, screen, onChange, onAssign, bare, folders, app, only
             value={action.metric}
             onChange={(metric) => onChange({ ...action, metric })}
           />
-          <p className="note">{t("Turns yellow above 70% and red above 90%. The disk is the one Windows is on. Pressing the key opens Task Manager.")}</p>
+          <p className="note">{t("Turns yellow above 70% and red above 90%. The disk is the one Windows is on, and the value is its activity, as in Task Manager. Pressing the key opens Task Manager.")}</p>
         </>
       );
     case "timer":

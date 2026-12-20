@@ -147,7 +147,7 @@ export const CATALOGUE: Group[] = [
     entries: [
       { type: "pc_status", op: "cpu", label: "CPU", desc: "Processor load on the key; yellow above 70%, red above 90%. Pressed it opens Task Manager", icon: "cpu", color: "#14171D", lcd: true },
       { type: "pc_status", op: "ram", label: "RAM", desc: "Memory in use on the key; yellow above 70%, red above 90%. Pressed it opens Task Manager", icon: "memory", color: "#14171D", lcd: true },
-      { type: "pc_status", op: "disk", label: "Disk", desc: "How full the disk Windows is on is; yellow above 70%, red above 90%. Pressed it opens Task Manager", icon: "disk", color: "#14171D", lcd: true },
+      { type: "pc_status", op: "disk", label: "Disk", desc: "How busy the disk Windows is on is, like Task Manager; yellow above 70%, red above 90%. Pressed it opens Task Manager", icon: "disk", color: "#14171D", lcd: true },
       { type: "pc_status", op: "network", label: "Network", desc: "Download and upload speed on the key. Pressed it opens Task Manager", icon: "network", color: "#14171D", lcd: true },
     ],
   },

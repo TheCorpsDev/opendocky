@@ -368,6 +368,8 @@ struct Before {
     cpu: (u64, u64),
     /// Byte ricevuti e inviati.
     net: (u64, u64),
+    /// Tempo di inattività e istante della lettura del disco, in unità da 100 ns.
+    disk: Option<(i64, i64)>,
 }
 
 /// Com'è il computer: processore (dall'ultima lettura), memoria, disco di sistema e velocità di rete.
@@ -378,20 +380,27 @@ pub fn pc_stats() -> Option<opendocky_core::pcstats::Stats> {
 
     let cpu = cpu_times()?;
     let net = network_bytes();
+    let disk = disk_times();
     let mut before = BEFORE.lock().unwrap_or_else(|e| e.into_inner());
     let now = std::time::Instant::now();
-    let (mut busy, mut down, mut up) = (0u8, 0u64, 0u64);
+    let (mut busy, mut down, mut up, mut active) = (0u8, 0u64, 0u64, 0u8);
     if let Some(prev) = before.as_ref() {
         let (idle, total) = (cpu.0.saturating_sub(prev.cpu.0), cpu.1.saturating_sub(prev.cpu.1));
         if total > 0 {
             busy = (100 - (idle * 100 / total).min(100)) as u8;
         }
+        if let (Some(before), Some(now)) = (prev.disk, disk) {
+            let (idle, total) = (now.0 - before.0, now.1 - before.1);
+            if total > 0 {
+                active = (100 - (idle * 100 / total).clamp(0, 100)) as u8;
+            }
+        }
         let seconds = now.duration_since(prev.at).as_secs_f64().max(0.001);
         down = (net.0.saturating_sub(prev.net.0) as f64 / seconds) as u64;
         up = (net.1.saturating_sub(prev.net.1) as f64 / seconds) as u64;
     }
-    *before = Some(Before { at: now, cpu, net });
-    Some(opendocky_core::pcstats::Stats { cpu: busy, ram: memory_load(), disk: disk_load(), down, up })
+    *before = Some(Before { at: now, cpu, net, disk });
+    Some(opendocky_core::pcstats::Stats { cpu: busy, ram: memory_load(), disk: active, down, up })
 }
 
 fn ticks(time: windows::Win32::Foundation::FILETIME) -> u64 {
@@ -415,16 +424,29 @@ fn memory_load() -> u8 {
     }
 }
 
-/// Quanto è pieno il disco di Windows.
-fn disk_load() -> u8 {
-    use windows::{Win32::Storage::FileSystem::GetDiskFreeSpaceExW, core::HSTRING};
+/// Quanto tempo il disco di Windows è rimasto inattivo e a che istante lo si è letto (unità da
+/// 100 ns): la differenza tra due letture dà «Tempo di attività», la percentuale di Gestione attività.
+fn disk_times() -> Option<(i64, i64)> {
+    use windows::Win32::{
+        Foundation::CloseHandle,
+        Storage::FileSystem::{CreateFileW, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING},
+        System::{
+            IO::DeviceIoControl,
+            Ioctl::{DISK_PERFORMANCE, IOCTL_DISK_PERFORMANCE},
+        },
+    };
     let drive = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into());
-    let (mut total, mut free) = (0u64, 0u64);
-    let path = HSTRING::from(format!("{drive}\\"));
-    if unsafe { GetDiskFreeSpaceExW(&path, None, Some(&mut total), Some(&mut free)) }.is_err() || total == 0 {
-        return 0;
-    }
-    (100 - (free * 100 / total).min(100)) as u8
+    let path = HSTRING::from(format!("\\\\.\\{drive}"));
+    // senza diritti di lettura: basta per chiedere i contatori e non serve essere amministratori
+    let handle = unsafe { CreateFileW(&path, 0, FILE_SHARE_READ | FILE_SHARE_WRITE, None, OPEN_EXISTING, FILE_FLAGS_AND_ATTRIBUTES(0), None) }.ok()?;
+    let mut counters = DISK_PERFORMANCE::default();
+    let mut returned = 0u32;
+    let done = unsafe {
+        DeviceIoControl(handle, IOCTL_DISK_PERFORMANCE, None, 0, Some(&mut counters as *mut _ as *mut _), size_of::<DISK_PERFORMANCE>() as u32, Some(&mut returned), None)
+    };
+    let _ = unsafe { CloseHandle(handle) };
+    done.ok()?;
+    Some((counters.IdleTime, counters.QueryTime))
 }
 
 /// Byte ricevuti e inviati dalle schede di rete fisiche che sono attive (Ethernet e Wi-Fi): quelle
@@ -677,7 +699,8 @@ mod stats_tests {
         std::thread::sleep(std::time::Duration::from_millis(400));
         let second = super::pc_stats().expect("a reading");
         assert!((1..=100).contains(&second.ram), "memory {second:?}");
-        assert!((1..=100).contains(&second.disk), "disk {second:?}");
+        assert!(second.disk <= 100, "disk {second:?}");
+        assert!(super::disk_times().is_some(), "the disk counters of the system drive can be read");
         assert!(second.cpu <= 100, "cpu {second:?}");
         assert_eq!(first.cpu, 0, "the first reading has nothing to compare with");
     }
