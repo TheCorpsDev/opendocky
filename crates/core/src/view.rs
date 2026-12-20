@@ -463,6 +463,7 @@ fn describe(profile: &Profile, action: &Action) -> String {
         Action::Microphone => tr("Muta o riattiva il microfono", "Mutes or unmutes the microphone").into(),
         Action::SwitchAudioOutput { outputs, .. } if outputs.is_empty() => tr("Passa alla prossima uscita audio", "Switches to the next audio output").into(),
         Action::OpenMixer => tr("Apre il mixer del volume", "Opens the volume mixer").into(),
+        Action::OpenTaskManager => tr("Apre Gestione attività", "Opens Task Manager").into(),
         Action::OpenSettings { page } => tf!("Apre le impostazioni: {}", "Opens the settings: {}", page.name()),
         Action::SwitchAudioOutput { outputs, .. } => tf!("Passa alla prossima delle {} uscite audio scelte", "Switches to the next of the {} chosen audio outputs", outputs.len()),
         Action::PlaySound { file, .. } if file.is_empty() => tr("Suono da scegliere", "Sound to choose").into(),

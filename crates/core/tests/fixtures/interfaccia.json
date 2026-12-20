@@ -170,6 +170,9 @@
    "type": "open_mixer"
   },
   {
+   "type": "open_task_manager"
+  },
+  {
    "type": "open_settings",
    "page": "sound"
   },
@@ -478,6 +481,9 @@
   },
   {
    "type": "open_mixer"
+  },
+  {
+   "type": "open_task_manager"
   },
   {
    "type": "open_settings",

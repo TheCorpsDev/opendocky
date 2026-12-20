@@ -74,7 +74,7 @@ impl Plugin {
             Action::Orbital { .. } => Some(Plugin::Orbital),
             Action::Claude => Some(Plugin::Claude),
             Action::Tapo { .. } => Some(Plugin::Tapo),
-            Action::OpenSettings { .. } | Action::OpenMixer => Some(Plugin::Windows),
+            Action::OpenSettings { .. } | Action::OpenMixer | Action::OpenTaskManager => Some(Plugin::Windows),
             _ => None,
         }
     }

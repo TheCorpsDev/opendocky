@@ -1363,6 +1363,7 @@ impl Controller {
                 | Action::Microphone
                 | Action::NowPlaying { .. }
                 | Action::OpenMixer
+                | Action::OpenTaskManager
                 | Action::OpenSettings { .. }
                 | Action::Spotify { .. }
                 | Action::Media { .. } => {

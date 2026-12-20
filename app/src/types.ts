@@ -147,6 +147,7 @@ export type Action =
   /** `icons`: icona scelta per un'uscita; le altre hanno quella del loro genere. */
   | { type: "switch_audio_output"; outputs: string[]; icons?: Record<string, string> }
   | { type: "open_mixer" }
+  | { type: "open_task_manager" }
   | { type: "open_settings"; page: SettingsPage };
 
 export type Gesture = "tap" | "double" | "hold";

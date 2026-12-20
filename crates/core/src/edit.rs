@@ -743,6 +743,7 @@ fn key(profile: &mut Profile, at: &Location, index: usize, change: &Change) -> R
 fn settings_icon(action: &Action) -> Option<&'static str> {
     match action {
         Action::OpenMixer => Some("mixer"),
+        Action::OpenTaskManager => Some("list"),
         Action::OpenSettings { page } => Some(page.icon()),
         _ => None,
     }
@@ -1107,6 +1108,7 @@ mod tests {
         assert_eq!(choose(&mut profile, page(SettingsPage::Network)).as_deref(), Some("wifi"));
         assert_eq!(choose(&mut profile, page(SettingsPage::Bluetooth)).as_deref(), Some("bluetooth"));
         assert_eq!(choose(&mut profile, Action::OpenMixer).as_deref(), Some("mixer"));
+        assert_eq!(choose(&mut profile, Action::OpenTaskManager).as_deref(), Some("list"));
         // un'icona scelta a mano resta
         profile.buttons[0].icon = Some("heart".into());
         assert_eq!(choose(&mut profile, page(SettingsPage::Update)).as_deref(), Some("heart"));

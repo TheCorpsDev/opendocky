@@ -550,6 +550,8 @@ export const it = {
   "Home page": "Pagina iniziale",
   "Volume mixer": "Mixer volume",
   "The volume of each app": "Il volume di ogni app",
+  "Task Manager": "Gestione attività",
+  "Opens Windows Task Manager; if it is already open it comes to the front": "Apre Gestione attività di Windows; se è già aperto lo porta davanti",
   "Bluetooth and devices": "Bluetooth e dispositivi",
   "Network and Internet": "Rete e Internet",
   "Personalisation": "Personalizzazione",

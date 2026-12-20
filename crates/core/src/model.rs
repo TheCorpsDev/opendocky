@@ -588,6 +588,8 @@ pub enum Action {
     },
     /// La pagina «Mixer volume» delle Impostazioni.
     OpenMixer,
+    /// Apre Gestione attività.
+    OpenTaskManager,
     /// Una pagina delle Impostazioni di Windows.
     OpenSettings { page: SettingsPage },
     /// Riproduce un file audio. `volume` va da 0 a 100; `output` è l'id di un'uscita di Windows
