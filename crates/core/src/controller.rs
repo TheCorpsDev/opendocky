@@ -3,7 +3,7 @@
 
 use crate::lang::{self, tr};
 use crate::tf;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use crate::{
     plugins::{self, DiscordOp, Plugin},
@@ -14,6 +14,7 @@ use crate::{
     nav::{Effect, Nav},
     orbital::{self, Count},
     store::Library,
+    timer,
 };
 
 /// Oltre questo il salvaschermo non aspetta.
@@ -39,6 +40,8 @@ pub enum Out {
     Redraw,
     /// Aggiornare solo la finestra: sui display non cambia niente.
     Refresh,
+    /// Un timer in corso ha cambiato quello che mostra: si ridisegnano solo i suoi tasti.
+    Timers,
     /// Impostare la luminosità del dispositivo (0 = display spenti).
     Brightness(u8),
     /// Salvare le impostazioni (profilo attivo o luminosità cambiati).
@@ -159,6 +162,12 @@ pub struct Controller {
     /// Display spenti: il primo tocco li riaccende senza fare altro.
     pub dark: bool,
     toggled: HashSet<String>,
+    /// I timer dei tasti, per posto come gli interruttori; durano finché il programma resta aperto.
+    timers: HashMap<String, timer::Run>,
+    /// Come stavano i timer all'ultimo disegno: serve a ridisegnare solo quando qualcosa cambia.
+    timers_shown: HashMap<String, (timer::Look, String, String, String)>,
+    /// L'ultimo istante visto da `input` o `tick`, per i timer.
+    moment: u64,
     /// I display li ha spenti il blocco del PC: allo sblocco si riaccendono.
     slept: bool,
     /// Il PC è bloccato.
@@ -199,6 +208,9 @@ impl Controller {
             touched: None,
             by_hand: false,
             toggled: HashSet::new(),
+            timers: HashMap::new(),
+            timers_shown: HashMap::new(),
+            moment: 0,
             history: Default::default(),
             presses: Default::default(),
             bound: Default::default(),
@@ -262,6 +274,7 @@ impl Controller {
     /// Un comando arrivato dalla finestra.
     pub fn command(&mut self, command: Command, now: u64) -> Vec<Out> {
         let mut out = Vec::new();
+        self.moment = now;
         self.by_hand = false;
         self.touched = None;
         // chi usa la finestra chiude il salvaschermo; un clic sul dispositivo disegnato lo chiude e
@@ -781,6 +794,8 @@ impl Controller {
         }
         self.history.clear();
         self.toggled.clear();
+        self.timers.clear();
+        self.timers_shown.clear();
         self.front = None;
         self.following = None;
         let ids: Vec<String> = self.library.profiles.iter().map(|p| p.id.clone()).collect();
@@ -1080,6 +1095,7 @@ impl Controller {
 
     pub fn input(&mut self, input: Input, now: u64) -> Vec<Out> {
         let mut out = Vec::new();
+        self.moment = now;
         self.by_hand = true;
         self.touched = None;
         let (slot, pressed) = match input {
@@ -1116,6 +1132,8 @@ impl Controller {
     /// Da chiamare spesso: fa scattare pressioni lunghe e tocchi in attesa.
     pub fn tick(&mut self, now: u64) -> Vec<Out> {
         let mut out = Vec::new();
+        self.moment = now;
+        self.tick_timers(now, &mut out);
         for slot in 0..SLOTS {
             if let Some(gesture) = self.presses[slot].poll(now) {
                 self.gesture(slot, gesture, &mut out);
@@ -1127,6 +1145,80 @@ impl Controller {
             self.rest(&mut out);
         }
         out
+    }
+
+    /// L'impostazione del timer del tasto in questo posto, e il suono di fine: `None` se il tasto non c'è
+    /// più o non è più un timer.
+    fn timer_at(&self, place: &str) -> Option<(timer::Spec, String)> {
+        let (rest, key) = place.rsplit_once('/')?;
+        let (profile, at) = rest.rsplit_once('/')?;
+        let profile = self.library.profile(profile)?;
+        let keys = match profile.folders.get(at) {
+            Some(folder) => &folder.keys,
+            None => &profile.pages.get(at.parse::<usize>().ok()?)?.keys,
+        };
+        let action = &keys.get(key.parse::<usize>().ok()?)?.as_ref()?.action;
+        let (spec, _) = timer::of(action)?;
+        let Action::Timer { sound, .. } = action else { return None };
+        Some((spec, sound.clone()))
+    }
+
+    /// Fa avanzare i timer: quelli scaduti suonano e il tasto si ridisegna quando cambia quello che mostra.
+    fn tick_timers(&mut self, now: u64, out: &mut Vec<Out>) {
+        if self.timers.is_empty() && self.timers_shown.is_empty() {
+            return;
+        }
+        let mut shown = HashMap::new();
+        for place in self.timers.keys().cloned().collect::<Vec<_>>() {
+            // il tasto è stato tolto o cambiato: il suo timer non ha più senso
+            let Some((spec, sound)) = self.timer_at(&place) else {
+                self.timers.remove(&place);
+                continue;
+            };
+            let Some(run) = self.timers.get_mut(&place) else { continue };
+            if run.tick(spec, now) {
+                out.push(Out::Log(tr("Timer scaduto", "Timer finished").into()));
+                if !sound.is_empty() {
+                    out.push(Out::Run(Action::PlaySound { file: sound, volume: 100, output: String::new(), repeat: false, stop_again: false }));
+                }
+            }
+            if run.is_idle() {
+                self.timers.remove(&place);
+            } else {
+                let face = run.face(spec, now);
+                shown.insert(place, (face.look, face.time, face.top, face.next));
+            }
+        }
+        if shown != self.timers_shown {
+            self.timers_shown = shown;
+            out.push(Out::Timers);
+        }
+    }
+
+    /// Come stanno i timer dei tasti della schermata.
+    pub fn timers(&self) -> [Option<timer::Face>; LCD_KEYS] {
+        let keys = self.nav.keys(&self.library);
+        std::array::from_fn(|slot| {
+            let (spec, _) = timer::of(&keys[slot]?.action)?;
+            let run = self.timers.get(&self.place_of(slot)).copied().unwrap_or_default();
+            Some(run.face(spec, self.moment))
+        })
+    }
+
+    /// Una pressione su un timer.
+    fn press_timer(&mut self, op: timer::Op, spec: timer::Spec, from: &Bound, out: &mut Vec<Out>) {
+        let Some(place) = from.place.clone() else {
+            out.push(Out::Log(tr("Il timer sta solo sui tasti con il display", "A timer only lives on the keys with a display").into()));
+            return;
+        };
+        let now = self.moment;
+        match op {
+            timer::Op::Toggle => self.timers.entry(place).or_default().press(spec, now),
+            timer::Op::Reset => {
+                self.timers.remove(&place);
+            }
+        }
+        out.push(Out::Redraw);
     }
 
     fn dial(&mut self, index: usize, percent: u8, out: &mut Vec<Out>) {
@@ -1317,6 +1409,10 @@ impl Controller {
             }
             self.execute(side, from, out);
             out.push(Out::Redraw);
+            return;
+        }
+        if let Some((spec, op)) = timer::of(&action) {
+            self.press_timer(op, spec, from, out);
             return;
         }
         match self.nav.apply(&self.library, &action) {
@@ -2395,5 +2491,117 @@ mod tests {
 
         c.command(Command::SetPlugin { plugin: Plugin::Discord, on: false }, 0);
         assert!(!c.step(mute).iter().any(|o| matches!(o, Out::RunElsewhere(_))));
+    }
+
+    /// Mette un timer da 2 minuti sul tasto 1 della prima pagina (con la pressione lunga che lo azzera).
+    fn with_timer(sound: &str) -> Controller {
+        let mut c = Controller::new(crate::example::library());
+        let at = Location { profile: c.nav.profile.clone(), page: 0, folder: None };
+        let action = Action::Timer { op: timer::Op::Toggle, mode: timer::Mode::Countdown, minutes: 2, pause: 5, sound: sound.into() };
+        c.command(Command::Edit { at, target: Target::Key(1), change: Change::Action { trigger: Gesture::Tap, action } }, 0);
+        c
+    }
+
+    /// Un tocco che agisce esattamente all'istante `at`.
+    fn tap_at(c: &mut Controller, index: usize, at: u64) -> Vec<Out> {
+        press(c, index, at - 80)
+    }
+
+    fn hold(c: &mut Controller, index: usize, now: u64) -> Vec<Out> {
+        let mut out = c.input(Input::Key { index, pressed: true }, now);
+        out.extend(c.tick(now + 600));
+        out.extend(c.input(Input::Key { index, pressed: false }, now + 650));
+        out
+    }
+
+    fn shown(c: &Controller) -> String {
+        c.timers()[1].clone().expect("il tasto è un timer").time
+    }
+
+    #[test]
+    fn a_timer_key_starts_pauses_and_resets_with_its_long_press() {
+        let mut c = with_timer("");
+        assert_eq!(shown(&c), "02:00");
+        tap_at(&mut c, 1, 1_000);
+        c.tick(31_000);
+        assert_eq!(shown(&c), "01:30");
+        tap_at(&mut c, 1, 31_000);
+        c.tick(90_000);
+        assert_eq!(shown(&c), "01:30", "in pausa il tempo non scorre");
+        tap_at(&mut c, 1, 90_000);
+        c.tick(120_000);
+        assert_eq!(shown(&c), "01:00");
+        hold(&mut c, 1, 121_000);
+        assert_eq!(shown(&c), "02:00", "la pressione lunga azzera");
+        c.tick(122_000);
+        assert!(c.timers_shown.is_empty() && c.timers.is_empty());
+    }
+
+    #[test]
+    fn a_timer_rings_once_even_when_its_page_is_not_on_screen() {
+        let sound = "C:\\suoni\\fine.mp3";
+        let mut c = with_timer(sound);
+        tap_at(&mut c, 1, 1_000);
+        c.nav.page = 1;
+        assert!(c.timers().iter().all(Option::is_none), "in un'altra pagina non c'è il suo tasto");
+        let played = |out: &[Out]| out.iter().filter(|o| matches!(o, Out::Run(Action::PlaySound { file, .. }) if file == sound)).count();
+        assert_eq!(played(&c.tick(120_999)), 0);
+        let out = c.tick(121_000);
+        assert_eq!(played(&out), 1, "{out:?}");
+        assert!(out.contains(&Out::Timers));
+        assert_eq!(played(&c.tick(122_000)), 0, "suona una volta sola");
+        c.nav.page = 0;
+        assert_eq!(shown(&c), "Fine");
+        tap_at(&mut c, 1, 125_000);
+        assert_eq!(shown(&c), "02:00", "un tocco ferma il conto alla rovescia scaduto");
+    }
+
+    #[test]
+    fn a_timer_asks_for_a_redraw_only_when_what_it_shows_changes() {
+        let mut c = with_timer("");
+        tap_at(&mut c, 1, 1_000);
+        let redraws = |c: &mut Controller, times: &[u64]| times.iter().filter(|t| c.tick(**t).contains(&Out::Timers)).count();
+        // quaranta giri in un secondo cambiano il tasto una volta sola: la prima
+        assert_eq!(redraws(&mut c, &(1..=39).map(|i| 1_000 + i * 25).collect::<Vec<_>>()), 1);
+        assert_eq!(redraws(&mut c, &[2_100, 2_500, 2_900]), 1);
+    }
+
+    #[test]
+    fn a_timer_whose_key_is_removed_stops_without_ringing() {
+        let mut c = with_timer("C:\\suoni\\fine.mp3");
+        press(&mut c, 1, 0);
+        let id = c.nav.profile.clone();
+        c.library.profiles.iter_mut().find(|p| p.id == id).unwrap().pages[0].keys[1] = None;
+        let out = c.tick(200_000);
+        assert!(!out.iter().any(|o| matches!(o, Out::Run(_))), "{out:?}");
+        assert!(c.timers.is_empty());
+    }
+
+    #[test]
+    fn the_first_timer_on_a_key_brings_its_reset_and_leaves_with_it() {
+        let mut c = with_timer("");
+        let key = |c: &Controller| c.nav.keys(&c.library)[1].cloned().unwrap();
+        assert!(matches!(key(&c).hold, Some(Action::Timer { op: timer::Op::Reset, .. })));
+        let at = Location { profile: c.nav.profile.clone(), page: 0, folder: None };
+        c.command(Command::Edit { at: at.clone(), target: Target::Key(1), change: Change::Action { trigger: Gesture::Tap, action: Action::Mute } }, 0);
+        assert!(key(&c).hold.is_none(), "senza il timer la sua pressione lunga non serve");
+        // una pressione lunga scelta a mano resta
+        c.command(Command::Edit { at: at.clone(), target: Target::Key(1), change: Change::Action { trigger: Gesture::Hold, action: Action::ScreenOff } }, 0);
+        let timer = Action::Timer { op: timer::Op::Toggle, mode: timer::Mode::Pomodoro, minutes: 25, pause: 5, sound: String::new() };
+        c.command(Command::Edit { at, target: Target::Key(1), change: Change::Action { trigger: Gesture::Tap, action: timer } }, 0);
+        assert_eq!(key(&c).hold, Some(Action::ScreenOff));
+    }
+
+    #[test]
+    fn a_timer_cannot_go_inside_another_action() {
+        let mut c = Controller::new(crate::example::library());
+        let at = Location { profile: c.nav.profile.clone(), page: 0, folder: None };
+        let timer = Action::Timer { op: timer::Op::Toggle, mode: timer::Mode::Countdown, minutes: 2, pause: 5, sound: String::new() };
+        let toggle = Action::Toggle { turn_on: Box::new(timer.clone()), turn_off: Box::new(Action::None), title: String::new(), icon: None, color: None };
+        let out = c.command(Command::Edit { at: at.clone(), target: Target::Key(1), change: Change::Action { trigger: Gesture::Tap, action: toggle } }, 0);
+        assert!(out.iter().any(|o| matches!(o, Out::Log(line) if line.contains("non può stare dentro"))), "{out:?}");
+        let zero = Action::Timer { op: timer::Op::Toggle, mode: timer::Mode::Countdown, minutes: 0, pause: 5, sound: String::new() };
+        let out = c.command(Command::Edit { at, target: Target::Key(1), change: Change::Action { trigger: Gesture::Tap, action: zero } }, 0);
+        assert!(out.iter().any(|o| matches!(o, Out::Log(line) if line.contains("non valido"))), "{out:?}");
     }
 }

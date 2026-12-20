@@ -111,6 +111,10 @@ export type MouseOp = "click" | "right_click" | "middle_click" | "double_click" 
 /** Le pagine delle Impostazioni di Windows. */
 export type SettingsPage = "home" | "system" | "display" | "sound" | "bluetooth" | "network" | "personalization" | "apps" | "accounts" | "time" | "gaming" | "accessibility" | "privacy" | "update";
 
+/** Cosa fa il tasto al timer: avvia/ferma, o azzera. */
+export type TimerOp = "toggle" | "reset";
+export type TimerMode = "countdown" | "pomodoro";
+
 export type WindowOp = "minimize" | "maximize" | "restore" | "toggle_maximize" | "close" | "close_app";
 
 export type Action =
@@ -119,6 +123,8 @@ export type Action =
   | { type: "page_goto"; page: number }
   | { type: "page_indicator" }
   | { type: "clock" }
+  /** Un timer sul tasto; `minutes` è la durata (o il lavoro), `pause` quella del Pomodoro, `sound` un file da suonare alla fine. */
+  | { type: "timer"; op: TimerOp; mode: TimerMode; minutes: number; pause: number; sound?: string }
   /** Un comando di Spotify; `link` è la playlist da aprire. */
   | { type: "spotify"; op: SpotifyOp; link?: string }
   /** Le sessioni di Claude Code: chi lavora e chi aspetta. */

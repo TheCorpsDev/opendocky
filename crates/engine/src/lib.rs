@@ -26,8 +26,9 @@ use opendocky_core::{
     edit::Command,
     example,
     input::Input,
-    model::Action,
-    render::Renderer,
+    model::{Action, Key},
+    render::{Overlay, Renderer},
+    timer::Face,
     store::Store,
     view::{self, Screen},
 };
@@ -226,6 +227,7 @@ impl<F: FnMut(Event)> Engine<F> {
             &self.renderer,
             self.controller.dark,
             self.controller.lit(),
+            &self.controller.timers(),
         );
         if let Some(picture) = self.controller.dark_picture() {
             view::show_picture(&mut screen, &self.renderer, picture);
@@ -312,6 +314,16 @@ impl<F: FnMut(Event)> Engine<F> {
         }
     }
 
+    /// Quello che sta sopra al tasto `i` della schermata: com'è messo, che pagina è, lo sfondo unico.
+    fn overlay(&self, i: usize, key: Option<&Key>, on: bool, wall: Option<&str>, timer: Option<Face>) -> Overlay {
+        let page = self.controller.nav.page;
+        let pages = self.controller.nav.current_profile(&self.controller.library).map_or(1, |p| p.pages.len());
+        let mut overlay = view::overlay_for(key, page, pages, on, &self.controller.library.settings.plugins_off);
+        overlay.wall = wall.map(|wall| (wall.to_string(), i));
+        overlay.timer = timer;
+        overlay
+    }
+
     async fn redraw(&mut self) {
         let place = self.controller.nav.announce(&self.controller.library);
         // modificando un tasto si ridisegna spesso: il registro segna solo gli spostamenti
@@ -325,9 +337,8 @@ impl<F: FnMut(Event)> Engine<F> {
         // spenti: alla luminosità zero il pannello resta visibile, quindi si manda anche il nero
         // (o l'immagine scelta per i display spenti)
         let dark = self.controller.dark;
-        let page = self.controller.nav.page;
-        let pages = self.controller.nav.current_profile(&self.controller.library).map_or(1, |p| p.pages.len());
         let lit = self.controller.lit();
+        let timers = self.controller.timers();
         let wall = if dark { self.controller.dark_picture() } else { self.controller.nav.wall(&self.controller.library) };
         let images: Vec<_> = self
             .controller
@@ -341,12 +352,35 @@ impl<F: FnMut(Event)> Engine<F> {
                 if self.controller.clock_saver() {
                     return self.renderer.clock_tile(i, size);
                 }
-                let mut overlay = view::overlay_for(key, page, pages, on, &self.controller.library.settings.plugins_off);
-                overlay.wall = wall.map(|wall| (wall.to_string(), i));
+                let overlay = self.overlay(i, key, on, wall, timers[i].clone());
                 self.renderer.key(key, &overlay, size)
             })
             .collect();
         if let Err(e) = device.draw(&images).await {
+            self.lost(e);
+        }
+    }
+
+    /// Un timer in corso ha cambiato quello che mostra: la finestra si aggiorna e sul dispositivo si
+    /// rimandano solo i tasti dei timer, non tutti e sei.
+    async fn redraw_timers(&mut self) {
+        self.send_screen();
+        if self.controller.dark || self.controller.clock_saver() {
+            return;
+        }
+        let Some(device) = &self.device else { return };
+        let size = self.controller.library.settings.display_size;
+        let (lit, timers) = (self.controller.lit(), self.controller.timers());
+        let wall = self.controller.nav.wall(&self.controller.library);
+        let keys = self.controller.nav.keys(&self.controller.library);
+        let images: Vec<(usize, _)> = (0..timers.len())
+            .filter(|i| timers[*i].is_some())
+            .map(|i| (i, self.renderer.key(keys[i], &self.overlay(i, keys[i], lit[i], wall, timers[i].clone()), size)))
+            .collect();
+        if images.is_empty() {
+            return;
+        }
+        if let Err(e) = device.draw_some(&images).await {
             self.lost(e);
         }
     }
@@ -363,6 +397,7 @@ impl<F: FnMut(Event)> Engine<F> {
                     self.redraw().await
                 }
                 Out::Refresh => self.send_screen(),
+                Out::Timers => self.redraw_timers().await,
                 Out::Brightness(value) => {
                     if let Some(device) = &self.device {
                         if let Err(e) = device.set_brightness(device_brightness(value)).await {

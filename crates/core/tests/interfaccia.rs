@@ -68,7 +68,7 @@ fn every_icon_of_the_catalogue_exists() {
 #[test]
 fn the_screen_has_the_fields_the_window_reads() {
     let library = example::library();
-    let screen = view::screen(&library, &Nav::new(&library), &Renderer::new("images"), false, Default::default());
+    let screen = view::screen(&library, &Nav::new(&library), &Renderer::new("images"), false, Default::default(), &Default::default());
     let screen = serde_json::to_value(screen).unwrap();
     let contract = contract();
     for (list, object) in [("screen", &screen), ("key", &screen["keys"][0]), ("control", &screen["buttons"][0]), ("control", &screen["knobs"][0]), ("profile", &screen["profiles"][0])] {

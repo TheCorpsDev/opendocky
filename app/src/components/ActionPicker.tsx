@@ -318,6 +318,29 @@ function Settings({ action, screen, onChange, onAssign, bare, folders, app, only
       return <Outputs action={action} onChange={onChange} />;
     case "play_sound":
       return <Sound action={action} onChange={onChange} />;
+    case "timer":
+      if (action.op === "reset") return <p className="note">{t("Puts this key's timer back to the start.")}</p>;
+      return (
+        <>
+          <Segments
+            options={[
+              ["countdown", t("Countdown")],
+              ["pomodoro", t("Pomodoro")],
+            ]}
+            value={action.mode}
+            onChange={(mode) => onChange({ ...action, mode })}
+          />
+          <NumberField label={action.mode === "pomodoro" ? t("Work (minutes)") : t("Minutes")} value={action.minutes} min={1} max={600} onChange={(minutes) => onChange({ ...action, minutes })} />
+          {action.mode === "pomodoro" && <NumberField label={t("Break (minutes)")} value={action.pause} min={1} max={600} onChange={(pause) => onChange({ ...action, pause })} />}
+          <FilePath value={action.sound ?? ""} placeholder={t("Sound at the end (optional)")} extensions={["mp3", "wav", "m4a", "wma", "flac"]} onChange={(sound) => onChange({ ...action, sound })} />
+          <p className="note">
+            {action.mode === "pomodoro"
+              ? t("Tap starts, pauses and resumes. At the end of work or of break the key flashes amber and waits: the next tap starts the other one. The long press, which you can change, goes back to the start.")
+              : t("Tap starts, pauses and resumes. When it ends the key flashes amber and a tap stops it. The long press, which you can change, resets it.")}{" "}
+            {t("The timer runs while OpenDocky is open, also when the key is on another page. Closing the program stops it.")}
+          </p>
+        </>
+      );
     case "hotkey":
       return <Hotkey keys={action.keys} onChange={(keys) => onChange({ ...action, keys })} />;
     default:

@@ -25,6 +25,7 @@ const ACTIONS: { [K in Action["type"]]: Action & { type: K } } = {
   page_goto: { type: "page_goto", page: 2 },
   page_indicator: { type: "page_indicator" },
   clock: { type: "clock" },
+  timer: { type: "timer", op: "reset", mode: "pomodoro", minutes: 25, pause: 5, sound: "C:\\sounds\\end.mp3" },
   now_playing: { type: "now_playing", cover_only: true },
   orbital: { type: "orbital", show: "checks" },
   claude: { type: "claude" },

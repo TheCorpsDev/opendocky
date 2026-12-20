@@ -171,6 +171,7 @@ pub fn overlay_for(key: Option<&Key>, page: usize, pages: usize, on: bool, plugi
         on,
         off: action.is_some_and(|a| plugins::switched_off(a, plugins_off).is_some()),
         wall: None,
+        timer: None,
     }
 }
 
@@ -199,7 +200,7 @@ fn picture_tiles(renderer: &Renderer, picture: &str) -> Vec<String> {
         .collect()
 }
 
-pub fn screen(library: &Library, nav: &Nav, renderer: &Renderer, dark: bool, lit: [bool; LCD_KEYS]) -> Screen {
+pub fn screen(library: &Library, nav: &Nav, renderer: &Renderer, dark: bool, lit: [bool; LCD_KEYS], timers: &[Option<crate::timer::Face>; LCD_KEYS]) -> Screen {
     let Some(profile) = nav.current_profile(library) else { return Screen::default() };
 
     let keys = nav
@@ -209,6 +210,7 @@ pub fn screen(library: &Library, nav: &Nav, renderer: &Renderer, dark: bool, lit
         .map(|(i, key)| {
             let mut overlay = overlay_for(*key, nav.page, profile.pages.len(), lit[i], &library.settings.plugins_off);
             overlay.wall = nav.wall(library).map(|wall| (wall.to_string(), i));
+            overlay.timer = timers[i].clone();
             let image = renderer.key(*key, &overlay, PREVIEW_SIZE);
             key_view(profile, *key, data_uri(&image))
         })
@@ -383,6 +385,11 @@ fn describe(profile: &Profile, action: &Action) -> String {
         Action::PageGoto { page } => tf!("Va alla pagina {page}", "Goes to page {page}"),
         Action::PageIndicator => tr("Mostra a che pagina sei", "Shows which page you are on").into(),
         Action::Clock => tr("Mostra l'ora e la data", "Shows time and date").into(),
+        Action::Timer { op: crate::timer::Op::Reset, .. } => tr("Azzera il timer", "Resets the timer").into(),
+        Action::Timer { mode: crate::timer::Mode::Countdown, minutes, .. } => tf!("Timer di {minutes} minuti; tocco: avvia o ferma", "{minutes}-minute timer; tap: start or stop"),
+        Action::Timer { mode: crate::timer::Mode::Pomodoro, minutes, pause, .. } => {
+            tf!("Pomodoro: {minutes} minuti di lavoro, {pause} di pausa", "Pomodoro: {minutes} minutes of work, {pause} of break")
+        }
         Action::NowPlaying { .. } => tr("Mostra il brano in ascolto; play/pausa", "Shows the track playing; play/pause").into(),
         Action::Claude => tr("Mostra le sessioni di Claude Code", "Shows the Claude Code sessions").into(),
         Action::Tapo { plug, name, .. } if plug.is_empty() && name.is_empty() => tr("Tapo: scegli una presa", "Tapo: choose a plug").into(),
@@ -562,12 +569,12 @@ mod tests {
         let lib = crate::example::library();
         let mut nav = Nav::new(&lib);
         let renderer = Renderer::new("images");
-        let s = screen(&lib, &nav, &renderer, false, Default::default());
+        let s = screen(&lib, &nav, &renderer, false, Default::default(), &Default::default());
         assert_eq!((s.keys.len(), s.buttons.len(), s.knobs.len()), (6, 3, 3));
         assert!(s.keys[0].image.starts_with("data:image/png;base64,"));
         assert_eq!(s.profiles.len(), 2);
         nav.apply(&lib, &Action::OpenFolder { folder: "dev".into() });
-        let s = screen(&lib, &nav, &renderer, false, Default::default());
+        let s = screen(&lib, &nav, &renderer, false, Default::default(), &Default::default());
         assert_eq!(s.folders, vec!["Dev".to_string()]);
         assert_eq!(s.keys[0].title, "Indietro");
     }
@@ -595,7 +602,7 @@ mod tests {
         let index = lib.profiles.iter().position(|p| p.id == nav.current_profile(&lib).unwrap().id).unwrap();
         lib.profiles[index].pages.push(page);
 
-        let s = screen(&lib, &nav, &Renderer::new(&dir), false, Default::default());
+        let s = screen(&lib, &nav, &Renderer::new(&dir), false, Default::default(), &Default::default());
         let _ = std::fs::remove_dir_all(&dir);
         assert_eq!(s.page_colors.len(), s.pages);
         let colors = s.page_colors.last().unwrap();

@@ -2,7 +2,7 @@ import cameraPicture from "./assets/discord-camera.png";
 import deafenPicture from "./assets/discord-deafen.png";
 import mutePicture from "./assets/discord-mute.png";
 import type { Msg } from "./i18n";
-import type { Action, DiscordOp, MouseOp, OrbitalCount, PluginId, Rotate, Screen, SettingsPage, SpotifyOp, WindowOp } from "./types";
+import type { Action, DiscordOp, MouseOp, OrbitalCount, PluginId, Rotate, Screen, SettingsPage, SpotifyOp, TimerOp, WindowOp } from "./types";
 
 export type ActionType = Action["type"];
 
@@ -10,7 +10,7 @@ export interface Entry {
   /** Assente per le voci che si possono solo girare (volume sulle manopole). */
   type?: ActionType;
   /** Per le azioni sulle finestre, sul mouse, di Spotify, di Discord e di Orbital: ognuna ha la sua voce. */
-  op?: WindowOp | MouseOp | SpotifyOp | DiscordOp | OrbitalCount;
+  op?: WindowOp | MouseOp | SpotifyOp | DiscordOp | OrbitalCount | TimerOp;
   /** La finestra in primo piano invece di quella dell'app del controllo. */
   front?: boolean;
   /** Per le Impostazioni di Windows: ogni pagina ha la sua voce. */
@@ -166,6 +166,8 @@ export const CATALOGUE: Group[] = [
       { type: "page_goto", label: "Go to page", desc: "Jumps to a given page", icon: "goto", color: GREY },
       { type: "page_indicator", label: "Page indicator", desc: "The key shows which page you are on, e.g. 2/3", icon: "pages", color: GREY, lcd: true },
       { type: "clock", label: "Clock", desc: "Time and date on the key; a title takes the place of the date", icon: "clock", color: "#14171D", lcd: true },
+      { type: "timer", label: "Timer", desc: "A countdown or a Pomodoro on the key; tap to start or stop, long press to reset", icon: "clock", color: "#14171D", lcd: true },
+      { type: "timer", op: "reset", label: "Reset the timer", desc: "Of this key's timer: for a long press or a double tap", icon: "refresh", color: GREY },
       { type: "switch_profile", label: "Switch profile", desc: "Goes to another profile", icon: "profiles", color: GREY },
       { type: "brightness", rotate: "brightness", label: "Display brightness", desc: "Of the device keys", icon: "sun", color: "#8A6A1F" },
       { type: "screen_off", label: "Turn the displays off", desc: "They come back on at the first touch", icon: "power", color: "#14171D" },
@@ -241,6 +243,7 @@ export function entryValue(e: { type?: string; op?: string; front?: boolean; pag
 export function choice(action: Action): string {
   if (action.type === "window") return entryValue(action);
   if (action.type === "orbital") return `orbital:${action.show}`;
+  if (action.type === "timer") return action.op === "reset" ? "timer:reset" : "timer";
   return action.type === "mouse" || action.type === "open_settings" || action.type === "spotify" || action.type === "discord" ? entryValue(action) : action.type;
 }
 
@@ -261,6 +264,7 @@ export function fresh(value: string, screen: Screen): Action {
   if (kind === "spotify") return { type: "spotify", op: op as SpotifyOp };
   if (kind === "discord") return { type: "discord", op: op as DiscordOp };
   if (kind === "orbital" && op) return { type: "orbital", show: op as OrbitalCount };
+  if (kind === "timer") return { type: "timer", op: op === "reset" ? "reset" : "toggle", mode: "countdown", minutes: 25, pause: 5 };
   if (kind === "open_settings") return { type: "open_settings", page: op as SettingsPage };
   if (kind === "window" || kind === "front") return { type: "window", op: op as WindowOp, path: "", name: "", front: kind === "front" };
   const type = value as ActionType;
@@ -312,6 +316,8 @@ export function fresh(value: string, screen: Screen): Action {
       return { type, turn_on: { type: "none" }, turn_off: { type: "none" }, title: "", icon: null, color: "#13502F" };
     case "open_settings":
       return { type, page: "home" };
+    case "timer":
+      return { type, op: "toggle", mode: "countdown", minutes: 25, pause: 5 };
     default:
       return { type };
   }

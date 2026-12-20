@@ -22,6 +22,7 @@ use crate::{
 use crate::claude::Sessions;
 use crate::orbital::{self, Count, Problem};
 use crate::tapo;
+use crate::timer;
 use crate::spotify;
 
 /// Il disegno è su una griglia 64×64, poi scalata alla dimensione richiesta.
@@ -79,6 +80,8 @@ pub struct Overlay {
     pub off: bool,
     /// Sfondo unico e posto del tasto (0-5): se ne disegna la porzione.
     pub wall: Option<(String, usize)>,
+    /// Per un timer: come sta andando.
+    pub timer: Option<crate::timer::Face>,
 }
 
 /// I 6 display stanno su una tela più grande di loro: tra l'uno e l'altro c'è dello spazio, e
@@ -373,6 +376,18 @@ impl Renderer {
             }
             s.push_str("</svg>");
             return s;
+        }
+
+        if let Action::Timer { .. } = key.action {
+            let face = overlay.timer.clone().or_else(|| timer::of(&key.action).map(|(spec, _)| timer::Run::default().face(spec, 0)));
+            if let Some(face) = face {
+                s.push_str(&timer_face(&face, &shorten(&key.title), key.color.as_deref().unwrap_or(DEFAULT_COLOR), walled));
+                if overlay.folder_badge {
+                    s.push_str(&folder_badge());
+                }
+                s.push_str("</svg>");
+                return s;
+            }
         }
 
         // con l'orologio, al posto del titolo che manca c'è la data
@@ -745,6 +760,48 @@ fn spotify_face(op: spotify::Op, state: Option<spotify::State>, walled: bool) ->
         (format!(r##"<g opacity="0.5">{picture}</g>"##), "#c9cfdd", "#8b93a7")
     };
     format!("{back}{picture}{}{}", text(47, 10.0, title, 600, name), text(58, 8.0, small, 400, detail))
+}
+
+/// Il tasto di un timer: il tempo grande al centro, sotto la barra di quanto ne è passato. Scaduto
+/// diventa ambra e lampeggia; in pausa il tempo e la barra sono ambra.
+fn timer_face(face: &timer::Face, title: &str, color: &str, walled: bool) -> String {
+    use timer::Look;
+    let halo = if walled { HALO } else { "" };
+    let text = |y: f32, size: f32, color: &str, weight: u32, value: &str| {
+        format!(r##"<text x="32" y="{y}" text-anchor="middle" font-family="Segoe UI, sans-serif" font-weight="{weight}" font-size="{size}" fill="{color}"{halo}>{}</text>"##, escape(value))
+    };
+    let (back, ink, bar) = match face.look {
+        Look::Idle => (color, "#ffffff", ""),
+        Look::Running => (color, "#ffffff", "#378ADD"),
+        Look::Paused => (color, "#FAC775", "#EF9F27"),
+        Look::Ringing { lit: true } => ("#7A4B06", "#FAC775", ""),
+        Look::Ringing { lit: false } => (color, "#FAC775", ""),
+    };
+    let size = match face.time.chars().count() {
+        0..=4 => 22.0,
+        5 => 21.0,
+        _ => 15.0,
+    };
+    let mut s = if walled { String::new() } else { background(back) };
+    if walled && matches!(face.look, Look::Ringing { lit: true }) {
+        s.push_str(r##"<rect width="64" height="64" fill="#7A4B06" fill-opacity="0.6"/>"##);
+    }
+    if face.top.is_empty() {
+        s.push_str(&format!(r##"<g opacity="0.55">{}</g>"##, icons::markup("clock").map(|markup| icon(markup, 25.0, 4.0, 14.0, 1.8)).unwrap_or_default()));
+    } else {
+        s.push_str(&text(16.0, 9.5, "#c9cfdd", 600, &face.top));
+    }
+    s.push_str(&text(37.0, size, ink, 700, &face.time));
+    if !bar.is_empty() {
+        let width = 44.0 * face.progress;
+        s.push_str(r##"<rect x="10" y="43" width="44" height="3.5" rx="1.75" fill="#000" fill-opacity="0.45"/>"##);
+        s.push_str(&format!(r##"<rect x="10" y="43" width="{width}" height="3.5" rx="1.75" fill="{bar}"/>"##));
+    }
+    let below = if face.next.is_empty() { title } else { &face.next };
+    if !below.is_empty() {
+        s.push_str(&text(57.0, 9.5, "#c9cfdd", 600, below));
+    }
+    s
 }
 
 /// Il tasto di Claude: prima chi aspetta te, poi chi lavora.
@@ -1285,6 +1342,35 @@ mod tests {
         assert!(shuffle.get_pixel(2, 30)[1] > shuffle.get_pixel(2, 30)[2]);
         assert!(repeat.get_pixel(2, 30)[2] > repeat.get_pixel(2, 30)[1]);
         assert_ne!(shuffle, unknown);
+    }
+
+    #[test]
+    fn a_timer_key_looks_different_idle_running_paused_and_ringing() {
+        use crate::timer::{Mode, Op, Run};
+        let renderer = Renderer::new("images");
+        let action = Action::Timer { op: Op::Toggle, mode: Mode::Pomodoro, minutes: 25, pause: 5, sound: String::new() };
+        let key = Key { action: action.clone(), title: "Studio".into(), ..Default::default() };
+        let (spec, _) = crate::timer::of(&action).unwrap();
+        let mut run = Run::default();
+        let draw = |run: &Run, now: u64| renderer.key(Some(&key), &Overlay { timer: Some(run.face(spec, now)), ..Default::default() }, 64);
+        let idle = draw(&run, 0);
+        // senza dati dal controllore il tasto si disegna come fermo
+        assert_eq!(renderer.key(Some(&key), &Overlay::default(), 64), idle);
+        run.press(spec, 0);
+        let (early, late) = (draw(&run, 1_000), draw(&run, 20 * 60_000));
+        assert_ne!(idle, early);
+        assert_ne!(early, late, "la barra avanza");
+        // la barra di avanzamento è blu
+        assert!(late.get_pixel(12, 44)[2] > late.get_pixel(12, 44)[0]);
+        run.press(spec, 20 * 60_000);
+        assert_ne!(late, draw(&run, 20 * 60_000), "in pausa cambia colore");
+        let mut ringing = Run::default();
+        ringing.press(spec, 0);
+        ringing.tick(spec, 25 * 60_000);
+        let (lit, dark) = (draw(&ringing, 25 * 60_000), draw(&ringing, 25 * 60_000 + 1_000));
+        assert_ne!(lit, dark, "lampeggia");
+        // da accesa è ambra: più rosso che blu
+        assert!(lit.get_pixel(2, 30)[0] > lit.get_pixel(2, 30)[2]);
     }
 
     #[test]
