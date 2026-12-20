@@ -172,6 +172,8 @@ button.ctl { padding: 0; border: 0; background: none; }
 /* il cerchio compare mentre il tasto è premuto e se ne va al rilascio */
 .rbtn:active, .knob:active { outline: 0.4cqw solid var(--accent); outline-offset: 0.8cqw; border-radius: 50%; }
 .key:active { outline: 0.4cqw solid var(--accent); outline-offset: 0.5cqw; border-radius: 1.2cqw; }
+/* portato a spasso il tasto è più grande del suo posto: il cerchio del tocco resterebbe indietro, storto */
+.key[data-lifted]:active, .key[data-lifted]:focus-visible, .rbtn[data-lifted]:active, .rbtn[data-lifted]:focus-visible { outline: none; }
 
 /* ── Pannello di modifica ──────────────────────────────────────── */
 aside { grid-column: 4; grid-row: 2 / 4; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
