@@ -403,6 +403,7 @@ export const it = {
   "Picture": "Immagine",
   "Clock": "Orologio",
   "Timer": "Timer",
+  "Show a green dot when the app is open": "Mostra un puntino verde quando l'app è aperta",
   "A countdown or a Pomodoro on the key; tap to start or stop, long press to reset": "Un conto alla rovescia o un Pomodoro sul tasto; tocco per avviare o fermare, pressione lunga per azzerare",
   "Reset the timer": "Azzera il timer",
   "Of this key's timer: for a long press or a double tap": "Del timer di questo tasto: per una pressione lunga o un doppio tocco",

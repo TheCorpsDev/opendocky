@@ -346,6 +346,21 @@ pub fn peek(knob: usize, apps: Option<&[AppRef]>) -> Result<Level, String> {
     })
 }
 
+/// Di queste app (come sono salvate nei tasti) quali sono aperte: il loro programma è in esecuzione,
+/// o hanno una finestra. Un'app che sta solo vicino all'orologio conta come aperta.
+pub fn apps_open(targets: &[String]) -> Vec<String> {
+    let running = crate::processes::running_programs();
+    targets
+        .iter()
+        .filter(|target| {
+            let program = crate::window::known(target).and_then(|wanted| wanted.program);
+            let running_now = program.is_some_and(|p| running.iter().any(|name| name.eq_ignore_ascii_case(crate::matching::name_of(&p))));
+            running_now || crate::window::find(target).is_some()
+        })
+        .cloned()
+        .collect()
+}
+
 /// `None` se non c'è un microfono da leggere.
 pub fn microphone_muted() -> Option<bool> {
     audio::microphone_muted().ok()

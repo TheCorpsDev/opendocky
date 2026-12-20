@@ -141,7 +141,7 @@ export type Action =
   | { type: "toggle"; turn_on: Action; turn_off: Action; title: string; icon: string | null; color: string | null }
   | { type: "switch_profile"; profile: string }
   | { type: "brightness"; change: number; value?: number | null }
-  | { type: "open_app"; path: string; name: string }
+  | { type: "open_app"; path: string; name: string; show_running?: boolean }
   | { type: "open_url"; url: string; new_window: boolean }
   | { type: "window"; op: WindowOp; path: string; name: string; front: boolean }
   | { type: "hotkey"; keys: string[] }

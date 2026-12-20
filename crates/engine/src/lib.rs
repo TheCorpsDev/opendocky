@@ -46,6 +46,7 @@ const LOCK_EVERY: Duration = Duration::from_secs(1);
 const OUTPUT_EVERY: Duration = Duration::from_millis(1500);
 /// Il microfono si può silenziare anche da altre app: il suo tasto lo segue.
 const MICROPHONE_EVERY: Duration = Duration::from_millis(1000);
+const APPS_EVERY: Duration = Duration::from_millis(2000);
 const PLAYING_EVERY: Duration = Duration::from_secs(1);
 const CLAUDE_EVERY: Duration = Duration::from_secs(1);
 const ORBITAL_LOOK: Duration = Duration::from_millis(500);
@@ -159,6 +160,7 @@ struct Engine<F: FnMut(Event)> {
     locked: bool,
     output_read: Option<Instant>,
     microphone_read: Option<Instant>,
+    apps_read: Option<Instant>,
     /// Quando si è chiesto a Windows qualcosa che fa comparire il suo riquadro del volume.
     flyout: Option<Instant>,
     clock_read: Option<Instant>,
@@ -393,6 +395,7 @@ impl<F: FnMut(Event)> Engine<F> {
                     self.dials_read = None;
                     self.output_read = None;
                     self.microphone_read = None;
+                    self.apps_read = None;
                     self.playing_read = None;
                     self.redraw().await
                 }
@@ -578,6 +581,7 @@ pub async fn run(
         locked: false,
         output_read: None,
         microphone_read: None,
+        apps_read: None,
         flyout: None,
         clock_read: None,
         playing_read: None,
@@ -719,6 +723,15 @@ pub async fn run(
             }
         }
 
+        // le app si guardano solo se un tasto ne mostra il puntino
+        if engine.apps_read.is_none_or(|at| at.elapsed() >= APPS_EVERY) && !engine.controller.dark {
+            engine.apps_read = Some(Instant::now());
+            let wanted = engine.controller.apps_wanted();
+            if !wanted.is_empty() {
+                engine.runner.apps(wanted);
+            }
+        }
+
         if engine.microphone_read.is_none_or(|at| at.elapsed() >= MICROPHONE_EVERY) {
             engine.microphone_read = Some(Instant::now());
             let shown = engine.controller.nav.keys(&engine.controller.library);
@@ -810,6 +823,11 @@ pub async fn run(
                 Report::Dials(levels) => (engine.sink)(Event::Dials { levels }),
                 Report::Output(output) => {
                     if engine.renderer.set_output(output) {
+                        engine.redraw().await;
+                    }
+                }
+                Report::Apps(open) => {
+                    if engine.renderer.set_open_apps(open) && !engine.controller.dark {
                         engine.redraw().await;
                     }
                 }

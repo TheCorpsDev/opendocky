@@ -75,7 +75,7 @@ fn main() {
     }
 
     for target in targets {
-        let open = Action::OpenApp { path: target.clone(), name: String::new() };
+        let open = Action::OpenApp { path: target.clone(), name: String::new(), show_running: false };
         let first = execute(&open);
         let mut found = None;
         for _ in 0..40 {
@@ -117,7 +117,7 @@ fn main() {
             }
         };
         let path = copy.display().to_string();
-        let open = Action::OpenApp { path: path.clone(), name: String::new() };
+        let open = Action::OpenApp { path: path.clone(), name: String::new(), show_running: false };
         let _ = execute(&open);
         wait(1500);
         let other = window_of(&path).expect("finestra di prova");

@@ -509,6 +509,9 @@ pub enum Action {
         /// Nome da mostrare, per le app scelte dall'elenco.
         #[serde(default)]
         name: String,
+        /// Sul tasto un puntino verde quando l'app è aperta.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        show_running: bool,
     },
     /// Un comando di Spotify.
     Spotify {

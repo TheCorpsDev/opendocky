@@ -939,7 +939,7 @@ fn check_action(profile: &Profile, action: &Action) -> Result<(), String> {
         Action::OpenFolder { folder } => profile.folders.contains_key(folder),
         Action::PageGoto { page } => (1..=99).contains(page),
         Action::Brightness { change, value } => (-100..=100).contains(change) && value.is_none_or(|v| (10..=100).contains(&v)),
-        Action::OpenApp { path, name } | Action::Window { path, name, .. } => path.len() <= 1000 && name.len() <= 200,
+        Action::OpenApp { path, name, .. } | Action::Window { path, name, .. } => path.len() <= 1000 && name.len() <= 200,
         Action::PlaySound { file, volume, output, .. } => file.len() <= 1000 && *volume <= 100 && output.len() <= 300,
         Action::OpenUrl { url, .. } => url.len() <= 2000,
         Action::Text { text, .. } => text.len() <= 5000,
@@ -1181,7 +1181,7 @@ mod tests {
         let mut library = crate::example::library();
         let profile = &mut library.profiles[0];
         let at = Location { profile: profile.id.clone(), page: 0, folder: None };
-        let app = |path: &str| Change::Action { trigger: Gesture::Tap, action: Action::OpenApp { path: path.into(), name: "App".into() } };
+        let app = |path: &str| Change::Action { trigger: Gesture::Tap, action: Action::OpenApp { path: path.into(), name: "App".into(), show_running: false } };
         let slot = |p: &Profile| p.pages[0].keys[5].clone().unwrap();
         apply(profile, &at, Target::Key(5), &Change::Clear).unwrap();
 
@@ -1441,7 +1441,7 @@ mod tests {
         let mut p = Profile { id: "x".into(), pages: vec![Default::default()], ..Default::default() };
         let at = first_page(&p);
         apply(&mut p, &at, Target::Key(0), &Change::Color(Some("#5865F2".into()))).unwrap();
-        let action = Action::OpenApp { path: "shell:AppsFolder\\x".into(), name: "Spotify".into() };
+        let action = Action::OpenApp { path: "shell:AppsFolder\\x".into(), name: "Spotify".into(), show_running: false };
         let change = Change::Assign {
             trigger: Gesture::Tap,
             action: action.clone(),
