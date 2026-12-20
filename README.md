@@ -38,7 +38,7 @@ swap with the key you choose), search everything with Ctrl+K.
 Open apps, files and folders; websites (also in a new window); keyboard shortcuts; type or paste text;
 passwords encrypted with your Windows account; media keys; mouse clicks and scrolling; window controls;
 sounds with volume, output and repeat; mute, microphone and audio output switching; brightness; pages,
-folders and profiles; clock, page indicator a timer (a countdown or a Pomodoro, with an optional sound at the end), PC status (processor, memory, disk or network), web requests and address status (green or red, checked every 30 seconds). A green dot can show on an "Open app" key while the app is running. The catalogue is a column on the right that starts collapsed;
+folders and profiles; clock, page indicator, a timer (a countdown or a Pomodoro, with an optional sound at the end), PC status (processor, memory, disk or network), web requests and address status (green or red, checked every 30 seconds). A green dot can show on an "Open app" key while the app is running. The catalogue is a column on the right that starts collapsed;
 rest on a card to read what it does. Each category has its own logo.
 
 ![The action catalogue](docs/img/actions.png)
