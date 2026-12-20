@@ -668,3 +668,17 @@ mod browser_tests {
         eprintln!("{program} -> {flag:?}");
     }
 }
+
+#[cfg(test)]
+mod stats_tests {
+    #[test]
+    fn the_pc_readings_are_plausible() {
+        let first = super::pc_stats().expect("a reading");
+        std::thread::sleep(std::time::Duration::from_millis(400));
+        let second = super::pc_stats().expect("a reading");
+        assert!((1..=100).contains(&second.ram), "memory {second:?}");
+        assert!((1..=100).contains(&second.disk), "disk {second:?}");
+        assert!(second.cpu <= 100, "cpu {second:?}");
+        assert_eq!(first.cpu, 0, "the first reading has nothing to compare with");
+    }
+}

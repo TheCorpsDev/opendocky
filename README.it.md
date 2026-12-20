@@ -38,7 +38,7 @@ apre e si sceglie il tasto con cui scambiarli), e con Ctrl+K si cerca tutto.
 Aprire app, file e cartelle; siti (anche in una finestra nuova); scorciatoie da tastiera; scrivere o
 incollare un testo; password cifrate col tuo account Windows; tasti multimediali; clic e rotella del mouse;
 comandi sulle finestre; suoni con volume, uscita e ripetizione; muto, microfono e cambio dell'uscita audio;
-luminosità; pagine, cartelle e profili; orologio, indicatore di pagina e timer (conto alla rovescia o Pomodoro, con un suono facoltativo alla fine). Il catalogo è una colonna a destra
+luminosità; pagine, cartelle e profili; orologio, indicatore di pagina timer (conto alla rovescia o Pomodoro, con un suono facoltativo alla fine), stato del PC (processore, memoria, disco o rete), richieste web e stato di un indirizzo (verde o rosso, controllato ogni 30 secondi). Sul tasto «Apri app» può comparire un puntino verde quando l'app è aperta. Il catalogo è una colonna a destra
 che parte ridotta; fermandosi su una scheda si legge cosa fa. Ogni categoria ha il suo logo.
 
 ![Il catalogo delle azioni](docs/img/actions.png)
