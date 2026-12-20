@@ -52,7 +52,7 @@ fn main() {
             println!("{label}: {result:?} {}", SEEN.lock().unwrap().join(" "));
         };
         let hotkey = |keys: &[&str]| Action::Hotkey { keys: keys.iter().map(|k| k.to_string()).collect() };
-        let open = |path: String| Action::OpenApp { path, name: String::new() };
+        let open = |path: String| Action::OpenApp { path, name: String::new(), show_running: false };
 
         wait(300);
         show("Ctrl+Shift+M", hotkey(&["Ctrl", "Shift", "M"]));

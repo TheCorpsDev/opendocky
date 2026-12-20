@@ -29,7 +29,7 @@ fn url(title: &str, icon: &str, color: &str, url: &str) -> Option<Key> {
 }
 
 fn app(title: &str, icon: &str, color: &str, path: &str) -> Option<Key> {
-    key(title, icon, color, Action::OpenApp { path: path.into(), name: String::new() })
+    key(title, icon, color, Action::OpenApp { path: path.into(), name: String::new(), show_running: false })
 }
 
 fn hotkey(title: &str, icon: &str, color: &str, keys: &[&str]) -> Option<Key> {

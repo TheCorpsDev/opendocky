@@ -311,7 +311,16 @@ function Settings({ action, screen, onChange, onAssign, bare, folders, app, only
         <small className="error">{t("This control does not open an app, so it does nothing: put “Open app” on one of its gestures, or pick an entry of “Foreground window”.")}</small>
       );
     case "open_app":
-      return <AppChooser path={action.path} name={action.name} onChange={onChange} onAssign={onAssign} folders />;
+      // cambiando app si tiene la scelta del puntino
+      const keep = (next: Action): Action => (next.type === "open_app" && action.show_running ? { ...next, show_running: true } : next);
+      return (
+        <>
+          <AppChooser path={action.path} name={action.name} onChange={(next) => onChange(keep(next))} onAssign={onAssign && ((next, title, image) => onAssign(keep(next), title, image))} folders />
+          <label className="check">
+            <input type="checkbox" checked={!!action.show_running} onChange={(e) => onChange({ ...action, show_running: e.target.checked })} /> {t("Show a green dot when the app is open")}
+          </label>
+        </>
+      );
     case "microphone":
       return <small className="muted">{t("Mutes the Windows default microphone; while it is muted the key turns red and says “Muted”.")}</small>;
     case "switch_audio_output":

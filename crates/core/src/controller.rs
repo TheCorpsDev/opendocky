@@ -151,7 +151,7 @@ fn subject(title: &str, kind: &str, alone: &str, number: usize) -> String {
 /// L'app che l'azione apre: percorso e nome.
 fn opens(action: &Action) -> Option<(String, String)> {
     match action {
-        Action::OpenApp { path, name } if !path.trim().is_empty() => Some((path.clone(), name.clone())),
+        Action::OpenApp { path, name, .. } if !path.trim().is_empty() => Some((path.clone(), name.clone())),
         _ => None,
     }
 }
@@ -517,6 +517,23 @@ impl Controller {
         let bound = self.bind(slot);
         out.push(Out::Log(tf!("Clic su {}", "Click on {}", bound.name)));
         self.execute(bound.tap.clone(), &bound, out);
+    }
+
+    /// Le app dei tasti in vista che vogliono il puntino «aperta», come sono salvate nei tasti.
+    pub fn apps_wanted(&self) -> Vec<String> {
+        let mut wanted: Vec<String> = self
+            .nav
+            .keys(&self.library)
+            .into_iter()
+            .flatten()
+            .filter_map(|key| match &key.action {
+                Action::OpenApp { path, show_running: true, .. } if !path.trim().is_empty() => Some(path.clone()),
+                _ => None,
+            })
+            .collect();
+        wanted.sort();
+        wanted.dedup();
+        wanted
     }
 
     /// C'è in vista un tasto che mostra lo stato di Spotify.
@@ -1445,7 +1462,7 @@ impl Controller {
                         tr("Questo controllo non apre un'app: scegli per lui una voce di «Finestra in primo piano»", "This control does not open an app: pick an entry of «Foreground window» for it").into(),
                     )),
                 },
-                Action::OpenApp { ref path, ref name } => {
+                Action::OpenApp { ref path, ref name, .. } => {
                     self.watch_again(path, name);
                     out.push(Out::Run(action))
                 }
@@ -1812,7 +1829,7 @@ mod tests {
             c.command(Command::Edit { at: at.clone(), target: Target::Key(2), change: Change::Action { trigger, action } }, 0);
         };
         let window = |path: &str, name: &str| Action::Window { op: WindowOp::Minimize, path: path.into(), name: name.into(), front: false };
-        let open = Action::OpenApp { path: "shell:AppsFolder\\Discord".into(), name: "Discord".into() };
+        let open = Action::OpenApp { path: "shell:AppsFolder\\Discord".into(), name: "Discord".into(), show_running: false };
         set(&mut c, Gesture::Tap, open);
         set(&mut c, Gesture::Double, window("", ""));
         let mut out = Vec::new();
@@ -1975,7 +1992,7 @@ mod tests {
         c.command(Command::Goto { profile: "windows".into(), page: 0, folders: vec![] }, 10);
         assert!(c.foreground(spotify()).is_empty(), "restando nell'app la scelta a mano rimane");
         let at = c.looking_at("windows");
-        let action = Action::OpenApp { path: "spotify.exe".into(), name: "Spotify".into() };
+        let action = Action::OpenApp { path: "spotify.exe".into(), name: "Spotify".into(), show_running: false };
         c.command(Command::Edit { at, target: Target::Key(5), change: edit::Change::Action { trigger: Gesture::Tap, action } }, 20);
         c.command(Command::Press { target: Target::Key(5) }, 30);
         c.foreground(spotify());
@@ -2494,6 +2511,17 @@ mod tests {
     }
 
     /// Mette un timer da 2 minuti sul tasto 1 della prima pagina (con la pressione lunga che lo azzera).
+    #[test]
+    fn only_the_apps_asking_for_the_dot_are_looked_at() {
+        let mut c = Controller::new(crate::example::library());
+        assert!(c.apps_wanted().is_empty(), "di norma non si guarda niente");
+        let at = Location { profile: c.nav.profile.clone(), page: 0, folder: None };
+        let app = |show_running| Action::OpenApp { path: "spotify.exe".into(), name: "Spotify".into(), show_running };
+        c.command(Command::Edit { at: at.clone(), target: Target::Key(1), change: Change::Action { trigger: Gesture::Tap, action: app(true) } }, 0);
+        c.command(Command::Edit { at, target: Target::Key(2), change: Change::Action { trigger: Gesture::Tap, action: app(true) } }, 0);
+        assert_eq!(c.apps_wanted(), vec!["spotify.exe".to_string()], "una volta sola");
+    }
+
     fn with_timer(sound: &str) -> Controller {
         let mut c = Controller::new(crate::example::library());
         let at = Location { profile: c.nav.profile.clone(), page: 0, folder: None };

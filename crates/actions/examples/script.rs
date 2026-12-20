@@ -53,7 +53,7 @@ fn main() {
     std::fs::write(&bat, format!("@echo off\r\nstart \"\" \"{}\" --finestra\r\n", me.display())).unwrap();
     let target = bat.to_string_lossy().into_owned();
 
-    let open = Action::OpenApp { path: target.clone(), name: "prova".into() };
+    let open = Action::OpenApp { path: target.clone(), name: "prova".into(), show_running: false };
     let act = |op| execute(&Action::Window { op, path: target.clone(), name: "prova".into(), front: false });
     let title = |w| {
         let mut text = [0u16; 128];

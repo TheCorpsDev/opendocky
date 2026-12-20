@@ -268,6 +268,9 @@ mod system {
     pub fn microphone_muted() -> Option<bool> {
         None
     }
+    pub fn apps_open(_targets: &[String]) -> Vec<String> {
+        Vec::new()
+    }
     pub fn toggle_microphone() -> Result<bool, String> {
         Err("si può solo su Windows".into())
     }
@@ -418,6 +421,8 @@ enum Job {
     Output,
     /// Il microfono è silenziato?
     Microphone,
+    /// Quali di queste app (come sono salvate nei tasti) sono aperte.
+    Apps(Vec<String>),
 }
 
 /// Quello che il motore deve sapere a lavoro fatto.
@@ -431,6 +436,8 @@ pub enum Report {
     Front(Option<Option<String>>, Option<Vec<String>>),
     /// L'uscita audio in uso (id e icona).
     Output(Option<(String, String)>),
+    /// Le app aperte tra quelle chieste.
+    Apps(Vec<String>),
     /// Il microfono è muto; `toggled`: lo si è appena cambiato.
     Microphone { muted: Option<bool>, toggled: bool },
     /// Un passaggio di un flusso che deve fare il motore (pagine, profili, luminosità).
@@ -506,6 +513,7 @@ impl Default for Runner {
                         system::toggle_microphone().map(|muted| Some(Report::Microphone { muted: Some(muted), toggled: true }))
                     }
                     Job::Microphone => Ok(Some(Report::Microphone { muted: system::microphone_muted(), toggled: false })),
+                    Job::Apps(targets) => Ok(Some(Report::Apps(system::apps_open(&targets)))),
                     // cambiata l'uscita, il tasto deve mostrarlo subito
                     Job::Action(action) => execute(&action).map(|()| {
                         matches!(action, Action::SwitchAudioOutput { .. }).then(|| Report::Output(current_output()))
@@ -638,6 +646,11 @@ impl Runner {
         let _ = self.queue.send(Job::Microphone);
     }
 
+    /// Chiede quali di queste app sono aperte.
+    pub fn apps(&self, targets: Vec<String>) {
+        let _ = self.queue.send(Job::Apps(targets));
+    }
+
     /// Chiede quale uscita audio è in uso.
     pub fn output(&self) {
         let _ = self.queue.send(Job::Output);
@@ -712,7 +725,7 @@ mod tests {
 
     #[test]
     fn senza_app_scelta_dice_perche() {
-        let empty = Action::OpenApp { path: String::new(), name: String::new() };
+        let empty = Action::OpenApp { path: String::new(), name: String::new(), show_running: false };
         assert!(execute(&empty).unwrap_err().contains("nessuna app"));
     }
 

@@ -427,8 +427,8 @@ fn describe(profile: &Profile, action: &Action) -> String {
         Action::Brightness { value: Some(value), .. } => tf!("Luminosità al {value}%", "Brightness to {value}%"),
         Action::Brightness { change, .. } => tf!("Luminosità {change:+}", "Brightness {change:+}"),
         Action::ScreenOff => tr("Spegne i display", "Turns the displays off").into(),
-        Action::OpenApp { path, name } if path.is_empty() && name.is_empty() => tr("App da scegliere", "App to choose").into(),
-        Action::OpenApp { path, name } => tf!("Apre {}", "Opens {}", if name.is_empty() { path } else { name }),
+        Action::OpenApp { path, name, .. } if path.is_empty() && name.is_empty() => tr("App da scegliere", "App to choose").into(),
+        Action::OpenApp { path, name, .. } => tf!("Apre {}", "Opens {}", if name.is_empty() { path } else { name }),
         Action::OpenUrl { url, new_window } => tf!("Apre {url}{}", "Opens {url}{}", if *new_window { tr(" in una finestra nuova", " in a new window") } else { "" }),
         Action::Window { op, path, name, front } => {
             let what = match op {
