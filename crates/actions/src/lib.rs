@@ -106,6 +106,31 @@ pub fn orbital_check(_url: &str, _key: &str) -> Result<(), String> {
     Err("si può solo su Windows".into())
 }
 #[cfg(windows)]
+mod web;
+#[cfg(not(windows))]
+mod web {
+    use std::sync::mpsc::{Sender, channel};
+
+    use opendocky_core::web::Method;
+
+    #[allow(dead_code)]
+    pub struct Request {
+        pub url: String,
+        pub method: Method,
+        pub body: String,
+        pub auth: String,
+        pub flash: bool,
+    }
+
+    pub fn spawn(_report: Sender<super::Report>) -> Sender<Request> {
+        channel().0
+    }
+
+    pub fn send_blocking(_method: Method, _url: String, _body: String, _auth: String) -> opendocky_core::web::Reply {
+        opendocky_core::web::Reply::failed("si può solo su Windows")
+    }
+}
+#[cfg(windows)]
 mod plugs;
 #[cfg(windows)]
 pub use plugs::{explain as tapo_problem, search as tapo_search};
@@ -352,6 +377,11 @@ pub fn execute(action: &Action) -> Result<(), String> {
         }
         Action::Microphone => system::toggle_microphone().map(drop),
         Action::PcStatus { .. } => system::open_app("taskmgr.exe"),
+        Action::WebRequest { url, .. } if url.trim().is_empty() => Err(tr("non è stato scritto nessun indirizzo", "no address has been written").into()),
+        Action::WebRequest { method, url, body, auth } => {
+            let reply = web::send_blocking(*method, url.clone(), body.clone(), auth.clone());
+            if reply.up() { Ok(()) } else { Err(reply.describe()) }
+        }
         Action::OpenSettings { page } => system::open(page.uri()),
         Action::PlaySound { file, volume, output, repeat, stop_again } => system::play_sound(file, *volume, output, *repeat, *stop_again),
         Action::StopSounds => {
@@ -444,6 +474,8 @@ pub enum Report {
     Output(Option<(String, String)>),
     /// Le app aperte tra quelle chieste.
     Apps(Vec<String>),
+    /// La risposta di un indirizzo; `flash`: viene da un tasto «Richiesta web».
+    Web { url: String, flash: bool, reply: opendocky_core::web::Reply },
     /// Com'è il computer (processore, memoria, disco, rete).
     Stats(Option<opendocky_core::pcstats::Stats>),
     /// Il microfono è muto; `toggled`: lo si è appena cambiato.
@@ -467,6 +499,7 @@ pub struct Runner {
     media: Sender<media::Request>,
     orbital: Sender<orbital::Request>,
     plugs: Sender<plugs::Request>,
+    web: Sender<web::Request>,
     reports: Receiver<Report>,
     report: Sender<Report>,
 }
@@ -505,6 +538,7 @@ impl Default for Runner {
         let media = media::spawn(report.clone());
         let orbital = orbital::spawn(report.clone());
         let plugs = plugs::spawn(report.clone());
+        let web = web::spawn(report.clone());
         thread::spawn(move || {
             let mut jobs = VecDeque::new();
             loop {
@@ -550,12 +584,19 @@ impl Default for Runner {
                 }
             }
         });
-        Self { queue, media, orbital, plugs, reports, report: to_flows }
+        Self { queue, media, orbital, plugs, web, reports, report: to_flows }
     }
 }
 
 impl Runner {
     pub fn run(&self, action: Action) {
+        if let Action::WebRequest { method, url, body, auth } = &action {
+            if url.trim().is_empty() {
+                return;
+            }
+            let _ = self.web.send(web::Request { url: url.clone(), method: *method, body: body.clone(), auth: auth.clone(), flash: true });
+            return;
+        }
         if let Some(request) = media_request(&action) {
             let _ = self.media.send(request);
             return;
@@ -653,6 +694,11 @@ impl Runner {
     /// Chiede se il microfono è muto.
     pub fn microphone(&self) {
         let _ = self.queue.send(Job::Microphone);
+    }
+
+    /// Chiede a un indirizzo come sta (per un tasto di stato).
+    pub fn check(&self, url: String, auth: String) {
+        let _ = self.web.send(web::Request { url, method: opendocky_core::web::Method::Get, body: String::new(), auth, flash: false });
     }
 
     /// Chiede com'è il computer.

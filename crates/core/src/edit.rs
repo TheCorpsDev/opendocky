@@ -645,8 +645,13 @@ fn deep(action: &mut Action, visit: &mut impl FnMut(&mut Action)) {
 }
 
 /// Un'azione dentro un interruttore: niente cartelle, indicatori o altri interruttori.
+/// Un segreto cifrato da Windows (base64), o vuoto.
+fn sealed_ok(secret: &str) -> bool {
+    secret.len() <= 4000 && secret.bytes().all(|b| b.is_ascii_alphanumeric() || b"+/=".contains(&b))
+}
+
 fn check_branch(profile: &Profile, action: &Action) -> Result<(), String> {
-    if matches!(action, Action::Toggle { .. } | Action::OpenFolder { .. } | Action::PageIndicator | Action::Clock | Action::Timer { .. } | Action::PcStatus { .. } | Action::NowPlaying { .. } | Action::Orbital { .. } | Action::Claude) {
+    if matches!(action, Action::Toggle { .. } | Action::OpenFolder { .. } | Action::PageIndicator | Action::Clock | Action::Timer { .. } | Action::PcStatus { .. } | Action::ServerStatus { .. } | Action::NowPlaying { .. } | Action::Orbital { .. } | Action::Claude) {
         return Err(tr("quest'azione non può stare dentro un'altra", "this action cannot go inside another one").into());
     }
     check_action(profile, action)
@@ -944,7 +949,9 @@ fn check_action(profile: &Profile, action: &Action) -> Result<(), String> {
         Action::OpenUrl { url, .. } => url.len() <= 2000,
         Action::Text { text, .. } => text.len() <= 5000,
         // un blocco cifrato da Windows in base64: qualche centinaio di byte
-        Action::Password { secret, .. } => secret.len() <= 4000 && secret.bytes().all(|b| b.is_ascii_alphanumeric() || b"+/=".contains(&b)),
+        Action::Password { secret, .. } => sealed_ok(secret),
+        Action::WebRequest { url, body, auth, .. } => crate::web::valid_url(url) && body.len() <= crate::web::MAX_BODY && sealed_ok(auth),
+        Action::ServerStatus { url, auth } => crate::web::valid_url(url) && sealed_ok(auth),
         Action::SwitchAudioOutput { outputs, icons } => {
             outputs.len() <= 16 && outputs.iter().all(|o| o.len() <= 200)
                 && icons.len() <= 16 && icons.iter().all(|(id, icon)| id.len() <= 200 && icon.len() <= 40)
@@ -1210,6 +1217,9 @@ mod tests {
     #[test]
     fn la_password_deve_essere_un_blocco_cifrato() {
         let profile = Profile::default();
+        let web = |url: &str, auth: &str| check_action(&profile, &Action::ServerStatus { url: url.into(), auth: auth.into() }).is_ok();
+        assert!(web("", "") && web("https://example.com/x", "QmVhcmVy") && !web("ftp://example.com", "") && !web("https://example.com", "non cifrato!"));
+        assert!(check_branch(&profile, &Action::ServerStatus { url: String::new(), auth: String::new() }).is_err(), "uno stato non sta dentro un altro tasto");
         let ok = |secret: &str| check_action(&profile, &Action::Password { secret: secret.into(), enter: false }).is_ok();
         assert!(ok("") && ok("AQIDBAUG+/==") && !ok("password in chiaro!") && !ok(&"A".repeat(4001)));
         assert!(check_action(&profile, &Action::Text { text: "x".repeat(5001), enter: false, paste: false }).is_err());

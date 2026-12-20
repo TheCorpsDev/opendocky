@@ -467,6 +467,10 @@ fn describe(profile: &Profile, action: &Action) -> String {
         Action::Password { .. } => tr("Scrive la password", "Types the password").into(),
         Action::Media { key } => tf!("Tasto multimediale: {}", "Media key: {}", media_name(key)),
         Action::Mute => tr("Muto", "Mute").into(),
+        Action::WebRequest { url, .. } if url.is_empty() => tr("Indirizzo da scrivere", "Address to write").into(),
+        Action::WebRequest { method, url, .. } => tf!("{} a {}", "{} to {}", if *method == crate::web::Method::Post { "POST" } else { "GET" }, crate::web::host(url)),
+        Action::ServerStatus { url, .. } if url.is_empty() => tr("Indirizzo da scrivere", "Address to write").into(),
+        Action::ServerStatus { url, .. } => tf!("Controlla {} ogni 30 secondi", "Checks {} every 30 seconds", crate::web::host(url)),
         Action::PcStatus { metric } => {
             let what = match metric {
                 crate::pcstats::Metric::Cpu => tr("il processore", "the processor"),

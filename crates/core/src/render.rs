@@ -122,6 +122,10 @@ pub struct Renderer {
     open_apps: Mutex<std::collections::HashSet<String>>,
     /// L'ultima lettura dello stato del computer.
     stats: Mutex<Option<crate::pcstats::Stats>>,
+    /// L'ultima risposta di ogni indirizzo controllato.
+    servers: Mutex<std::collections::HashMap<String, crate::web::Reply>>,
+    /// L'esito di una richiesta appena fatta, e quando.
+    flashes: Mutex<std::collections::HashMap<String, (crate::web::Reply, std::time::Instant)>>,
     /// Ora e data per i tasti con l'orologio.
     time: Mutex<Option<(String, String)>>,
     /// Il brano per i tasti «In ascolto».
@@ -148,7 +152,7 @@ impl Renderer {
             }
         }
         db.set_sans_serif_family("Segoe UI");
-        Self { options, images_dir: images_dir.into(), colors: Mutex::default(), output: Mutex::default(), walls: Mutex::default(), muted: Mutex::default(), open_apps: Mutex::default(), stats: Mutex::default(), time: Mutex::default(), playing: Mutex::default(), orbital: Mutex::default(), claude: Mutex::default(), spotify: Mutex::default(), plugs: Mutex::default() }
+        Self { options, images_dir: images_dir.into(), colors: Mutex::default(), output: Mutex::default(), walls: Mutex::default(), muted: Mutex::default(), open_apps: Mutex::default(), stats: Mutex::default(), servers: Mutex::default(), flashes: Mutex::default(), time: Mutex::default(), playing: Mutex::default(), orbital: Mutex::default(), claude: Mutex::default(), spotify: Mutex::default(), plugs: Mutex::default() }
     }
 
     /// Immagine `size`×`size` del tasto; `None` è un tasto libero (nero).
@@ -185,6 +189,31 @@ impl Renderer {
         let changed = *current != stats;
         *current = stats;
         changed
+    }
+
+    /// Segna cosa ha risposto un indirizzo controllato. `true` se cambia quello che si vede.
+    pub fn set_server(&self, url: &str, reply: crate::web::Reply) -> bool {
+        let mut servers = self.servers.lock().unwrap_or_else(|e| e.into_inner());
+        servers.insert(url.to_string(), reply.clone()).as_ref() != Some(&reply)
+    }
+
+    /// Mostra per un attimo l'esito di una richiesta fatta da un tasto.
+    pub fn set_flash(&self, url: &str, reply: crate::web::Reply) {
+        self.flashes.lock().unwrap_or_else(|e| e.into_inner()).insert(url.to_string(), (reply, std::time::Instant::now()));
+    }
+
+    /// Toglie gli esiti scaduti. `true` se ce n'era qualcuno: i tasti vanno ridisegnati.
+    pub fn expire_flashes(&self) -> bool {
+        let wait = std::time::Duration::from_millis(crate::web::FLASH_MS);
+        let mut flashes = self.flashes.lock().unwrap_or_else(|e| e.into_inner());
+        let before = flashes.len();
+        flashes.retain(|_, (_, at)| at.elapsed() < wait);
+        flashes.len() != before
+    }
+
+    fn flash(&self, url: &str) -> Option<crate::web::Reply> {
+        let wait = std::time::Duration::from_millis(crate::web::FLASH_MS);
+        self.flashes.lock().unwrap_or_else(|e| e.into_inner()).get(url).filter(|(_, at)| at.elapsed() < wait).map(|(reply, _)| reply.clone())
     }
 
     fn is_open(&self, key: &Key) -> bool {
@@ -418,6 +447,24 @@ impl Renderer {
             }
         }
 
+        // l'esito di una richiesta appena fatta prende il posto del tasto per un paio di secondi
+        if let Action::WebRequest { url, .. } = &key.action
+            && let Some(reply) = self.flash(url)
+        {
+            s.push_str(&web_face(&crate::web::flash_face(&reply), &shorten(&key.title), key.color.as_deref().unwrap_or(DEFAULT_COLOR), walled, false));
+            s.push_str("</svg>");
+            return s;
+        }
+        if let Action::ServerStatus { url, .. } = &key.action {
+            let reply = self.servers.lock().unwrap_or_else(|e| e.into_inner()).get(url).cloned();
+            let name = if key.title.is_empty() { crate::web::host(url) } else { key.title.clone() };
+            s.push_str(&web_face(&crate::web::server_face(reply.as_ref()), &shorten(&name), key.color.as_deref().unwrap_or(DEFAULT_COLOR), walled, true));
+            if overlay.folder_badge {
+                s.push_str(&folder_badge());
+            }
+            s.push_str("</svg>");
+            return s;
+        }
         if let Action::PcStatus { metric } = key.action {
             let stats = *self.stats.lock().unwrap_or_else(|e| e.into_inner());
             s.push_str(&pc_face(&crate::pcstats::face(metric, stats), &shorten(&key.title), key.color.as_deref().unwrap_or(DEFAULT_COLOR), walled));
@@ -845,6 +892,34 @@ fn timer_face(face: &timer::Face, title: &str, color: &str, walled: bool) -> Str
     s
 }
 
+/// Un tasto di stato web: verde se risponde, rosso se no; grigio finché non si sa.
+fn web_face(face: &crate::web::Face, title: &str, color: &str, walled: bool, status: bool) -> String {
+    let halo = if walled { HALO } else { "" };
+    let text = |y: f32, size: f32, ink: &str, weight: u32, value: &str| {
+        format!(r##"<text x="32" y="{y}" text-anchor="middle" font-family="Segoe UI, sans-serif" font-weight="{weight}" font-size="{size}" fill="{ink}"{halo}>{}</text>"##, escape(value))
+    };
+    let (back, ink) = match face.up {
+        None => (color, "#ffffff"),
+        Some(true) => ("#14532D", "#9FE8B5"),
+        Some(false) => ("#6B1414", "#FFB3B3"),
+    };
+    let mut s = if walled { String::new() } else { background(back) };
+    if walled && face.up.is_some() {
+        s.push_str(&format!(r##"<rect width="64" height="64" fill="{back}" fill-opacity="0.6"/>"##));
+    }
+    s.push_str(&text(16.0, 8.5, ink, 700, &face.top));
+    let size = match face.big.chars().count() {
+        0..=4 => 22.0,
+        5..=6 => 18.0,
+        _ => 13.0,
+    };
+    s.push_str(&text(39.0, size, "#ffffff", 700, &face.big));
+    if !title.is_empty() && (status || face.up.is_some()) {
+        s.push_str(&text(57.0, 9.0, "#c9cfdd", 600, title));
+    }
+    s
+}
+
 /// Il tasto con lo stato del computer: il valore grande, una barra se è una percentuale, e il nome.
 fn pc_face(face: &crate::pcstats::Face, title: &str, color: &str, walled: bool) -> String {
     use crate::pcstats::Load;
@@ -1146,6 +1221,30 @@ mod tests {
         assert!(waiting != calm && calm != busy && busy != hot);
         assert!(busy.get_pixel(3, 3)[0] > busy.get_pixel(3, 3)[2], "giallo");
         assert!(hot.get_pixel(3, 3)[0] > 80 && hot.get_pixel(3, 3)[1] < 40, "rosso");
+    }
+
+    #[test]
+    fn i_tasti_web_mostrano_l_esito() {
+        use crate::web::Reply;
+        let r = Renderer::new(std::env::temp_dir());
+        let status = Key { action: Action::ServerStatus { url: "https://example.com".into(), auth: String::new() }, color: Some("#14171D".into()), ..Default::default() };
+        let draw = |key: &Key| r.key(Some(key), &Overlay::default(), 64);
+        let unknown = draw(&status);
+        assert!(r.set_server("https://example.com", Reply::answered(200, 40)) && !r.set_server("https://example.com", Reply::answered(200, 40)));
+        let up = draw(&status);
+        assert!(up.get_pixel(3, 3)[1] > up.get_pixel(3, 3)[0], "verde");
+        r.set_server("https://example.com", Reply::failed("timeout"));
+        let down = draw(&status);
+        assert!(down.get_pixel(3, 3)[0] > down.get_pixel(3, 3)[1], "rosso");
+        assert!(unknown != up && up != down);
+
+        let call = Key { action: Action::WebRequest { method: Default::default(), url: "http://luce.local/on".into(), body: String::new(), auth: String::new() }, color: Some("#14171D".into()), ..Default::default() };
+        let before = draw(&call);
+        r.set_flash("http://luce.local/on", Reply::answered(200, 12));
+        assert!(draw(&call) != before, "l'esito si vede");
+        assert!(!r.expire_flashes(), "non è ancora scaduto");
+        std::thread::sleep(std::time::Duration::from_millis(crate::web::FLASH_MS + 50));
+        assert!(r.expire_flashes() && draw(&call) == before, "dopo due secondi il tasto torna com'era");
     }
 
     #[test]

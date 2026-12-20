@@ -327,6 +327,41 @@ function Settings({ action, screen, onChange, onAssign, bare, folders, app, only
       return <Outputs action={action} onChange={onChange} />;
     case "play_sound":
       return <Sound action={action} onChange={onChange} />;
+    case "web_request":
+      return (
+        <>
+          <Segments
+            options={[
+              ["get", "GET"],
+              ["post", "POST"],
+            ]}
+            value={action.method}
+            onChange={(method) => onChange({ ...action, method })}
+          />
+          <Draft value={action.url} placeholder={t("https://example.com/path")} onCommit={(url) => onChange({ ...action, url })} />
+          {action.method === "post" && <Draft value={action.body ?? ""} placeholder={t("Body to send (optional)")} onCommit={(body) => onChange({ ...action, body })} />}
+          <Password
+            saved={!!action.auth}
+            onSave={(auth) => onChange({ ...action, auth })}
+            onClear={() => onChange({ ...action, auth: "" })}
+            labels={AUTH_LABELS()}
+          />
+          <p className="note">{t("The key shows the answer code for two seconds. Redirects are not followed.")}</p>
+        </>
+      );
+    case "server_status":
+      return (
+        <>
+          <Draft value={action.url} placeholder={t("https://example.com")} onCommit={(url) => onChange({ ...action, url })} />
+          <Password
+            saved={!!action.auth}
+            onSave={(auth) => onChange({ ...action, auth })}
+            onClear={() => onChange({ ...action, auth: "" })}
+            labels={AUTH_LABELS()}
+          />
+          <p className="note">{t("Checked every 30 seconds, only while the key is on screen. Green below 400, red otherwise.")}</p>
+        </>
+      );
     case "pc_status":
       return (
         <>
@@ -627,7 +662,21 @@ function Enter({ checked, onChange }: { checked: boolean; onChange: (enter: bool
 }
 
 /** La password non si rilegge mai: si scrive, Windows la cifra e nel profilo resta solo il risultato. */
-function Password({ saved, onSave }: { saved: boolean; onSave: (secret: string) => void }) {
+interface SecretLabels {
+  label: string;
+  placeholder: string;
+  saved: string;
+  help: string;
+}
+
+const AUTH_LABELS = (): SecretLabels => ({
+  label: t("Authorization header"),
+  placeholder: t("Authorization header (optional), e.g. Bearer abc123"),
+  saved: t("Header saved ••••••••"),
+  help: t("It is saved encrypted by Windows and cannot be shown again, only changed. It leaves this computer only inside a file exported with a password, and goes only to this address."),
+});
+
+function Password({ saved, onSave, onClear, labels }: { saved: boolean; onSave: (secret: string) => void; onClear?: () => void; labels?: SecretLabels }) {
   const [text, setText] = useState("");
   const [editing, setEditing] = useState(!saved);
   const [error, setError] = useState("");
@@ -645,10 +694,15 @@ function Password({ saved, onSave }: { saved: boolean; onSave: (secret: string) 
   if (!editing) {
     return (
       <div className="row">
-        <span className="saved-secret">{t("Password saved ••••••••")}</span>
+        <span className="saved-secret">{labels?.saved ?? t("Password saved ••••••••")}</span>
         <button type="button" className="btn" onClick={() => setEditing(true)}>
           {t("Change")}
         </button>
+        {onClear && (
+          <button type="button" className="btn" onClick={onClear}>
+            {t("Remove")}
+          </button>
+        )}
       </div>
     );
   }
@@ -656,8 +710,8 @@ function Password({ saved, onSave }: { saved: boolean; onSave: (secret: string) 
     <>
       <div className="row">
         <PasswordInput
-          aria-label={t("Password")}
-          placeholder={t("The password to type")}
+          aria-label={labels?.label ?? t("Password")}
+          placeholder={labels?.placeholder ?? t("The password to type")}
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && save()}
@@ -666,7 +720,7 @@ function Password({ saved, onSave }: { saved: boolean; onSave: (secret: string) 
           {t("Save")}
         </button>
       </div>
-      <small className="muted">{t("It is saved encrypted by Windows and cannot be shown again, only changed. It leaves this computer only inside a file exported with a password.")}</small>
+      <small className="muted">{labels?.help ?? t("It is saved encrypted by Windows and cannot be shown again, only changed. It leaves this computer only inside a file exported with a password.")}</small>
       {error && <small className="error">{error}</small>}
     </>
   );

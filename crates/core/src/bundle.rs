@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     edit::for_each_action,
-    model::{Action, Overrides, Profile, WALL_EMBLEM},
+    model::{Overrides, Profile, WALL_EMBLEM},
     vault::{self, Sealed},
 };
 
@@ -51,7 +51,7 @@ pub fn count_secrets(profiles: &[Profile]) -> usize {
     let mut count = 0;
     for profile in &mut profiles.to_vec() {
         for_each_action(profile, |action| {
-            count += usize::from(matches!(action, Action::Password { secret, .. } if !secret.is_empty()));
+            count += usize::from(action.secret_mut().is_some_and(|secret| !secret.is_empty()));
         });
     }
     count
@@ -62,7 +62,7 @@ pub fn map_secrets(profiles: &mut [Profile], change: impl Fn(&str) -> Result<Str
     let mut failed = None;
     for profile in profiles {
         for_each_action(profile, |action| {
-            if let Action::Password { secret, .. } = action
+            if let Some(secret) = action.secret_mut()
                 && !secret.is_empty() && failed.is_none() {
                     match change(secret) {
                         Ok(new) => *secret = new,
@@ -220,7 +220,7 @@ fn bare(profile: &Profile) -> (Profile, Vec<String>) {
     let mut profile = profile.clone();
     let mut secrets = Vec::new();
     for_each_action(&mut profile, |action| {
-        if let Action::Password { secret, .. } = action {
+        if let Some(secret) = action.secret_mut() {
             secrets.push(std::mem::take(secret));
         }
     });
@@ -259,7 +259,7 @@ pub fn drop_unreadable(profiles: &mut [Profile], readable: impl Fn(&str) -> bool
     let mut lost = 0;
     for profile in profiles {
         for_each_action(profile, |action| {
-            if let Action::Password { secret, .. } = action
+            if let Some(secret) = action.secret_mut()
                 && !secret.is_empty() && !readable(secret) {
                     secret.clear();
                     lost += 1;
@@ -272,6 +272,7 @@ pub fn drop_unreadable(profiles: &mut [Profile], readable: impl Fn(&str) -> bool
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::Action;
 
     #[test]
     fn andata_e_ritorno_con_immagini_e_senza_password() {
@@ -314,6 +315,24 @@ mod tests {
         let back = read(&nasty, &to).unwrap();
         assert!(!back[0].image.as_ref().unwrap().contains('/'));
         assert!(parse("{}", None).is_err());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn l_intestazione_di_una_richiesta_web_viaggia_come_una_password() {
+        let dir = std::env::temp_dir().join(format!("opendocky-test-intestazione-{}", std::process::id()));
+        let mut lib = crate::example::library();
+        lib.profiles[0].pages[0].keys[0] = Some(crate::model::Key {
+            action: Action::WebRequest { method: Default::default(), url: "https://example.com".into(), body: String::new(), auth: "QmVhcmVyMQ==".into() },
+            ..Default::default()
+        });
+        lib.profiles[0].pages[0].keys[1] = Some(crate::model::Key { action: Action::ServerStatus { url: "https://example.com".into(), auth: "QmVhcmVyMg==".into() }, ..Default::default() });
+        assert_eq!(count_secrets(&lib.profiles), 2);
+        let plain = export(&lib.profiles, "", &dir).unwrap();
+        assert!(!plain.contains("QmVhcmVy"), "senza password del file restano fuori");
+        let mut profiles = lib.profiles.clone();
+        assert_eq!(drop_unreadable(&mut profiles, |_| false), 2);
+        assert_eq!(count_secrets(&profiles), 0);
         let _ = fs::remove_dir_all(&dir);
     }
 
