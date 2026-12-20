@@ -519,6 +519,11 @@ impl Controller {
         self.execute(bound.tap.clone(), &bound, out);
     }
 
+    /// C'è in vista un tasto con lo stato del computer.
+    pub fn shows_pc_status(&self) -> bool {
+        self.nav.keys(&self.library).into_iter().flatten().any(|key| matches!(key.action, Action::PcStatus { .. }))
+    }
+
     /// Le app dei tasti in vista che vogliono il puntino «aperta», come sono salvate nei tasti.
     pub fn apps_wanted(&self) -> Vec<String> {
         let mut wanted: Vec<String> = self
@@ -1474,6 +1479,7 @@ impl Controller {
                 | Action::StopSounds
                 | Action::SwitchAudioOutput { .. }
                 | Action::Microphone
+                | Action::PcStatus { .. }
                 | Action::NowPlaying { .. }
                 | Action::OpenMixer
                 | Action::OpenSettings { .. }

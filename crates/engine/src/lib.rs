@@ -47,6 +47,7 @@ const OUTPUT_EVERY: Duration = Duration::from_millis(1500);
 /// Il microfono si può silenziare anche da altre app: il suo tasto lo segue.
 const MICROPHONE_EVERY: Duration = Duration::from_millis(1000);
 const APPS_EVERY: Duration = Duration::from_millis(2000);
+const STATS_EVERY: Duration = Duration::from_millis(2000);
 const PLAYING_EVERY: Duration = Duration::from_secs(1);
 const CLAUDE_EVERY: Duration = Duration::from_secs(1);
 const ORBITAL_LOOK: Duration = Duration::from_millis(500);
@@ -161,6 +162,7 @@ struct Engine<F: FnMut(Event)> {
     output_read: Option<Instant>,
     microphone_read: Option<Instant>,
     apps_read: Option<Instant>,
+    stats_read: Option<Instant>,
     /// Quando si è chiesto a Windows qualcosa che fa comparire il suo riquadro del volume.
     flyout: Option<Instant>,
     clock_read: Option<Instant>,
@@ -363,9 +365,9 @@ impl<F: FnMut(Event)> Engine<F> {
         }
     }
 
-    /// Un timer in corso ha cambiato quello che mostra: la finestra si aggiorna e sul dispositivo si
-    /// rimandano solo i tasti dei timer, non tutti e sei.
-    async fn redraw_timers(&mut self) {
+    /// Un timer o lo stato del computer ha cambiato quello che mostra: la finestra si aggiorna e sul
+    /// dispositivo si rimandano solo quei tasti, non tutti e sei.
+    async fn redraw_live(&mut self) {
         self.send_screen();
         if self.controller.dark || self.controller.clock_saver() {
             return;
@@ -376,7 +378,7 @@ impl<F: FnMut(Event)> Engine<F> {
         let wall = self.controller.nav.wall(&self.controller.library);
         let keys = self.controller.nav.keys(&self.controller.library);
         let images: Vec<(usize, _)> = (0..timers.len())
-            .filter(|i| timers[*i].is_some())
+            .filter(|i| timers[*i].is_some() || keys[*i].is_some_and(|k| matches!(k.action, Action::PcStatus { .. })))
             .map(|i| (i, self.renderer.key(keys[i], &self.overlay(i, keys[i], lit[i], wall, timers[i].clone()), size)))
             .collect();
         if images.is_empty() {
@@ -396,11 +398,12 @@ impl<F: FnMut(Event)> Engine<F> {
                     self.output_read = None;
                     self.microphone_read = None;
                     self.apps_read = None;
+                    self.stats_read = None;
                     self.playing_read = None;
                     self.redraw().await
                 }
                 Out::Refresh => self.send_screen(),
-                Out::Timers => self.redraw_timers().await,
+                Out::Timers => self.redraw_live().await,
                 Out::Brightness(value) => {
                     if let Some(device) = &self.device {
                         if let Err(e) = device.set_brightness(device_brightness(value)).await {
@@ -582,6 +585,7 @@ pub async fn run(
         output_read: None,
         microphone_read: None,
         apps_read: None,
+        stats_read: None,
         flyout: None,
         clock_read: None,
         playing_read: None,
@@ -732,6 +736,14 @@ pub async fn run(
             }
         }
 
+        // lo stato del computer si legge solo se un tasto lo mostra
+        if engine.stats_read.is_none_or(|at| at.elapsed() >= STATS_EVERY) && !engine.controller.dark {
+            engine.stats_read = Some(Instant::now());
+            if engine.controller.shows_pc_status() {
+                engine.runner.stats();
+            }
+        }
+
         if engine.microphone_read.is_none_or(|at| at.elapsed() >= MICROPHONE_EVERY) {
             engine.microphone_read = Some(Instant::now());
             let shown = engine.controller.nav.keys(&engine.controller.library);
@@ -824,6 +836,11 @@ pub async fn run(
                 Report::Output(output) => {
                     if engine.renderer.set_output(output) {
                         engine.redraw().await;
+                    }
+                }
+                Report::Stats(stats) => {
+                    if engine.renderer.set_stats(stats) && !engine.controller.dark {
+                        engine.redraw_live().await;
                     }
                 }
                 Report::Apps(open) => {

@@ -113,6 +113,7 @@ export type SettingsPage = "home" | "system" | "display" | "sound" | "bluetooth"
 
 /** Cosa fa il tasto al timer: avvia/ferma, o azzera. */
 export type TimerOp = "toggle" | "reset";
+export type PcMetric = "cpu" | "ram" | "disk" | "network";
 export type TimerMode = "countdown" | "pomodoro";
 
 export type WindowOp = "minimize" | "maximize" | "restore" | "toggle_maximize" | "close" | "close_app";
@@ -124,6 +125,7 @@ export type Action =
   | { type: "page_indicator" }
   | { type: "clock" }
   /** Un timer sul tasto; `minutes` è la durata (o il lavoro), `pause` quella del Pomodoro, `sound` un file da suonare alla fine. */
+  | { type: "pc_status"; metric: PcMetric }
   | { type: "timer"; op: TimerOp; mode: TimerMode; minutes: number; pause: number; sound?: string }
   /** Un comando di Spotify; `link` è la playlist da aprire. */
   | { type: "spotify"; op: SpotifyOp; link?: string }
