@@ -126,6 +126,8 @@ export type Action =
   | { type: "clock" }
   /** Un timer sul tasto; `minutes` è la durata (o il lavoro), `pause` quella del Pomodoro, `sound` un file da suonare alla fine. */
   | { type: "pc_status"; metric: PcMetric }
+  | { type: "web_request"; method: "get" | "post"; url: string; body?: string; auth?: string }
+  | { type: "server_status"; url: string; auth?: string }
   | { type: "timer"; op: TimerOp; mode: TimerMode; minutes: number; pause: number; sound?: string }
   /** Un comando di Spotify; `link` è la playlist da aprire. */
   | { type: "spotify"; op: SpotifyOp; link?: string }
@@ -155,6 +157,7 @@ export type Action =
   /** `icons`: icona scelta per un'uscita; le altre hanno quella del loro genere. */
   | { type: "switch_audio_output"; outputs: string[]; icons?: Record<string, string> }
   | { type: "open_mixer" }
+  | { type: "open_task_manager" }
   | { type: "open_settings"; page: SettingsPage };
 
 export type Gesture = "tap" | "double" | "hold";

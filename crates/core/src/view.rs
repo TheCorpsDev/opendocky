@@ -467,6 +467,10 @@ fn describe(profile: &Profile, action: &Action) -> String {
         Action::Password { .. } => tr("Scrive la password", "Types the password").into(),
         Action::Media { key } => tf!("Tasto multimediale: {}", "Media key: {}", media_name(key)),
         Action::Mute => tr("Muto", "Mute").into(),
+        Action::WebRequest { url, .. } if crate::web::blank(url) => tr("Indirizzo da scrivere", "Address to write").into(),
+        Action::WebRequest { method, url, .. } => tf!("{} a {}", "{} to {}", if *method == crate::web::Method::Post { "POST" } else { "GET" }, crate::web::host(url)),
+        Action::ServerStatus { url, .. } if crate::web::blank(url) => tr("Indirizzo da scrivere", "Address to write").into(),
+        Action::ServerStatus { url, .. } => tf!("Controlla {} ogni 30 secondi", "Checks {} every 30 seconds", crate::web::host(url)),
         Action::PcStatus { metric } => {
             let what = match metric {
                 crate::pcstats::Metric::Cpu => tr("il processore", "the processor"),
@@ -479,6 +483,7 @@ fn describe(profile: &Profile, action: &Action) -> String {
         Action::Microphone => tr("Muta o riattiva il microfono", "Mutes or unmutes the microphone").into(),
         Action::SwitchAudioOutput { outputs, .. } if outputs.is_empty() => tr("Passa alla prossima uscita audio", "Switches to the next audio output").into(),
         Action::OpenMixer => tr("Apre il mixer del volume", "Opens the volume mixer").into(),
+        Action::OpenTaskManager => tr("Apre Gestione attività", "Opens Task Manager").into(),
         Action::OpenSettings { page } => tf!("Apre le impostazioni: {}", "Opens the settings: {}", page.name()),
         Action::SwitchAudioOutput { outputs, .. } => tf!("Passa alla prossima delle {} uscite audio scelte", "Switches to the next of the {} chosen audio outputs", outputs.len()),
         Action::PlaySound { file, .. } if file.is_empty() => tr("Suono da scegliere", "Sound to choose").into(),

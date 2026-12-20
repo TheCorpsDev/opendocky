@@ -6,11 +6,25 @@
 import assert from "node:assert/strict";
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { createServer } from "node:http";
 import { data, folder, sleep, until, withApp } from "./harness.mjs";
 
 const step = (text) => console.log(`ok  ${text}`);
 const key = { kind: "key", index: 0 };
 let exported;
+
+// un finto server locale: /su risponde, /giu dà errore, /invia prende la richiesta di un tasto
+const requests = [];
+const fake = createServer((request, answer) => {
+  let body = "";
+  request.on("data", (chunk) => (body += chunk));
+  request.on("end", () => {
+    requests.push({ url: request.url, method: request.method, auth: request.headers.authorization ?? "", body });
+    answer.writeHead(request.url === "/giu" ? 503 : 200).end();
+  });
+});
+await new Promise((done) => fake.listen(0, "127.0.0.1", done));
+const { port } = fake.address();
 
 try {
   await withApp(async ({ invoke, screen, command, see, click, shown, run, call }) => {
@@ -178,6 +192,34 @@ try {
     await until("di nuovo in corso", async () => (await picture()) !== paused);
     step("un timer parte, scorre, si ferma e riprende");
 
+    // lo stato del PC e i tasti web, contro un finto server locale (mai un indirizzo vero)
+    now = await screen();
+    const look = async (index) => (await screen()).keys[index].image;
+    const edit = (index, action) => command({ type: "edit", at: now.location, target: { kind: "key", index }, change: { field: "action", value: { trigger: "tap", action } } });
+    const pcBefore = await look(5);
+    await edit(5, { type: "pc_status", metric: "ram" });
+    await see("il tasto dello stato del PC", (s) => s.keys[5].press.type === "pc_status");
+    await until("la prima lettura sul tasto", async () => (await look(5)) !== pcBefore);
+    // l'indirizzo appena messo dalla scheda ("https://") non si rifiuta: il tasto resta e dice cosa manca
+    await edit(2, { type: "server_status", url: "https://" });
+    await see("il tasto di stato ancora senza indirizzo", (s) => s.keys[2].press.type === "server_status");
+    await edit(2, { type: "web_request", method: "get", url: "https://" });
+    await see("la richiesta web ancora senza indirizzo", (s) => s.keys[2].press.type === "web_request");
+    const secret = await invoke("seal_secret", { plain: "Bearer chiave-di-prova" });
+    await edit(3, { type: "server_status", url: `http://127.0.0.1:${port}/su`, auth: secret });
+    await until("la richiesta di controllo arrivata al server", async () => requests.some((r) => r.url === "/su"));
+    await sleep(1500);
+    const online = await look(3);
+    await edit(3, { type: "server_status", url: `http://127.0.0.1:${port}/giu`, auth: "" });
+    await until("il controllo dell'indirizzo che dà errore", async () => requests.some((r) => r.url === "/giu"));
+    await sleep(1500);
+    assert.notEqual(await look(3), online, "in linea e fuori linea si vedono diversi");
+    assert.ok(requests.some((r) => r.url === "/su" && r.auth === "Bearer chiave-di-prova"), "l'intestazione arriva solo all'indirizzo del tasto");
+    await edit(4, { type: "web_request", method: "post", url: `http://127.0.0.1:${port}/invia`, body: "{\"acceso\":true}", auth: "" });
+    await command({ type: "press", target: { kind: "key", index: 4 } });
+    await until("la richiesta arrivata al server", async () => requests.some((r) => r.url === "/invia" && r.method === "POST" && r.body === "{\"acceso\":true}"));
+    step("stato del PC, indirizzo in linea e fuori linea, richiesta web");
+
     const sealed = await invoke("seal_secret", { plain: "segreto-di-prova" });
     assert.ok(sealed && !sealed.includes("segreto-di-prova"), "la password è cifrata");
     now = await screen();
@@ -212,5 +254,6 @@ try {
   assert.ok(!/ERRORE|ERROR:/.test(readFileSync(join(data, "opendocky.log"), "utf8")), "errori nel registro");
   step("nessun errore nel registro");
 } finally {
+  fake.close();
   rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
 }

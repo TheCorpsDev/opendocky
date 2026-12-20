@@ -597,6 +597,23 @@ pub enum Action {
     Mute,
     /// Muta o riattiva il microfono predefinito; il tasto mostra lo stato.
     Microphone,
+    /// Chiama un indirizzo web con un tocco; per due secondi il tasto mostra l'esito.
+    WebRequest {
+        #[serde(default)]
+        method: crate::web::Method,
+        url: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        body: String,
+        /// Il valore dell'intestazione Authorization, cifrato come le password.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        auth: String,
+    },
+    /// Controlla un indirizzo ogni 30 secondi: verde con i millisecondi, rosso se non risponde.
+    ServerStatus {
+        url: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        auth: String,
+    },
     /// Processore, memoria, disco o rete sul tasto; premuto apre Gestione attività.
     PcStatus {
         #[serde(default)]
@@ -612,6 +629,8 @@ pub enum Action {
     },
     /// La pagina «Mixer volume» delle Impostazioni.
     OpenMixer,
+    /// Apre Gestione attività.
+    OpenTaskManager,
     /// Una pagina delle Impostazioni di Windows.
     OpenSettings { page: SettingsPage },
     /// Riproduce un file audio. `volume` va da 0 a 100; `output` è l'id di un'uscita di Windows
@@ -630,6 +649,23 @@ pub enum Action {
         stop_again: bool,
     },
     StopSounds,
+}
+
+impl Action {
+    /// Il segreto cifrato che l'azione porta con sé, se ne ha uno: la password o l'intestazione
+    /// Authorization di una richiesta web.
+    pub fn secret_mut(&mut self) -> Option<&mut String> {
+        match self {
+            Self::Password { secret, .. } => Some(secret),
+            Self::WebRequest { auth, .. } | Self::ServerStatus { auth, .. } => Some(auth),
+            _ => None,
+        }
+    }
+
+    /// Il tasto si ridisegna da solo con quello che succede (non solo quando lo si modifica).
+    pub fn is_live(&self) -> bool {
+        matches!(self, Self::Timer { .. } | Self::PcStatus { .. } | Self::WebRequest { .. } | Self::ServerStatus { .. })
+    }
 }
 
 fn full_volume() -> u8 {

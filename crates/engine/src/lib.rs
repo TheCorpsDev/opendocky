@@ -163,6 +163,8 @@ struct Engine<F: FnMut(Event)> {
     microphone_read: Option<Instant>,
     apps_read: Option<Instant>,
     stats_read: Option<Instant>,
+    /// Quando si è chiesto l'ultima volta a ogni indirizzo dei tasti di stato.
+    servers_asked: HashMap<String, Instant>,
     /// Quando si è chiesto a Windows qualcosa che fa comparire il suo riquadro del volume.
     flyout: Option<Instant>,
     clock_read: Option<Instant>,
@@ -378,7 +380,7 @@ impl<F: FnMut(Event)> Engine<F> {
         let wall = self.controller.nav.wall(&self.controller.library);
         let keys = self.controller.nav.keys(&self.controller.library);
         let images: Vec<(usize, _)> = (0..timers.len())
-            .filter(|i| timers[*i].is_some() || keys[*i].is_some_and(|k| matches!(k.action, Action::PcStatus { .. })))
+            .filter(|i| timers[*i].is_some() || keys[*i].is_some_and(|k| k.action.is_live()))
             .map(|i| (i, self.renderer.key(keys[i], &self.overlay(i, keys[i], lit[i], wall, timers[i].clone()), size)))
             .collect();
         if images.is_empty() {
@@ -586,6 +588,7 @@ pub async fn run(
         microphone_read: None,
         apps_read: None,
         stats_read: None,
+        servers_asked: HashMap::new(),
         flyout: None,
         clock_read: None,
         playing_read: None,
@@ -736,6 +739,22 @@ pub async fn run(
             }
         }
 
+        // gli indirizzi dei tasti di stato in vista, ognuno ogni 30 secondi; la pagina cambiata non
+        // fa richieste in più a chi è stato controllato da poco
+        if !engine.controller.dark {
+            let every = Duration::from_millis(opendocky_core::web::CHECK_EVERY_MS);
+            for (url, auth) in engine.controller.servers_wanted() {
+                if engine.servers_asked.get(&url).is_none_or(|at| at.elapsed() >= every) {
+                    engine.servers_asked.insert(url.clone(), Instant::now());
+                    engine.runner.check(url, auth);
+                }
+            }
+        }
+        // l'esito di una richiesta si toglie dal tasto dopo due secondi
+        if engine.renderer.expire_flashes() && !engine.controller.dark {
+            engine.redraw_live().await;
+        }
+
         // lo stato del computer si legge solo se un tasto lo mostra
         if engine.stats_read.is_none_or(|at| at.elapsed() >= STATS_EVERY) && !engine.controller.dark {
             engine.stats_read = Some(Instant::now());
@@ -836,6 +855,17 @@ pub async fn run(
                 Report::Output(output) => {
                     if engine.renderer.set_output(output) {
                         engine.redraw().await;
+                    }
+                }
+                Report::Web { url, flash, reply } => {
+                    if flash {
+                        engine.log(tf!("Richiesta a {}: {}", "Request to {}: {}", opendocky_core::web::host(&url), reply.describe()));
+                        engine.renderer.set_flash(&url, reply);
+                        if !engine.controller.dark {
+                            engine.redraw_live().await;
+                        }
+                    } else if engine.renderer.set_server(&url, reply) && !engine.controller.dark {
+                        engine.redraw_live().await;
                     }
                 }
                 Report::Stats(stats) => {

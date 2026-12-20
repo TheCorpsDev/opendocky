@@ -519,6 +519,23 @@ impl Controller {
         self.execute(bound.tap.clone(), &bound, out);
     }
 
+    /// Gli indirizzi dei tasti di stato in vista, con l'intestazione cifrata (vuota se non c'è).
+    pub fn servers_wanted(&self) -> Vec<(String, String)> {
+        let mut wanted: Vec<(String, String)> = self
+            .nav
+            .keys(&self.library)
+            .into_iter()
+            .flatten()
+            .filter_map(|key| match &key.action {
+                Action::ServerStatus { url, auth } if !crate::web::blank(url) => Some((url.clone(), auth.clone())),
+                _ => None,
+            })
+            .collect();
+        wanted.sort();
+        wanted.dedup();
+        wanted
+    }
+
     /// C'è in vista un tasto con lo stato del computer.
     pub fn shows_pc_status(&self) -> bool {
         self.nav.keys(&self.library).into_iter().flatten().any(|key| matches!(key.action, Action::PcStatus { .. }))
@@ -1480,8 +1497,10 @@ impl Controller {
                 | Action::SwitchAudioOutput { .. }
                 | Action::Microphone
                 | Action::PcStatus { .. }
+                | Action::WebRequest { .. }
                 | Action::NowPlaying { .. }
                 | Action::OpenMixer
+                | Action::OpenTaskManager
                 | Action::OpenSettings { .. }
                 | Action::Spotify { .. }
                 | Action::Media { .. } => {
@@ -2517,6 +2536,29 @@ mod tests {
     }
 
     /// Mette un timer da 2 minuti sul tasto 1 della prima pagina (con la pressione lunga che lo azzera).
+    #[test]
+    fn only_the_visible_status_keys_are_checked() {
+        let mut c = Controller::new(crate::example::library());
+        assert!(c.servers_wanted().is_empty() && !c.shows_pc_status());
+        let at = Location { profile: c.nav.profile.clone(), page: 0, folder: None };
+        let status = |url: &str| Action::ServerStatus { url: url.into(), auth: "QmVhcmVy".into() };
+        c.command(Command::Edit { at: at.clone(), target: Target::Key(1), change: Change::Action { trigger: Gesture::Tap, action: status("https://a.example") } }, 0);
+        c.command(Command::Edit { at: at.clone(), target: Target::Key(2), change: Change::Action { trigger: Gesture::Tap, action: status("https://a.example") } }, 0);
+        c.command(Command::Edit { at, target: Target::Key(3), change: Change::Action { trigger: Gesture::Tap, action: Action::PcStatus { metric: crate::pcstats::Metric::Ram } } }, 0);
+        assert_eq!(c.servers_wanted(), vec![("https://a.example".to_string(), "QmVhcmVy".to_string())], "una volta sola");
+        assert!(c.shows_pc_status());
+    }
+
+    #[test]
+    fn a_web_request_key_runs_on_tap() {
+        let mut c = Controller::new(crate::example::library());
+        let at = Location { profile: c.nav.profile.clone(), page: 0, folder: None };
+        let call = Action::WebRequest { method: Default::default(), url: "http://luce.local/on".into(), body: String::new(), auth: String::new() };
+        c.command(Command::Edit { at, target: Target::Key(1), change: Change::Action { trigger: Gesture::Tap, action: call.clone() } }, 0);
+        let out = tap_at(&mut c, 1, 1_000);
+        assert!(out.contains(&Out::Run(call)), "{out:?}");
+    }
+
     #[test]
     fn only_the_apps_asking_for_the_dot_are_looked_at() {
         let mut c = Controller::new(crate::example::library());

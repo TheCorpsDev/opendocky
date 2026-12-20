@@ -25,5 +25,6 @@ pub mod store;
 pub mod tapo;
 pub mod pcstats;
 pub mod timer;
+pub mod web;
 pub mod vault;
 pub mod view;

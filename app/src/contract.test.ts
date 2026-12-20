@@ -25,6 +25,8 @@ const ACTIONS: { [K in Action["type"]]: Action & { type: K } } = {
   page_goto: { type: "page_goto", page: 2 },
   page_indicator: { type: "page_indicator" },
   clock: { type: "clock" },
+  web_request: { type: "web_request", method: "post", url: "https://example.com/on", body: "{\"on\":true}", auth: "AQID" },
+  server_status: { type: "server_status", url: "https://example.com", auth: "AQID" },
   pc_status: { type: "pc_status", metric: "network" },
   timer: { type: "timer", op: "reset", mode: "pomodoro", minutes: 25, pause: 5, sound: "C:\\sounds\\end.mp3" },
   now_playing: { type: "now_playing", cover_only: true },
@@ -49,6 +51,7 @@ const ACTIONS: { [K in Action["type"]]: Action & { type: K } } = {
   play_sound: { type: "play_sound", file: "a.mp3", volume: 40, output: "casse", repeat: true, stop_again: true },
   switch_audio_output: { type: "switch_audio_output", outputs: ["a", "b"], icons: { a: "mic" } },
   open_mixer: { type: "open_mixer" },
+  open_task_manager: { type: "open_task_manager" },
   open_settings: { type: "open_settings", page: "sound" },
 };
 

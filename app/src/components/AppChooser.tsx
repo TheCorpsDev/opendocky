@@ -28,7 +28,7 @@ export function AppChooser({ path, name, onChange, onAssign, folders }: Props) {
 
   /** Sul gesto principale l'app porta con sé icona e nome; poi si cambiano da "Aspetto". */
   const assign = async (path: string, name: string) => {
-    const action: Action = { type: "open_app", path, name };
+    const action: Action = { type: "open_app", path, name, show_running: true };
     if (!onAssign) return onChange(action);
     try {
       onAssign(action, name, await invoke<string>("app_image", { path }));

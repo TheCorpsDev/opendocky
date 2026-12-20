@@ -39,6 +39,18 @@
    "type": "clock"
   },
   {
+   "type": "web_request",
+   "method": "post",
+   "url": "https://example.com/on",
+   "body": "{\"on\":true}",
+   "auth": "AQID"
+  },
+  {
+   "type": "server_status",
+   "url": "https://example.com",
+   "auth": "AQID"
+  },
+  {
    "type": "pc_status",
    "metric": "network"
   },
@@ -182,13 +194,17 @@
    "type": "open_mixer"
   },
   {
+   "type": "open_task_manager"
+  },
+  {
    "type": "open_settings",
    "page": "sound"
   },
   {
    "type": "open_app",
    "path": "",
-   "name": ""
+   "name": "",
+   "show_running": true
   },
   {
    "type": "open_url",
@@ -334,6 +350,22 @@
    "show": "tasks"
   },
   {
+   "type": "pc_status",
+   "metric": "cpu"
+  },
+  {
+   "type": "pc_status",
+   "metric": "ram"
+  },
+  {
+   "type": "pc_status",
+   "metric": "disk"
+  },
+  {
+   "type": "pc_status",
+   "metric": "network"
+  },
+  {
    "type": "mouse",
    "op": "click",
    "amount": 1,
@@ -403,8 +435,13 @@
    "type": "page_indicator"
   },
   {
-   "type": "pc_status",
-   "metric": "cpu"
+   "type": "web_request",
+   "method": "get",
+   "url": "https://"
+  },
+  {
+   "type": "server_status",
+   "url": "https://"
   },
   {
    "type": "clock"
@@ -508,6 +545,9 @@
   },
   {
    "type": "open_mixer"
+  },
+  {
+   "type": "open_task_manager"
   },
   {
    "type": "open_settings",
@@ -952,11 +992,13 @@
   "claude",
   "click",
   "clock",
+  "cpu",
   "datetime",
   "dclick",
   "discordcam",
   "discorddeaf",
   "discordmic",
+  "disk",
   "fclose",
   "fcloseall",
   "flow",
@@ -972,10 +1014,12 @@
   "list",
   "mclick",
   "mediakey",
+  "memory",
   "mic",
   "mixer",
   "monitor",
   "music",
+  "network",
   "next",
   "openapp",
   "outswitch",
@@ -996,6 +1040,7 @@
   "refresh",
   "rotate",
   "scroll",
+  "server",
   "shield",
   "shortcut",
   "shuffle",

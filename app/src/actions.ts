@@ -2,7 +2,7 @@ import cameraPicture from "./assets/discord-camera.png";
 import deafenPicture from "./assets/discord-deafen.png";
 import mutePicture from "./assets/discord-mute.png";
 import type { Msg } from "./i18n";
-import type { Action, DiscordOp, MouseOp, OrbitalCount, PluginId, Rotate, Screen, SettingsPage, SpotifyOp, TimerOp, WindowOp } from "./types";
+import type { Action, DiscordOp, MouseOp, OrbitalCount, PcMetric, PluginId, Rotate, Screen, SettingsPage, SpotifyOp, TimerOp, WindowOp } from "./types";
 
 export type ActionType = Action["type"];
 
@@ -10,7 +10,7 @@ export interface Entry {
   /** Assente per le voci che si possono solo girare (volume sulle manopole). */
   type?: ActionType;
   /** Per le azioni sulle finestre, sul mouse, di Spotify, di Discord e di Orbital: ognuna ha la sua voce. */
-  op?: WindowOp | MouseOp | SpotifyOp | DiscordOp | OrbitalCount | TimerOp;
+  op?: WindowOp | MouseOp | SpotifyOp | DiscordOp | OrbitalCount | TimerOp | PcMetric;
   /** La finestra in primo piano invece di quella dell'app del controllo. */
   front?: boolean;
   /** Per le Impostazioni di Windows: ogni pagina ha la sua voce. */
@@ -142,6 +142,16 @@ export const CATALOGUE: Group[] = [
     ],
   },
   {
+    group: "PC status",
+    icon: "monitor",
+    entries: [
+      { type: "pc_status", op: "cpu", label: "CPU", desc: "Processor load on the key; yellow above 70%, red above 90%. Pressed it opens Task Manager", icon: "cpu", color: "#14171D", lcd: true },
+      { type: "pc_status", op: "ram", label: "RAM", desc: "Memory in use on the key; yellow above 70%, red above 90%. Pressed it opens Task Manager", icon: "memory", color: "#14171D", lcd: true },
+      { type: "pc_status", op: "disk", label: "Disk", desc: "How busy the disk Windows is on is, like Task Manager; yellow above 70%, red above 90%. Pressed it opens Task Manager", icon: "disk", color: "#14171D", lcd: true },
+      { type: "pc_status", op: "network", label: "Network", desc: "Download and upload speed on the key. Pressed it opens Task Manager", icon: "network", color: "#14171D", lcd: true },
+    ],
+  },
+  {
     group: "Mouse",
     icon: "pointer",
     entries: [
@@ -165,7 +175,8 @@ export const CATALOGUE: Group[] = [
       { type: "page_next", label: "Next page", icon: "pagenext", color: GREY },
       { type: "page_goto", label: "Go to page", desc: "Jumps to a given page", icon: "goto", color: GREY },
       { type: "page_indicator", label: "Page indicator", desc: "The key shows which page you are on, e.g. 2/3", icon: "pages", color: GREY, lcd: true },
-      { type: "pc_status", label: "PC status", desc: "Processor, memory, disk or network on the key, yellow when busy and red when overloaded; pressed it opens Task Manager", icon: "monitor", color: "#14171D", lcd: true },
+      { type: "web_request", label: "Web request", desc: "Calls an address with a tap (GET or POST) and shows the answer code for two seconds", icon: "globe", color: "#14171D" },
+      { type: "server_status", label: "Address status", desc: "Checks an address every 30 seconds: green with the milliseconds when it answers, red when it does not", icon: "server", color: "#14171D", lcd: true },
       { type: "clock", label: "Clock", desc: "Time and date on the key; a title takes the place of the date", icon: "clock", color: "#14171D", lcd: true },
       { type: "timer", label: "Timer", desc: "A countdown or a Pomodoro on the key; tap to start or stop, long press to reset", icon: "clock", color: "#14171D", lcd: true },
       { type: "timer", op: "reset", label: "Reset the timer", desc: "Of this key's timer: for a long press or a double tap", icon: "refresh", color: GREY },
@@ -203,6 +214,7 @@ export const CATALOGUE: Group[] = [
       { type: "open_settings", page: "display", label: "Screen", icon: "monitor", color: BLUE },
       { type: "open_settings", page: "sound", label: "Audio", icon: "wave", color: BLUE },
       { type: "open_mixer", label: "Volume mixer", desc: "The volume of each app", icon: "mixer", color: BLUE },
+      { type: "open_task_manager", label: "Task Manager", desc: "Opens Windows Task Manager; if it is already open it comes to the front", icon: "list", color: BLUE },
       { type: "open_settings", page: "bluetooth", label: "Bluetooth and devices", icon: "bluetooth", color: BLUE },
       { type: "open_settings", page: "network", label: "Network and Internet", icon: "wifi", color: BLUE },
       { type: "open_settings", page: "personalization", label: "Personalisation", icon: "brush", color: BLUE },
@@ -245,6 +257,7 @@ export function choice(action: Action): string {
   if (action.type === "window") return entryValue(action);
   if (action.type === "orbital") return `orbital:${action.show}`;
   if (action.type === "timer") return action.op === "reset" ? "timer:reset" : "timer";
+  if (action.type === "pc_status") return `pc_status:${action.metric}`;
   return action.type === "mouse" || action.type === "open_settings" || action.type === "spotify" || action.type === "discord" ? entryValue(action) : action.type;
 }
 
@@ -266,6 +279,7 @@ export function fresh(value: string, screen: Screen): Action {
   if (kind === "discord") return { type: "discord", op: op as DiscordOp };
   if (kind === "orbital" && op) return { type: "orbital", show: op as OrbitalCount };
   if (kind === "timer") return { type: "timer", op: op === "reset" ? "reset" : "toggle", mode: "countdown", minutes: 25, pause: 5 };
+  if (kind === "pc_status") return { type: "pc_status", metric: (op as PcMetric) ?? "cpu" };
   if (kind === "open_settings") return { type: "open_settings", page: op as SettingsPage };
   if (kind === "window" || kind === "front") return { type: "window", op: op as WindowOp, path: "", name: "", front: kind === "front" };
   const type = value as ActionType;
@@ -290,7 +304,7 @@ export function fresh(value: string, screen: Screen): Action {
     case "brightness":
       return { type, change: 20 };
     case "open_app":
-      return { type, path: "", name: "" };
+      return { type, path: "", name: "", show_running: true };
     case "open_url":
       return { type, url: "https://", new_window: false };
     case "window":
@@ -321,6 +335,10 @@ export function fresh(value: string, screen: Screen): Action {
       return { type, op: "toggle", mode: "countdown", minutes: 25, pause: 5 };
     case "pc_status":
       return { type, metric: "cpu" };
+    case "web_request":
+      return { type, method: "get", url: "https://" };
+    case "server_status":
+      return { type, url: "https://" };
     default:
       return { type };
   }
