@@ -57,6 +57,11 @@ impl Reply {
     }
 }
 
+/// Nessun indirizzo ancora: vuoto, o solo `https://` appena messo dalla scheda.
+pub fn blank(url: &str) -> bool {
+    matches!(url.trim(), "" | "http://" | "https://")
+}
+
 /// Un indirizzo vuoto è ammesso (il tasto è ancora da scrivere); altrimenti `http://` o `https://`,
 /// senza spazi.
 pub fn valid_url(url: &str) -> bool {
@@ -64,7 +69,7 @@ pub fn valid_url(url: &str) -> bool {
         return true;
     }
     let rest = url.strip_prefix("https://").or_else(|| url.strip_prefix("http://"));
-    url.len() <= MAX_URL && rest.is_some_and(|rest| !rest.is_empty() && !rest.starts_with('/')) && !url.chars().any(|c| c.is_whitespace() || c.is_control())
+    url.len() <= MAX_URL && rest.is_some_and(|rest| !rest.starts_with('/')) && !url.chars().any(|c| c.is_whitespace() || c.is_control())
 }
 
 /// Il nome dell'indirizzo, per il tasto che non ha un titolo: `example.com`.
@@ -82,6 +87,11 @@ pub struct Face {
     pub up: Option<bool>,
     pub top: String,
     pub big: String,
+}
+
+/// Il tasto di stato senza un indirizzo: dice cosa manca invece di sembrare in attesa.
+pub fn blank_face() -> Face {
+    Face { up: None, top: tr("indirizzo", "address").into(), big: "?".into() }
 }
 
 pub fn server_face(reply: Option<&Reply>) -> Face {
@@ -119,7 +129,8 @@ mod tests {
         for ok in ["", "http://192.168.1.5/on", "https://example.com/a?b=c", "http://localhost:8080"] {
             assert!(valid_url(ok), "{ok}");
         }
-        for bad in ["ftp://x.it", "example.com", "https://", "http:///x", "https://a b.it", "file:///c:/x", "javascript:alert(1)"] {
+        assert!(blank("") && blank("https://") && blank(" http:// ") && !blank("https://a.it"));
+        for bad in ["ftp://x.it", "example.com", "http:///x", "https://a b.it", "file:///c:/x", "javascript:alert(1)"] {
             assert!(!valid_url(bad), "{bad}");
         }
         assert!(!valid_url(&format!("https://{}", "a".repeat(2000))));

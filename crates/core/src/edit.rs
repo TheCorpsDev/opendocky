@@ -1218,7 +1218,7 @@ mod tests {
     fn la_password_deve_essere_un_blocco_cifrato() {
         let profile = Profile::default();
         let web = |url: &str, auth: &str| check_action(&profile, &Action::ServerStatus { url: url.into(), auth: auth.into() }).is_ok();
-        assert!(web("", "") && web("https://example.com/x", "QmVhcmVy") && !web("ftp://example.com", "") && !web("https://example.com", "non cifrato!"));
+        assert!(web("", "") && web("https://", "") && web("https://example.com/x", "QmVhcmVy") && !web("ftp://example.com", "") && !web("https://example.com", "non cifrato!"));
         assert!(check_branch(&profile, &Action::ServerStatus { url: String::new(), auth: String::new() }).is_err(), "uno stato non sta dentro un altro tasto");
         let ok = |secret: &str| check_action(&profile, &Action::Password { secret: secret.into(), enter: false }).is_ok();
         assert!(ok("") && ok("AQIDBAUG+/==") && !ok("password in chiaro!") && !ok(&"A".repeat(4001)));

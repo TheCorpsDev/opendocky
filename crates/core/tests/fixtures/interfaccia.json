@@ -200,7 +200,8 @@
   {
    "type": "open_app",
    "path": "",
-   "name": ""
+   "name": "",
+   "show_running": true
   },
   {
    "type": "open_url",
@@ -346,6 +347,22 @@
    "show": "tasks"
   },
   {
+   "type": "pc_status",
+   "metric": "cpu"
+  },
+  {
+   "type": "pc_status",
+   "metric": "ram"
+  },
+  {
+   "type": "pc_status",
+   "metric": "disk"
+  },
+  {
+   "type": "pc_status",
+   "metric": "network"
+  },
+  {
    "type": "mouse",
    "op": "click",
    "amount": 1,
@@ -422,10 +439,6 @@
   {
    "type": "server_status",
    "url": "https://"
-  },
-  {
-   "type": "pc_status",
-   "metric": "cpu"
   },
   {
    "type": "clock"
@@ -973,11 +986,13 @@
   "claude",
   "click",
   "clock",
+  "cpu",
   "datetime",
   "dclick",
   "discordcam",
   "discorddeaf",
   "discordmic",
+  "disk",
   "fclose",
   "fcloseall",
   "flow",
@@ -993,10 +1008,12 @@
   "list",
   "mclick",
   "mediakey",
+  "memory",
   "mic",
   "mixer",
   "monitor",
   "music",
+  "network",
   "next",
   "openapp",
   "outswitch",

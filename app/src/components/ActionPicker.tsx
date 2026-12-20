@@ -312,7 +312,7 @@ function Settings({ action, screen, onChange, onAssign, bare, folders, app, only
       );
     case "open_app":
       // cambiando app si tiene la scelta del puntino
-      const keep = (next: Action): Action => (next.type === "open_app" && action.show_running ? { ...next, show_running: true } : next);
+      const keep = (next: Action): Action => (next.type === "open_app" ? { ...next, show_running: !!action.show_running } : next);
       return (
         <>
           <AppChooser path={action.path} name={action.name} onChange={(next) => onChange(keep(next))} onAssign={onAssign && ((next, title, image) => onAssign(keep(next), title, image))} folders />

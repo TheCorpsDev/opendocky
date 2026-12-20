@@ -377,7 +377,7 @@ pub fn execute(action: &Action) -> Result<(), String> {
         }
         Action::Microphone => system::toggle_microphone().map(drop),
         Action::PcStatus { .. } => system::open_app("taskmgr.exe"),
-        Action::WebRequest { url, .. } if url.trim().is_empty() => Err(tr("non è stato scritto nessun indirizzo", "no address has been written").into()),
+        Action::WebRequest { url, .. } if opendocky_core::web::blank(url) => Err(tr("non è stato scritto nessun indirizzo", "no address has been written").into()),
         Action::WebRequest { method, url, body, auth } => {
             let reply = web::send_blocking(*method, url.clone(), body.clone(), auth.clone());
             if reply.up() { Ok(()) } else { Err(reply.describe()) }
@@ -591,7 +591,7 @@ impl Default for Runner {
 impl Runner {
     pub fn run(&self, action: Action) {
         if let Action::WebRequest { method, url, body, auth } = &action {
-            if url.trim().is_empty() {
+            if opendocky_core::web::blank(url) {
                 return;
             }
             let _ = self.web.send(web::Request { url: url.clone(), method: *method, body: body.clone(), auth: auth.clone(), flash: true });

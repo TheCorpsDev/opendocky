@@ -527,7 +527,7 @@ impl Controller {
             .into_iter()
             .flatten()
             .filter_map(|key| match &key.action {
-                Action::ServerStatus { url, auth } if !url.is_empty() => Some((url.clone(), auth.clone())),
+                Action::ServerStatus { url, auth } if !crate::web::blank(url) => Some((url.clone(), auth.clone())),
                 _ => None,
             })
             .collect();

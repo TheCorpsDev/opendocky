@@ -457,8 +457,9 @@ impl Renderer {
         }
         if let Action::ServerStatus { url, .. } = &key.action {
             let reply = self.servers.lock().unwrap_or_else(|e| e.into_inner()).get(url).cloned();
-            let name = if key.title.is_empty() { crate::web::host(url) } else { key.title.clone() };
-            s.push_str(&web_face(&crate::web::server_face(reply.as_ref()), &shorten(&name), key.color.as_deref().unwrap_or(DEFAULT_COLOR), walled, true));
+            let name = if key.title.is_empty() && !crate::web::blank(url) { crate::web::host(url) } else { key.title.clone() };
+            let face = if crate::web::blank(url) { crate::web::blank_face() } else { crate::web::server_face(reply.as_ref()) };
+            s.push_str(&web_face(&face, &shorten(&name), key.color.as_deref().unwrap_or(DEFAULT_COLOR), walled, true));
             if overlay.folder_badge {
                 s.push_str(&folder_badge());
             }
@@ -1229,6 +1230,8 @@ mod tests {
         let r = Renderer::new(std::env::temp_dir());
         let status = Key { action: Action::ServerStatus { url: "https://example.com".into(), auth: String::new() }, color: Some("#14171D".into()), ..Default::default() };
         let draw = |key: &Key| r.key(Some(key), &Overlay::default(), 64);
+        let blank = Key { action: Action::ServerStatus { url: "https://".into(), auth: String::new() }, color: Some("#14171D".into()), ..Default::default() };
+        assert!(draw(&blank) != draw(&status), "senza indirizzo il tasto lo dice");
         let unknown = draw(&status);
         assert!(r.set_server("https://example.com", Reply::answered(200, 40)) && !r.set_server("https://example.com", Reply::answered(200, 40)));
         let up = draw(&status);
