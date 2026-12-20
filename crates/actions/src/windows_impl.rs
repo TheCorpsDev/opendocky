@@ -600,13 +600,6 @@ pub fn front(candidates: &[(String, AppRef)]) -> (Option<Option<String>>, Option
 }
 
 /// Apre un indirizzo.
-/// Gestione attività aperta sulla scheda Prestazioni (`/7`).
-pub fn open_performance() -> Result<(), String> {
-    prepare();
-    claim_foreground();
-    start("taskmgr.exe", "/7")
-}
-
 pub fn open(target: &str) -> Result<(), String> {
     prepare();
     claim_foreground();

@@ -614,7 +614,7 @@ pub enum Action {
         #[serde(default, skip_serializing_if = "String::is_empty")]
         auth: String,
     },
-    /// Processore, memoria, disco o rete sul tasto; premuto apre la scheda Prestazioni di Gestione attività.
+    /// Processore, memoria, disco o rete sul tasto; premuto apre Gestione attività.
     PcStatus {
         #[serde(default)]
         metric: crate::pcstats::Metric,
