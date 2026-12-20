@@ -23,6 +23,7 @@ pub mod render;
 pub mod spotify;
 pub mod store;
 pub mod tapo;
+pub mod pcstats;
 pub mod timer;
 pub mod vault;
 pub mod view;

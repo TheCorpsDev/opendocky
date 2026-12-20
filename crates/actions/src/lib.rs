@@ -271,6 +271,9 @@ mod system {
     pub fn apps_open(_targets: &[String]) -> Vec<String> {
         Vec::new()
     }
+    pub fn pc_stats() -> Option<opendocky_core::pcstats::Stats> {
+        None
+    }
     pub fn toggle_microphone() -> Result<bool, String> {
         Err("si può solo su Windows".into())
     }
@@ -348,6 +351,7 @@ pub fn execute(action: &Action) -> Result<(), String> {
             system::open(&spotify::uri(link).ok_or(tr("questo non è il link di una playlist, un album o un artista di Spotify", "this is not the link of a Spotify playlist, album or artist"))?)
         }
         Action::Microphone => system::toggle_microphone().map(drop),
+        Action::PcStatus { .. } => system::open_app("taskmgr.exe"),
         Action::OpenSettings { page } => system::open(page.uri()),
         Action::PlaySound { file, volume, output, repeat, stop_again } => system::play_sound(file, *volume, output, *repeat, *stop_again),
         Action::StopSounds => {
@@ -423,6 +427,8 @@ enum Job {
     Microphone,
     /// Quali di queste app (come sono salvate nei tasti) sono aperte.
     Apps(Vec<String>),
+    /// Com'è il computer.
+    Stats,
 }
 
 /// Quello che il motore deve sapere a lavoro fatto.
@@ -438,6 +444,8 @@ pub enum Report {
     Output(Option<(String, String)>),
     /// Le app aperte tra quelle chieste.
     Apps(Vec<String>),
+    /// Com'è il computer (processore, memoria, disco, rete).
+    Stats(Option<opendocky_core::pcstats::Stats>),
     /// Il microfono è muto; `toggled`: lo si è appena cambiato.
     Microphone { muted: Option<bool>, toggled: bool },
     /// Un passaggio di un flusso che deve fare il motore (pagine, profili, luminosità).
@@ -513,6 +521,7 @@ impl Default for Runner {
                         system::toggle_microphone().map(|muted| Some(Report::Microphone { muted: Some(muted), toggled: true }))
                     }
                     Job::Microphone => Ok(Some(Report::Microphone { muted: system::microphone_muted(), toggled: false })),
+                    Job::Stats => Ok(Some(Report::Stats(system::pc_stats()))),
                     Job::Apps(targets) => Ok(Some(Report::Apps(system::apps_open(&targets)))),
                     // cambiata l'uscita, il tasto deve mostrarlo subito
                     Job::Action(action) => execute(&action).map(|()| {
@@ -644,6 +653,11 @@ impl Runner {
     /// Chiede se il microfono è muto.
     pub fn microphone(&self) {
         let _ = self.queue.send(Job::Microphone);
+    }
+
+    /// Chiede com'è il computer.
+    pub fn stats(&self) {
+        let _ = self.queue.send(Job::Stats);
     }
 
     /// Chiede quali di queste app sono aperte.

@@ -467,6 +467,15 @@ fn describe(profile: &Profile, action: &Action) -> String {
         Action::Password { .. } => tr("Scrive la password", "Types the password").into(),
         Action::Media { key } => tf!("Tasto multimediale: {}", "Media key: {}", media_name(key)),
         Action::Mute => tr("Muto", "Mute").into(),
+        Action::PcStatus { metric } => {
+            let what = match metric {
+                crate::pcstats::Metric::Cpu => tr("il processore", "the processor"),
+                crate::pcstats::Metric::Ram => tr("la memoria", "the memory"),
+                crate::pcstats::Metric::Disk => tr("il disco", "the disk"),
+                crate::pcstats::Metric::Network => tr("la rete", "the network"),
+            };
+            tf!("Mostra {what}; premuto apre Gestione attività", "Shows {what}; pressed it opens Task Manager")
+        }
         Action::Microphone => tr("Muta o riattiva il microfono", "Mutes or unmutes the microphone").into(),
         Action::SwitchAudioOutput { outputs, .. } if outputs.is_empty() => tr("Passa alla prossima uscita audio", "Switches to the next audio output").into(),
         Action::OpenMixer => tr("Apre il mixer del volume", "Opens the volume mixer").into(),

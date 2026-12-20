@@ -165,6 +165,7 @@ export const CATALOGUE: Group[] = [
       { type: "page_next", label: "Next page", icon: "pagenext", color: GREY },
       { type: "page_goto", label: "Go to page", desc: "Jumps to a given page", icon: "goto", color: GREY },
       { type: "page_indicator", label: "Page indicator", desc: "The key shows which page you are on, e.g. 2/3", icon: "pages", color: GREY, lcd: true },
+      { type: "pc_status", label: "PC status", desc: "Processor, memory, disk or network on the key, yellow when busy and red when overloaded; pressed it opens Task Manager", icon: "monitor", color: "#14171D", lcd: true },
       { type: "clock", label: "Clock", desc: "Time and date on the key; a title takes the place of the date", icon: "clock", color: "#14171D", lcd: true },
       { type: "timer", label: "Timer", desc: "A countdown or a Pomodoro on the key; tap to start or stop, long press to reset", icon: "clock", color: "#14171D", lcd: true },
       { type: "timer", op: "reset", label: "Reset the timer", desc: "Of this key's timer: for a long press or a double tap", icon: "refresh", color: GREY },
@@ -318,6 +319,8 @@ export function fresh(value: string, screen: Screen): Action {
       return { type, page: "home" };
     case "timer":
       return { type, op: "toggle", mode: "countdown", minutes: 25, pause: 5 };
+    case "pc_status":
+      return { type, metric: "cpu" };
     default:
       return { type };
   }

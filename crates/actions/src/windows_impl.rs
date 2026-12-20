@@ -361,6 +361,96 @@ pub fn apps_open(targets: &[String]) -> Vec<String> {
         .collect()
 }
 
+/// Cosa ricordare dalla lettura prima per fare le differenze.
+struct Before {
+    at: std::time::Instant,
+    /// Tempo di inattività e totale dei processori.
+    cpu: (u64, u64),
+    /// Byte ricevuti e inviati.
+    net: (u64, u64),
+}
+
+/// Com'è il computer: processore (dall'ultima lettura), memoria, disco di sistema e velocità di rete.
+/// Alla prima chiamata processore e rete valgono zero: servono due letture per una differenza.
+pub fn pc_stats() -> Option<opendocky_core::pcstats::Stats> {
+    use std::sync::Mutex;
+    static BEFORE: Mutex<Option<Before>> = Mutex::new(None);
+
+    let cpu = cpu_times()?;
+    let net = network_bytes();
+    let mut before = BEFORE.lock().unwrap_or_else(|e| e.into_inner());
+    let now = std::time::Instant::now();
+    let (mut busy, mut down, mut up) = (0u8, 0u64, 0u64);
+    if let Some(prev) = before.as_ref() {
+        let (idle, total) = (cpu.0.saturating_sub(prev.cpu.0), cpu.1.saturating_sub(prev.cpu.1));
+        if total > 0 {
+            busy = (100 - (idle * 100 / total).min(100)) as u8;
+        }
+        let seconds = now.duration_since(prev.at).as_secs_f64().max(0.001);
+        down = (net.0.saturating_sub(prev.net.0) as f64 / seconds) as u64;
+        up = (net.1.saturating_sub(prev.net.1) as f64 / seconds) as u64;
+    }
+    *before = Some(Before { at: now, cpu, net });
+    Some(opendocky_core::pcstats::Stats { cpu: busy, ram: memory_load(), disk: disk_load(), down, up })
+}
+
+fn ticks(time: windows::Win32::Foundation::FILETIME) -> u64 {
+    (u64::from(time.dwHighDateTime) << 32) | u64::from(time.dwLowDateTime)
+}
+
+/// Tempo di inattività e tempo totale (il tempo del sistema comprende già quello di inattività).
+fn cpu_times() -> Option<(u64, u64)> {
+    use windows::Win32::{Foundation::FILETIME, System::Threading::GetSystemTimes};
+    let (mut idle, mut kernel, mut user) = (FILETIME::default(), FILETIME::default(), FILETIME::default());
+    unsafe { GetSystemTimes(Some(&mut idle), Some(&mut kernel), Some(&mut user)) }.ok()?;
+    Some((ticks(idle), ticks(kernel) + ticks(user)))
+}
+
+fn memory_load() -> u8 {
+    use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+    let mut status = MEMORYSTATUSEX { dwLength: size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };
+    match unsafe { GlobalMemoryStatusEx(&mut status) } {
+        Ok(()) => status.dwMemoryLoad.min(100) as u8,
+        Err(_) => 0,
+    }
+}
+
+/// Quanto è pieno il disco di Windows.
+fn disk_load() -> u8 {
+    use windows::{Win32::Storage::FileSystem::GetDiskFreeSpaceExW, core::HSTRING};
+    let drive = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into());
+    let (mut total, mut free) = (0u64, 0u64);
+    let path = HSTRING::from(format!("{drive}\\"));
+    if unsafe { GetDiskFreeSpaceExW(&path, None, Some(&mut total), Some(&mut free)) }.is_err() || total == 0 {
+        return 0;
+    }
+    (100 - (free * 100 / total).min(100)) as u8
+}
+
+/// Byte ricevuti e inviati dalle schede di rete fisiche che sono attive (Ethernet e Wi-Fi): quelle
+/// virtuali (WSL, Hyper-V, VPN) ripeterebbero lo stesso traffico.
+fn network_bytes() -> (u64, u64) {
+    use windows::Win32::NetworkManagement::IpHelper::{FreeMibTable, GetIfTable2, MIB_IF_TABLE2};
+    let mut table: *mut MIB_IF_TABLE2 = std::ptr::null_mut();
+    if unsafe { GetIfTable2(&mut table) }.0 != 0 || table.is_null() {
+        return (0, 0);
+    }
+    let (mut received, mut sent) = (0u64, 0u64);
+    unsafe {
+        let rows = std::slice::from_raw_parts((*table).Table.as_ptr(), (*table).NumEntries as usize);
+        for row in rows {
+            // 6 = Ethernet, 71 = Wi-Fi; stato 1 = attiva; il primo bit dice che è una scheda vera
+            let physical = row.InterfaceAndOperStatusFlags._bitfield & 1 == 1;
+            if physical && row.OperStatus.0 == 1 && (row.Type == 6 || row.Type == 71) {
+                received += row.InOctets;
+                sent += row.OutOctets;
+            }
+        }
+        FreeMibTable(table as *const _);
+    }
+    (received, sent)
+}
+
 /// `None` se non c'è un microfono da leggere.
 pub fn microphone_muted() -> Option<bool> {
     audio::microphone_muted().ok()

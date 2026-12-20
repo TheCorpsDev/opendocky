@@ -327,6 +327,22 @@ function Settings({ action, screen, onChange, onAssign, bare, folders, app, only
       return <Outputs action={action} onChange={onChange} />;
     case "play_sound":
       return <Sound action={action} onChange={onChange} />;
+    case "pc_status":
+      return (
+        <>
+          <Segments
+            options={[
+              ["cpu", t("CPU")],
+              ["ram", t("RAM")],
+              ["disk", t("Disk")],
+              ["network", t("Network")],
+            ]}
+            value={action.metric}
+            onChange={(metric) => onChange({ ...action, metric })}
+          />
+          <p className="note">{t("Turns yellow above 70% and red above 90%. The disk is the one Windows is on. Pressing the key opens Task Manager.")}</p>
+        </>
+      );
     case "timer":
       if (action.op === "reset") return <p className="note">{t("Puts this key's timer back to the start.")}</p>;
       return (

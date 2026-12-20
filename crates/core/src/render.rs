@@ -120,6 +120,8 @@ pub struct Renderer {
     muted: Mutex<bool>,
     /// Le app dei tasti che sono aperte, come sono salvate nei tasti.
     open_apps: Mutex<std::collections::HashSet<String>>,
+    /// L'ultima lettura dello stato del computer.
+    stats: Mutex<Option<crate::pcstats::Stats>>,
     /// Ora e data per i tasti con l'orologio.
     time: Mutex<Option<(String, String)>>,
     /// Il brano per i tasti «In ascolto».
@@ -146,7 +148,7 @@ impl Renderer {
             }
         }
         db.set_sans_serif_family("Segoe UI");
-        Self { options, images_dir: images_dir.into(), colors: Mutex::default(), output: Mutex::default(), walls: Mutex::default(), muted: Mutex::default(), open_apps: Mutex::default(), time: Mutex::default(), playing: Mutex::default(), orbital: Mutex::default(), claude: Mutex::default(), spotify: Mutex::default(), plugs: Mutex::default() }
+        Self { options, images_dir: images_dir.into(), colors: Mutex::default(), output: Mutex::default(), walls: Mutex::default(), muted: Mutex::default(), open_apps: Mutex::default(), stats: Mutex::default(), time: Mutex::default(), playing: Mutex::default(), orbital: Mutex::default(), claude: Mutex::default(), spotify: Mutex::default(), plugs: Mutex::default() }
     }
 
     /// Immagine `size`×`size` del tasto; `None` è un tasto libero (nero).
@@ -173,6 +175,15 @@ impl Renderer {
         let mut current = self.open_apps.lock().unwrap_or_else(|e| e.into_inner());
         let changed = *current != open;
         *current = open;
+        changed
+    }
+
+    /// Segna lo stato del computer. `true` se cambia quello che i tasti mostrano.
+    pub fn set_stats(&self, stats: Option<crate::pcstats::Stats>) -> bool {
+        let stats = stats.map(crate::pcstats::Stats::coarse);
+        let mut current = self.stats.lock().unwrap_or_else(|e| e.into_inner());
+        let changed = *current != stats;
+        *current = stats;
         changed
     }
 
@@ -405,6 +416,16 @@ impl Renderer {
                 s.push_str("</svg>");
                 return s;
             }
+        }
+
+        if let Action::PcStatus { metric } = key.action {
+            let stats = *self.stats.lock().unwrap_or_else(|e| e.into_inner());
+            s.push_str(&pc_face(&crate::pcstats::face(metric, stats), &shorten(&key.title), key.color.as_deref().unwrap_or(DEFAULT_COLOR), walled));
+            if overlay.folder_badge {
+                s.push_str(&folder_badge());
+            }
+            s.push_str("</svg>");
+            return s;
         }
 
         // con l'orologio, al posto del titolo che manca c'è la data
@@ -824,6 +845,38 @@ fn timer_face(face: &timer::Face, title: &str, color: &str, walled: bool) -> Str
     s
 }
 
+/// Il tasto con lo stato del computer: il valore grande, una barra se è una percentuale, e il nome.
+fn pc_face(face: &crate::pcstats::Face, title: &str, color: &str, walled: bool) -> String {
+    use crate::pcstats::Load;
+    let halo = if walled { HALO } else { "" };
+    let text = |y: f32, size: f32, ink: &str, weight: u32, value: &str| {
+        format!(r##"<text x="32" y="{y}" text-anchor="middle" font-family="Segoe UI, sans-serif" font-weight="{weight}" font-size="{size}" fill="{ink}"{halo}>{}</text>"##, escape(value))
+    };
+    let (back, ink, bar) = match face.load {
+        Load::Calm => (color, "#ffffff", "#378ADD"),
+        Load::Busy => ("#5C3D06", "#FAC775", "#EF9F27"),
+        Load::Hot => ("#6B1414", "#FFB3B3", "#E24B4A"),
+    };
+    let mut s = if walled { String::new() } else { background(back) };
+    if walled && face.load != Load::Calm {
+        s.push_str(&format!(r##"<rect width="64" height="64" fill="{back}" fill-opacity="0.6"/>"##));
+    }
+    let label = if title.is_empty() { face.label.as_str() } else { title };
+    if face.second.is_empty() {
+        s.push_str(&text(35.0, if face.big.chars().count() > 3 { 21.0 } else { 24.0 }, ink, 700, &face.big));
+    } else {
+        s.push_str(&text(27.0, 11.5, ink, 700, &face.big));
+        s.push_str(&text(42.0, 11.5, "#c9cfdd", 600, &face.second));
+    }
+    if let Some(fill) = face.fill {
+        let width = 44.0 * f32::from(fill) / 100.0;
+        s.push_str(r##"<rect x="10" y="41" width="44" height="3.5" rx="1.75" fill="#000" fill-opacity="0.45"/>"##);
+        s.push_str(&format!(r##"<rect x="10" y="41" width="{width}" height="3.5" rx="1.75" fill="{bar}"/>"##));
+    }
+    s.push_str(&text(57.0, 9.5, "#c9cfdd", 600, label));
+    s
+}
+
 /// Il tasto di Claude: prima chi aspetta te, poi chi lavora.
 fn claude_face(sessions: Option<Sessions>, walled: bool) -> String {
     let halo = if walled { HALO } else { "" };
@@ -1075,6 +1128,24 @@ mod tests {
         assert!(muted.get_pixel(3, 3)[0] > muted.get_pixel(3, 3)[1], "rosso");
         assert!(r.set_microphone(Some(false)));
         assert!(draw() == open);
+    }
+
+    #[test]
+    fn il_tasto_dello_stato_del_pc_cambia_con_il_carico() {
+        use crate::pcstats::{Metric, Stats};
+        let r = Renderer::new(std::env::temp_dir());
+        let key = Key { action: Action::PcStatus { metric: Metric::Cpu }, color: Some("#14171D".into()), ..Default::default() };
+        let draw = || r.key(Some(&key), &Overlay::default(), 64);
+        let waiting = draw();
+        assert!(r.set_stats(Some(Stats { cpu: 20, ..Default::default() })) && !r.set_stats(Some(Stats { cpu: 20, ..Default::default() })), "ridisegna solo se cambia");
+        let calm = draw();
+        r.set_stats(Some(Stats { cpu: 75, ..Default::default() }));
+        let busy = draw();
+        r.set_stats(Some(Stats { cpu: 95, ..Default::default() }));
+        let hot = draw();
+        assert!(waiting != calm && calm != busy && busy != hot);
+        assert!(busy.get_pixel(3, 3)[0] > busy.get_pixel(3, 3)[2], "giallo");
+        assert!(hot.get_pixel(3, 3)[0] > 80 && hot.get_pixel(3, 3)[1] < 40, "rosso");
     }
 
     #[test]

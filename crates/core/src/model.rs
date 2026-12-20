@@ -597,6 +597,11 @@ pub enum Action {
     Mute,
     /// Muta o riattiva il microfono predefinito; il tasto mostra lo stato.
     Microphone,
+    /// Processore, memoria, disco o rete sul tasto; premuto apre Gestione attività.
+    PcStatus {
+        #[serde(default)]
+        metric: crate::pcstats::Metric,
+    },
     /// Passa all'uscita audio successiva tra `outputs` (id di Windows); vuoto = tutte quelle attive.
     SwitchAudioOutput {
         #[serde(default)]

@@ -39,6 +39,10 @@
    "type": "clock"
   },
   {
+   "type": "pc_status",
+   "metric": "network"
+  },
+  {
    "type": "timer",
    "op": "reset",
    "mode": "pomodoro",
@@ -397,6 +401,10 @@
   },
   {
    "type": "page_indicator"
+  },
+  {
+   "type": "pc_status",
+   "metric": "cpu"
   },
   {
    "type": "clock"
