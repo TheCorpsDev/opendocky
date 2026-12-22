@@ -817,6 +817,16 @@
    "slot": 2
   },
   {
+   "type": "put_in_folder",
+   "at": {
+    "profile": "a",
+    "page": 1,
+    "folder": "dev"
+   },
+   "key": 0,
+   "folder": "cartella-1"
+  },
+  {
    "type": "set_wall",
    "at": {
     "profile": "a",

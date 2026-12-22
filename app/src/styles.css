@@ -96,6 +96,9 @@ main { display: flex; flex-direction: column; align-items: stretch; min-height: 
 .pages .thumb[data-wait]::after { content: ""; position: absolute; left: 4px; right: 4px; bottom: 2px; height: 3px; border-radius: 2px; background: var(--accent); transform-origin: left; animation: dwell 700ms linear forwards; }
 @keyframes dwell { from { scale: 0 1; } to { scale: 1 1; } }
 .carried { position: fixed; left: 0; top: 0; z-index: 100; pointer-events: none; border-radius: 10px; object-fit: cover; box-shadow: 0 12px 28px rgba(0,0,0,0.65), 0 0 0 2px var(--accent); opacity: 0.92; }
+/* una cartella che sta per accogliere un tasto: si ingrandisce e si accende */
+.key[data-into] .glass { transition: transform 0.16s ease, box-shadow 0.16s ease; transform: scale(1.14); box-shadow: 0 0 0 0.14cqw #0a0a0c, 0 0 0 0.55cqw var(--accent), 0 0 2.4cqw var(--accent); }
+.key[data-into] { z-index: 20; }
 .key[data-over] .glass { box-shadow: 0 0 0 0.14cqw #0a0a0c, 0 0 0 0.55cqw var(--accent), 0 0 2cqw var(--accent); }
 /* la × sta sulla pagina aperta; sulle altre compare passandoci sopra */
 .pages .del { position: absolute; top: -7px; right: -7px; display: grid; place-items: center; width: 17px; height: 17px; padding: 0; border-radius: 50%; border: 1px solid var(--line-2); background: var(--bg); color: var(--muted); opacity: 0; transition: opacity 120ms; }

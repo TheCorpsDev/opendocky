@@ -130,6 +130,8 @@ pub enum Command {
         #[serde(default)]
         slot: Option<usize>,
     },
+    /// Mette un tasto (di una pagina o di un'altra cartella) nella cartella `folder`, al primo posto libero.
+    PutInFolder { at: Location, key: usize, folder: String },
     /// Il profilo che si usa quando davanti non c'è un'app con un suo profilo.
     SetDefaultProfile { profile: String },
     /// Sposta un profilo nella posizione `to` dell'elenco (contata da 0).
@@ -300,6 +302,34 @@ pub fn move_key(profile: &mut Profile, at: &Location, key: usize, to: Option<usi
     let moved = profile.pages[at.page].keys[key].take();
     profile.pages[at.page].keys[key] = std::mem::replace(&mut profile.pages[page].keys[slot], moved);
     Ok(page)
+}
+
+/// Mette il tasto `key` del posto `at` (pagina o cartella) nel primo posto libero della cartella
+/// `folder`; dove stava resta un posto vuoto. Restituisce il posto d'arrivo dentro la cartella.
+/// Le cartelle e il tasto «Indietro» non si mettono dentro una cartella: niente giri.
+pub fn put_in_folder(profile: &mut Profile, at: &Location, key: usize, folder: &str) -> Result<usize, String> {
+    if !profile.folders.contains_key(folder) {
+        return Err(tr("la cartella non esiste più", "the folder no longer exists").into());
+    }
+    if at.folder.as_deref() == Some(folder) {
+        return Err(tr("il tasto è già in quella cartella", "the key is already in that folder").into());
+    }
+    let source = match &at.folder {
+        Some(id) => &profile.folders.get(id).ok_or(tr("la cartella non esiste più", "the folder no longer exists"))?.keys,
+        None => &profile.pages.get(at.page).ok_or(tr("la pagina non esiste più", "the page no longer exists"))?.keys,
+    };
+    let moved = source.get(key).and_then(|k| k.as_ref()).ok_or(tr("non c'è nessun tasto da spostare", "there is no key to move"))?;
+    if matches!(moved.action, Action::OpenFolder { .. } | Action::Back) {
+        return Err(tr("una cartella o il tasto «Indietro» non si mettono in una cartella", "a folder or the «Back» key cannot be put in a folder").into());
+    }
+    let slot = profile.folders[folder].keys.iter().position(Option::is_none).ok_or(tr("la cartella è piena", "the folder is full"))?;
+    let keys = match &at.folder {
+        Some(id) => &mut profile.folders.get_mut(id).expect("controllata sopra").keys,
+        None => &mut profile.pages[at.page].keys,
+    };
+    let moved = keys[key].take();
+    profile.folders.get_mut(folder).expect("controllata sopra").keys[slot] = moved;
+    Ok(slot)
 }
 
 /// Un'immagine da dividere sui 6 tasti: quella inclusa o un file di `images`.
@@ -1551,6 +1581,46 @@ mod tests {
         let steps = vec![Action::Wait { ms: MAX_WAIT + 1 }];
         profile.pages[0].keys[0] = Some(Key { action: Action::Flow { steps }, ..Default::default() });
         assert!(import_profiles(&[], &[profile]).is_err(), "un'attesa troppo lunga non passa");
+    }
+
+    #[test]
+    fn a_key_dropped_on_a_folder_goes_to_its_first_free_place() {
+        let key = |title: &str| Some(Key { title: title.into(), ..Default::default() });
+        let back = Some(Key { action: Action::Back, ..Default::default() });
+        let mut p = Profile { id: "x".into(), pages: vec![Page::default(), Page::default()], ..Default::default() };
+        let mut videos = Folder { name: "Video".into(), ..Default::default() };
+        videos.keys[0] = back.clone();
+        videos.keys[2] = key("gia");
+        p.folders.insert("video".into(), videos);
+        p.folders.insert("altra".into(), Folder { name: "Altra".into(), ..Default::default() });
+        p.pages[0].keys[0] = Some(Key { action: Action::OpenFolder { folder: "video".into() }, ..Default::default() });
+        p.pages[0].keys[3] = key("film");
+        p.pages[1].keys[5] = key("serie");
+        let page = |n: usize| Location { profile: "x".into(), page: n, folder: None };
+
+        // il primo posto libero: lo 0 è «Indietro», il 2 è occupato
+        assert_eq!(put_in_folder(&mut p, &page(0), 3, "video"), Ok(1));
+        assert!(p.pages[0].keys[3].is_none(), "dove stava resta vuoto");
+        assert_eq!(p.folders["video"].keys[1], key("film"));
+        // da un'altra pagina, e tra cartelle
+        assert_eq!(put_in_folder(&mut p, &page(1), 5, "video"), Ok(3));
+        let inside = Location { profile: "x".into(), page: 0, folder: Some("video".into()) };
+        assert_eq!(put_in_folder(&mut p, &inside, 3, "altra"), Ok(0));
+        assert_eq!((p.folders["video"].keys[3].is_none(), p.folders["altra"].keys[0].clone()), (true, key("serie")));
+
+        // niente giri: né cartelle, né «Indietro», né la stessa cartella, né posti vuoti
+        assert!(put_in_folder(&mut p, &page(0), 0, "altra").is_err());
+        assert!(put_in_folder(&mut p, &inside, 0, "altra").is_err());
+        assert!(put_in_folder(&mut p, &inside, 1, "video").is_err());
+        assert!(put_in_folder(&mut p, &page(0), 4, "video").is_err());
+        assert!(put_in_folder(&mut p, &page(0), 9, "video").is_err());
+        assert!(put_in_folder(&mut p, &page(0), 0, "non-esiste").is_err());
+
+        // una cartella piena non prende altro e non perde il tasto
+        p.folders.get_mut("altra").unwrap().keys = std::array::from_fn(|_| key("pieno"));
+        p.pages[0].keys[4] = key("resta");
+        assert!(put_in_folder(&mut p, &page(0), 4, "altra").is_err());
+        assert_eq!(p.pages[0].keys[4], key("resta"));
     }
 
     #[test]

@@ -98,6 +98,7 @@ const COMMANDS: { [K in Command["type"]]: Command & { type: K } } = {
   move_profile: { type: "move_profile", profile: "a", to: 1 },
   swap: { type: "swap", at, a: target, b: { kind: "key", index: 1 } },
   move_key: { type: "move_key", at, key: 0, to: 1, slot: 2 },
+  put_in_folder: { type: "put_in_folder", at, key: 0, folder: "cartella-1" },
   set_wall: { type: "set_wall", at, wall: "w.png" },
   set_popup_over_games: { type: "set_popup_over_games", on: true },
   set_actions_open: { type: "set_actions_open", on: false },
