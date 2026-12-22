@@ -83,6 +83,17 @@ describe("ricerca", () => {
     expect(search("parolacheNonEsiste")).toEqual([]);
     expect(search("")).toHaveLength(CATALOGUE.length);
   });
+
+  test("il nome del gruppo trova tutte le sue azioni, anche senza cercare nelle descrizioni", () => {
+    for (const group of ["Tapo", "Spotify", "Claude Code", "Discord"]) {
+      const all = CATALOGUE.find((g) => g.group === group)!.entries;
+      const found = search(group.toLowerCase(), [], false).flatMap((g) => g.entries);
+      expect(found.length, group).toBeGreaterThanOrEqual(all.length);
+      for (const entry of all) expect(found, `${group}: ${entry.label}`).toContain(entry);
+    }
+    // il gruppo si può unire a una parola del titolo
+    expect(search("spotify pausa", [], false).every((g) => g.group === "Spotify")).toBe(true);
+  });
 });
 
 test("le azioni di un plugin spento escono dal catalogo, tranne quella già scelta", () => {
