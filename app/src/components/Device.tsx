@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type DragEvent, type PointerEvent } from "react";
 
-import type { Control, Level, Location, Screen, Target } from "../types";
+import type { Control, KeyView, Level, Location, Screen, Target } from "../types";
 import { useDrag } from "../useDrag";
 import type { Motion } from "../useEngine";
 import { t } from "../i18n";
@@ -183,14 +183,19 @@ interface Props {
   onSwap: (a: Target, b: Target) => void;
   /** Un tasto lasciato su un'altra pagina; `null` = una nuova. */
   onMoveKey?: (at: Location, key: number, page: number | null, slot: number | null) => void;
+  /** Un tasto lasciato sopra una cartella: ci entra, al primo posto libero. */
+  onPutInFolder?: (at: Location, key: number, folder: string) => void;
   /** Apre una pagina mentre si trascina un tasto. */
   onOpenPage?: (page: number) => void;
 }
 
+/** Un tasto con qualcosa dentro: un tasto vuoto non ha niente da portare. */
+const filled = (k: KeyView) => !!(k.title || k.icon || k.color || k.has_image || k.double || k.hold || k.press.type !== "none");
+
 /** La pagina di una miniatura; `null` = il «+». */
 const pageOf = (place: HTMLElement) => (place.dataset.pageDrop === "new" ? null : Number(place.dataset.pageDrop));
 
-export function Device({ screen, motion, selected, onSelect, onPick, onRun, onTurn, level, dials, onDropImage, onSwap, onMoveKey, onOpenPage }: Props) {
+export function Device({ screen, motion, selected, onSelect, onPick, onRun, onTurn, level, dials, onDropImage, onSwap, onMoveKey, onPutInFolder, onOpenPage }: Props) {
   const pressed = (id: string) => (motion.pressed.has(id) ? " down" : "");
   const lcd = screen.dark && !screen.picture ? 0 : 0.25 + (screen.brightness / 100) * 0.85;
   // cambiando pagina, cartella o profilo i tasti si ribaltano: la faccia è un elemento nuovo
@@ -199,25 +204,35 @@ export function Device({ screen, motion, selected, onSelect, onPick, onRun, onTu
   const knobs = useDrag({ mode: "swap", version: screen, onDrop: (a, b) => onSwap({ kind: "knob", index: a }, { kind: "knob", index: b }) });
   /** Da dove viene il tasto portato su un'altra pagina. */
   const carried = useRef<Location | null>(null);
+  /** Il tasto portato su un'altra pagina può entrare in una cartella (non lo è una cartella stessa). */
+  const carriedEnters = useRef(false);
+  /** Un tasto che può entrare in una cartella: ha qualcosa dentro e non è una cartella né «Indietro». */
+  const enters = (i: number) => {
+    const k = screen.keys[i];
+    return !!k && !k.folder && k.press.type !== "back" && filled(k);
+  };
   const keys = useDrag({
     mode: "swap",
     version: screen,
     onDrop: (a, b) => onSwap({ kind: "key", index: a }, { kind: "key", index: b }),
+    // lasciato sopra una cartella, un tasto ci entra invece di scambiarsi con lei
+    into: onPutInFolder && {
+      can: (from, to) => !!screen.keys[to]?.folder && enters(from),
+      onDrop: (from, to) => onPutInFolder(screen.location, from, screen.keys[to].folder!),
+    },
     // un tasto si può lasciare anche sulla miniatura di un'altra pagina, o sul «+»
     outside: onMoveKey && {
       selector: "[data-page-drop]:not(:disabled):not([aria-current])",
       // un tasto vuoto non ha niente da portare
-      can: (i) => {
-        const k = screen.keys[i];
-        return screen.folders.length === 0 && !!k && !!(k.title || k.icon || k.color || k.has_image || k.double || k.hold || k.press.type !== "none");
-      },
+      can: (i) => screen.folders.length === 0 && !!screen.keys[i] && filled(screen.keys[i]),
       onDrop: (i, place) => onMoveKey(screen.location, i, pageOf(place), null),
       carry: onOpenPage && {
         opens: (place) => {
           const page = place.dataset.pageDrop;
           return page !== undefined && page !== "new" && Number(page) !== screen.page;
         },
-        open: (place) => {
+        open: (place, from) => {
+          if (!carried.current) carriedEnters.current = enters(from);
           carried.current ??= screen.location;
           onOpenPage(Number(place.dataset.pageDrop));
         },
@@ -229,6 +244,9 @@ export function Device({ screen, motion, selected, onSelect, onPick, onRun, onTu
           if (!from || from.profile !== screen.profile) return;
           if (!place) return onOpenPage(from.page);
           const slot = place.dataset.control ? Number(place.dataset.control.split(":")[1]) : null;
+          // lasciato su una cartella di quella pagina, ci entra
+          const folder = slot !== null ? screen.keys[slot]?.folder : null;
+          if (folder && carriedEnters.current) return onPutInFolder?.(from, i, folder);
           const page = slot !== null ? screen.page : pageOf(place);
           if (page !== from.page) return onMoveKey(from, i, page, slot);
           // di nuovo sulla pagina di partenza: è uno scambio come gli altri

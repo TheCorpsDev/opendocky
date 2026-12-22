@@ -27,6 +27,8 @@ interface Drag {
   x: number;
   y: number;
   phase: "drag" | "drop" | "settled";
+  /** Il posto che sta per accogliere l'elemento (una cartella): lui non si sposta, l'altro vi rientra. */
+  into: number | null;
 }
 
 interface Options {
@@ -35,6 +37,12 @@ interface Options {
   /** La schermata: quando ne arriva una nuova, l'ordine nuovo è quello vero. */
   version: unknown;
   disabled?: boolean;
+  /** Elementi che ne accolgono un altro lasciato sopra, come una cartella sul telefono: invece di
+   * scambiarsi, l'elemento trascinato vi rientra. */
+  into?: {
+    can: (from: number, to: number) => boolean;
+    onDrop: (from: number, to: number) => void;
+  };
   /** Posti fuori dall'elenco dove si può lasciare un elemento (le miniature delle pagine). */
   outside?: {
     selector: string;
@@ -44,7 +52,7 @@ interface Options {
     /** Fermandosi su certi posti si apre un'altra schermata: da lì si porta una copia. */
     carry?: {
       opens: (place: HTMLElement) => boolean;
-      open: (place: HTMLElement) => void;
+      open: (place: HTMLElement, from: number) => void;
       /** Dove si può lasciare la copia. */
       selector: string;
       /** `null`: lasciata nel vuoto o annullata. */
@@ -80,7 +88,7 @@ function offset(mode: Mode, slots: DOMRect[], index: number, from: number, to: n
   return [0, (position(index, from, to) - index) * (slots[from].height + gap)];
 }
 
-export function useDrag({ mode, onDrop, version, disabled, outside }: Options) {
+export function useDrag({ mode, onDrop, version, disabled, outside, into }: Options) {
   const [drag, setDrag] = useState<Drag | null>(null);
   const nodes = useRef<(HTMLElement | null)[]>([]);
   const slots = useRef<DOMRect[]>([]);
@@ -92,6 +100,10 @@ export function useDrag({ mode, onDrop, version, disabled, outside }: Options) {
   drop.current = onDrop;
   const away = useRef(outside);
   away.current = outside;
+  const inside = useRef(into);
+  inside.current = into;
+  /** Il posto che sta per accogliere l'elemento trascinato. */
+  const hosting = useRef<HTMLElement | null>(null);
   /** Il posto fuori su cui si sta passando. */
   const place = useRef<HTMLElement | null>(null);
 
@@ -151,7 +163,7 @@ export function useDrag({ mode, onDrop, version, disabled, outside }: Options) {
           follow(x, y);
           setDrag(null);
         }
-        carry.open(next);
+        carry.open(next, index);
       }, DWELL_MS);
     };
     const over = (next: HTMLElement | null) => {
@@ -176,12 +188,29 @@ export function useDrag({ mode, onDrop, version, disabled, outside }: Options) {
       let to = distance.indexOf(Math.min(...distance));
       // nello scambio, lasciare lontano da tutti non fa niente
       if (mode === "swap" && distance[to] > slots.current[to].width * 0.75) to = index;
+      // sopra il centro di un posto che accoglie (una cartella) si entra, senza spostare nessuno
+      let host: number | null = null;
+      if (inside.current) {
+        const at = slots.current.findIndex((s, i) => {
+          const gx = s.width * 0.1;
+          const gy = s.height * 0.1;
+          return i !== index && event.clientX > s.left + gx && event.clientX < s.right - gx && event.clientY > s.top + gy && event.clientY < s.bottom - gy;
+        });
+        if (at >= 0 && inside.current.can(index, at)) host = at;
+      }
+      const node = host === null ? null : (nodes.current[host] ?? null);
+      if (node !== hosting.current) {
+        hosting.current?.removeAttribute("data-into");
+        node?.setAttribute("data-into", "");
+        hosting.current = node;
+      }
+      if (host !== null) to = index;
       // l'elemento trascinato sta sotto il puntatore: si guarda tutto quello che c'è in quel punto
       const zone = away.current?.can(index) ? find(event.clientX, event.clientY, away.current.selector) : null;
       over(zone);
       wait(zone, event.clientX, event.clientY);
       if (zone) to = index;
-      current = { from: index, to, x, y, phase: "drag" };
+      current = { from: index, to, x, y, phase: "drag", into: host };
       setDrag(current);
       document.body.style.cursor = "grabbing";
     };
@@ -193,6 +222,7 @@ export function useDrag({ mode, onDrop, version, disabled, outside }: Options) {
       window.removeEventListener("keydown", escape);
       window.clearTimeout(dwell);
       dwelling?.removeAttribute("data-wait");
+      hosting.current?.removeAttribute("data-into");
       copy?.remove();
       document.body.style.cursor = "";
       document.body.style.userSelect = "";
@@ -218,13 +248,25 @@ export function useDrag({ mode, onDrop, version, disabled, outside }: Options) {
       if (copy) return away.current?.carry?.onDrop(from, zone);
       if (zone && away.current) {
         // resta dov'è finché arriva la schermata nuova
-        setDrag({ ...current, to: from, phase: "settled" });
+        setDrag({ ...current, to: from, phase: "settled", into: null });
         away.current.onDrop(from, zone);
         timer.current = window.setTimeout(() => setDrag(null), GIVE_UP_MS);
         return;
       }
+      if (current.into !== null) {
+        // rientra nel posto che lo accoglie, poi la schermata nuova lo mostra al suo interno
+        const host = current.into;
+        hosting.current = null;
+        setDrag({ ...current, phase: "drop" });
+        timer.current = window.setTimeout(() => {
+          setDrag((d) => d && { ...d, phase: "settled" });
+          inside.current?.onDrop(from, host);
+          timer.current = window.setTimeout(() => setDrag(null), GIVE_UP_MS);
+        }, DROP_MS);
+        return;
+      }
       const [x, y] = offset(mode, slots.current, from, from, to);
-      setDrag({ from, to, x, y, phase: "drop" });
+      setDrag({ from, to, x, y, phase: "drop", into: null });
       timer.current = window.setTimeout(() => {
         if (from === to) return setDrag(null);
         setDrag((d) => d && { ...d, phase: "settled" });
@@ -248,7 +290,23 @@ export function useDrag({ mode, onDrop, version, disabled, outside }: Options) {
     const own = index === drag.from;
     const [x, y] = own ? [drag.x, drag.y] : offset(mode, slots.current, index, drag.from, drag.to);
     const still = drag.phase === "settled" || (own && drag.phase === "drag");
-    return { translate: `${x}px ${y}px`, transition: still ? "none" : `translate ${own ? DROP_MS : SHIFT_MS}ms ${EASE}` };
+    if (own && drag.into !== null) {
+      // sopra una cartella l'elemento si rimpicciolisce; lasciato, vi scivola dentro e sparisce
+      const host = slots.current[drag.into];
+      const here = slots.current[index];
+      const entering = drag.phase !== "drag";
+      const [tx, ty] = entering ? [host.left + host.width / 2 - here.left - here.width / 2, host.top + host.height / 2 - here.top - here.height / 2] : [x, y];
+      return {
+        translate: `${tx}px ${ty}px`,
+        scale: entering ? 0.2 : 0.7,
+        opacity: entering ? 0 : 1,
+        transition: drag.phase === "settled" ? "none" : entering ? `translate ${DROP_MS}ms ${EASE}, scale ${DROP_MS}ms ${EASE}, opacity ${DROP_MS}ms ${EASE}` : `scale 160ms ${EASE}`,
+      };
+    }
+    // lo scalare 0.7 di sopra torna a 1 senza scatti se si esce dalla cartella
+    const base = own && drag.phase === "drag" ? "scale 160ms " + EASE : "";
+    const move = still ? "none" : `translate ${own ? DROP_MS : SHIFT_MS}ms ${EASE}`;
+    return { translate: `${x}px ${y}px`, transition: still ? base || "none" : base ? `${move}, ${base}` : move };
   };
 
   const swallow = (e: SyntheticEvent) => {

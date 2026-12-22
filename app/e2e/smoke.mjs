@@ -142,6 +142,60 @@ try {
     await mouse("mouseReleased", card.x - 200, card.y + 90);
     step("la scheda trascinata segue il puntatore");
 
+    // un tasto lasciato sopra una cartella ci entra: nella stessa pagina e portato da un'altra
+    now = await screen();
+    const dragging = (type, x, y) => call("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1 });
+    const centre = (selector) => run(`(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+    const carry = async (from, to, wait = 0) => {
+      const a = await centre(from);
+      await dragging("mousePressed", a.x, a.y);
+      await dragging("mouseMoved", a.x + 6, a.y + 6);
+      if (wait) {
+        // ferma su una miniatura: si apre quella pagina e il tasto la segue
+        const t = await centre(`[data-page-drop='${pages}']`);
+        for (let i = 1; i <= 8; i++) await dragging("mouseMoved", a.x + ((t.x - a.x) * i) / 8, a.y + ((t.y - a.y) * i) / 8);
+        await sleep(wait);
+        await until("la pagina nuova", () => run("document.querySelector('.carried') !== null"));
+      }
+      const b = await centre(to);
+      const from2 = wait ? await centre(`[data-page-drop='${pages}']`) : a;
+      for (let i = 1; i <= 10; i++) await dragging("mouseMoved", from2.x + ((b.x - from2.x) * i) / 10, from2.y + ((b.y - from2.y) * i) / 10);
+      return { b, release: () => dragging("mouseReleased", b.x, b.y) };
+    };
+    await command({ type: "edit", at: now.location, target: { kind: "key", index: 1 }, change: { field: "title", value: "Da mettere" } });
+    await command({ type: "edit", at: now.location, target: { kind: "key", index: 1 }, change: { field: "action", value: { trigger: "tap", action: { type: "mute" } } } });
+    await command({ type: "new_folder", at: now.location, target: { kind: "key", index: 5 }, trigger: "tap" });
+    await see("la cartella nuova", (s) => !!s.keys[5].folder && s.keys[1].title === "Da mettere");
+    const newFolder = (await screen()).keys[5].folder;
+    const held = await carry("[data-control='key:1']", "[data-control='key:5']");
+    await until("la cartella che si accende", () => run("document.querySelector(\"[data-control='key:5']\").hasAttribute('data-into')"));
+    await held.release();
+    await see("il tasto uscito dalla pagina", (s) => s.keys[1].title !== "Da mettere" && s.keys[1].press.type === "none");
+    await command({ type: "goto", profile: now.profile, page: 0, folders: [newFolder] });
+    await see("il tasto dentro la cartella", (s) => s.keys.some((k) => k.title === "Da mettere"));
+    await command({ type: "goto", profile: now.profile, page: 0, folders: [] });
+    await see("la pagina", (s) => s.folders.length === 0);
+    await command({ type: "undo" });
+    await see("il tasto di nuovo in pagina", (s) => s.keys[1].title === "Da mettere");
+    step("un tasto lasciato su una cartella ci entra");
+
+    // lo stesso portando il tasto su un'altra pagina, dove c'è la cartella
+    await command({ type: "add_page", profile: now.profile });
+    await see("una pagina in più", (s) => s.pages === pages + 1);
+    await command({ type: "new_folder", at: { ...now.location, page: pages }, target: { kind: "key", index: 3 }, trigger: "tap" });
+    // aggiungere una pagina la apre: si torna alla prima, da dove si porta il tasto
+    await command({ type: "goto", profile: now.profile, page: 0, folders: [] });
+    await see("la prima pagina", (s) => s.page === 0 && s.keys[1].title === "Da mettere");
+    await sleep(300);
+    const carrying = await carry("[data-control='key:1']", "[data-control='key:3']", 1000);
+    await until("la cartella dell'altra pagina che si accende", () => run("document.querySelector(\"[data-control='key:3']\")?.hasAttribute('data-over') === true"));
+    await carrying.release();
+    await command({ type: "goto", profile: now.profile, page: 0, folders: [] });
+    await see("il tasto uscito dalla prima pagina", (s) => s.page === 0 && s.keys[1].press.type === "none");
+    await command({ type: "remove_page", profile: now.profile, page: pages });
+    await sleep(300);
+    step("un tasto portato su un'altra pagina entra nella sua cartella");
+
     // sfondo a tinta unita: il colore si salva e i tasti liberi lo prendono
     await command({ type: "set_wall", at: now.location, wall: "color:#1E5BD8" });
     await see("lo sfondo a tinta unita", (s) => s.wall === "color:#1E5BD8");

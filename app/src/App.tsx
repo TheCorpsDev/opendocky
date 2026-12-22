@@ -402,6 +402,11 @@ export function App() {
                     setSelected((s) => (s?.kind === "key" ? null : s));
                     send({ type: "move_key", at, key, to, slot }).catch((e) => setError(String(e)));
                   }}
+                  onPutInFolder={(at, key, folder) => {
+                    // lì non c'è più quello che si stava modificando
+                    setSelected((s) => (s?.kind === "key" ? null : s));
+                    send({ type: "put_in_folder", at, key, folder }).catch((e) => setError(String(e)));
+                  }}
                   onOpenPage={(page) => {
                     setSelected((s) => (s?.kind === "key" ? null : s));
                     go(page, []);
