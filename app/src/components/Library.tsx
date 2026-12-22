@@ -53,7 +53,8 @@ export function search(query: string, off: PluginId[] = [], withDesc = true) {
     ...g,
     entries: g.entries.filter((e) => {
       const shown = t(e.name ?? e.label);
-      const text = plain(withDesc ? `${shown} ${t(e.label)} ${e.desc ? t(e.desc) : ""} ${t(g.group)}` : shown);
+      // il nome del gruppo conta sempre: «tapo» o «spotify» mostrano tutte le azioni di quel gruppo
+      const text = plain(withDesc ? `${shown} ${t(e.label)} ${e.desc ? t(e.desc) : ""} ${t(g.group)}` : `${shown} ${t(g.group)}`);
       return words.every((w) => text.includes(w));
     }),
   })).filter((g) => g.entries.length);
