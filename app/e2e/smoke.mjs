@@ -183,6 +183,9 @@ try {
     await command({ type: "add_page", profile: now.profile });
     await see("una pagina in più", (s) => s.pages === pages + 1);
     await command({ type: "new_folder", at: { ...now.location, page: pages }, target: { kind: "key", index: 3 }, trigger: "tap" });
+    // aggiungere una pagina la apre: si torna alla prima, da dove si porta il tasto
+    await command({ type: "goto", profile: now.profile, page: 0, folders: [] });
+    await see("la prima pagina", (s) => s.page === 0 && s.keys[1].title === "Da mettere");
     await sleep(300);
     const carrying = await carry("[data-control='key:1']", "[data-control='key:3']", 1000);
     await until("la cartella dell'altra pagina che si accende", () => run("document.querySelector(\"[data-control='key:3']\")?.hasAttribute('data-over') === true"));
