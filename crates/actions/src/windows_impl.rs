@@ -327,35 +327,44 @@ fn either(apps: &[AppRef]) -> String {
 }
 
 /// Il livello attuale di una manopola del volume.
-pub fn peek(knob: usize, apps: Option<&[AppRef]>) -> Result<Level, String> {
-    let (name, state) = match apps {
-        None => (tr("Volume generale", "Master volume").into(), Some(audio::master()?)),
-        Some(apps) => match audio::app(apps)? {
-            Some((name, state)) => (name, Some(state)),
-            None => (either(apps), None),
-        },
+pub fn peek(ask: &[(usize, Option<Vec<AppRef>>)]) -> Vec<Level> {
+    let mixer = std::cell::OnceCell::new();
+    // una lettura che fallisce si ripete tra poco: inutile segnalarla
+    let level = |(knob, apps): &(usize, Option<Vec<AppRef>>)| {
+        let (name, state) = match apps {
+            None => (tr("Volume generale", "Master volume").into(), Some(audio::master().ok()?)),
+            Some(apps) => match mixer.get_or_init(|| audio::Mixer::read().ok()).as_ref()?.app(apps) {
+                Some((name, state)) => (name, Some(state)),
+                None => (either(apps), None),
+            },
+        };
+        Some(Level {
+            knob: Some(*knob),
+            name,
+            percent: state.map_or(0, |s| s.percent),
+            muted: state.is_some_and(|s| s.muted),
+            missing: state.is_none(),
+            min: 0,
+            popup: false,
+        })
     };
-    Ok(Level {
-        knob: Some(knob),
-        name,
-        percent: state.map_or(0, |s| s.percent),
-        muted: state.is_some_and(|s| s.muted),
-        missing: state.is_none(),
-        min: 0,
-        popup: false,
-    })
+    ask.iter().filter_map(level).collect()
 }
 
 /// Di queste app (come sono salvate nei tasti) quali sono aperte: il loro programma è in esecuzione,
 /// o hanno una finestra. Un'app che sta solo vicino all'orologio conta come aperta.
 pub fn apps_open(targets: &[String]) -> Vec<String> {
     let running = crate::processes::running_programs();
+    // le finestre si guardano solo per le app che non si trovano così, e una volta per tutte
+    let windows = std::cell::OnceCell::new();
     targets
         .iter()
         .filter(|target| {
-            let program = crate::window::known(target).and_then(|wanted| wanted.program);
-            let running_now = program.is_some_and(|p| running.iter().any(|name| name.eq_ignore_ascii_case(crate::matching::name_of(&p))));
-            running_now || crate::window::find(target).is_some()
+            let wanted = window::known(target);
+            let program = wanted.as_ref().and_then(|w| w.program.as_deref()).map(crate::matching::name_of);
+            program.is_some_and(|p| running.iter().any(|name| name.eq_ignore_ascii_case(p)))
+                || window::has_remembered(target)
+                || wanted.is_some_and(|w| windows.get_or_init(window::all).iter().any(|seen| w.has_id(seen) || w.has_program(seen)))
         })
         .cloned()
         .collect()

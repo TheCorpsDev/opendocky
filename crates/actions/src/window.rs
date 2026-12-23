@@ -228,6 +228,17 @@ fn remembered(target: &str) -> Vec<HWND> {
     list.iter().rev().map(|&(window, _)| HWND(window as *mut _)).collect()
 }
 
+/// C'è ancora una finestra aperta da questo script?
+pub fn has_remembered(target: &str) -> bool {
+    !remembered(target).is_empty()
+}
+
+/// Tutte le finestre delle app, anche quelle ridotte a icona.
+pub fn all() -> Vec<Window> {
+    crate::windows_impl::prepare();
+    on_taskbar().into_iter().map(describe).collect()
+}
+
 /// La finestra aperta dell'app, se c'è.
 pub fn find(target: &str) -> Option<HWND> {
     crate::windows_impl::prepare();

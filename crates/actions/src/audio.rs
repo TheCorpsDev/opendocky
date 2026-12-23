@@ -160,10 +160,18 @@ pub fn sessions() -> Result<Vec<(String, State)>, String> {
     Ok(names.into_iter().map(|n| (n.clone(), of(&n))).collect())
 }
 
-/// La prima app dell'elenco che sta usando l'audio, com'è adesso.
-pub fn app(apps: &[AppRef]) -> Result<Option<(String, State)>, String> {
-    let all = all_sessions()?;
-    Ok(first(&all, apps).map(|(name, found)| (name, read(&found))))
+/// Il mixer com'è adesso: leggerlo costa qualche millisecondo, quindi una volta per tutte le manopole.
+pub struct Mixer(Vec<Session>);
+
+impl Mixer {
+    pub fn read() -> Result<Self, String> {
+        all_sessions().map(Self)
+    }
+
+    /// La prima app dell'elenco che sta usando l'audio.
+    pub fn app(&self, apps: &[AppRef]) -> Option<(String, State)> {
+        first(&self.0, apps).map(|(name, found)| (name, read(&found)))
+    }
 }
 
 fn first<'a>(all: &'a [Session], apps: &[AppRef]) -> Option<(String, Vec<&'a Session>)> {

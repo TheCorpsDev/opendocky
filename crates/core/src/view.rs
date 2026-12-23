@@ -301,7 +301,7 @@ pub fn screen(library: &Library, nav: &Nav, renderer: &Renderer, dark: bool, lit
         profiles: library
             .profiles
             .iter()
-            .map(|p| ProfileEntry { id: p.id.clone(), name: p.name.clone(), app: p.app.clone(), app_name: p.app_name.clone(), auto: p.app.is_some() && !p.auto_off, pages: p.pages.len(), icon: p.icon.clone(), image: picture(renderer, p.image.as_deref()).0 })
+            .map(|p| ProfileEntry { id: p.id.clone(), name: p.name.clone(), app: p.app.clone(), app_name: p.app_name.clone(), auto: p.app.is_some() && !p.auto_off, pages: p.pages.len(), icon: p.icon.clone(), image: p.image.as_deref().and_then(|name| renderer.picture(name)).map(|p| p.thumbnail().to_string()) })
             .collect(),
         page: nav.page,
         pages: profile.pages.len(),
@@ -528,7 +528,7 @@ fn describe_rotation(profile: &Profile, rotate: &Rotate) -> String {
 
 fn picture(renderer: &Renderer, name: Option<&str>) -> (Option<String>, bool) {
     match name.and_then(|n| renderer.picture(n)) {
-        Some(p) => (Some(p.uri), p.tile),
+        Some(p) => (Some(p.uri().to_string()), p.tile),
         None => (None, false),
     }
 }
