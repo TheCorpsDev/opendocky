@@ -15,7 +15,7 @@ use windows::{
     Storage::Streams::UnicodeEncoding,
     Web::Http::{
         Filters::{HttpBaseProtocolFilter, HttpCacheReadBehavior, HttpCookieUsageBehavior},
-        HttpClient, HttpMethod, HttpRequestMessage, HttpStringContent,
+        HttpClient, HttpCompletionOption, HttpMethod, HttpRequestMessage, HttpStringContent,
     },
     Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx},
     core::HSTRING,
@@ -75,6 +75,8 @@ fn short(message: &str) -> String {
 fn ask(method: Method, url: &str, body: &str, auth: &str) -> windows::core::Result<Reply> {
     let filter = HttpBaseProtocolFilter::new()?;
     filter.SetAllowAutoRedirect(false)?;
+    // un server che chiede le credenziali riceve solo quelle del tasto: niente finestre di Windows
+    filter.SetAllowUI(false)?;
     filter.SetCookieUsageBehavior(HttpCookieUsageBehavior::NoCookies)?;
     filter.CacheControl()?.SetReadBehavior(HttpCacheReadBehavior::NoCache)?;
     let client = HttpClient::Create(&filter)?;
@@ -89,7 +91,8 @@ fn ask(method: Method, url: &str, body: &str, auth: &str) -> windows::core::Resu
         message.SetContent(&content)?;
     }
     let started = Instant::now();
-    let operation = client.SendRequestAsync(&message)?;
+    // bastano le intestazioni: del contenuto, che può essere grande, non si fa niente
+    let operation = client.SendRequestWithOptionAsync(&message, HttpCompletionOption::ResponseHeadersRead)?;
     // 0 = ancora in corso
     while operation.Status()?.0 == 0 {
         if started.elapsed() > Duration::from_millis(PATIENCE_MS) {
@@ -169,6 +172,61 @@ mod tests {
         let reply = send(Method::Get, &url, "", "");
         server.join().unwrap();
         assert_eq!(reply.code, Some(302));
+    }
+
+    /// Un indirizzo di stato si controlla ogni 30 secondi: scaricare ogni volta la pagina sarebbe uno spreco.
+    #[test]
+    fn the_answer_counts_before_its_content_arrives() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        let (done, wait) = channel::<()>();
+        let server = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let _ = stream.read(&mut [0u8; 2048]);
+            // il contenuto promesso non arriva mai
+            let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 50000000\r\n\r\n");
+            let _ = wait.recv_timeout(Duration::from_secs(15));
+        });
+        let reply = send(Method::Get, &url, "", "");
+        let _ = done.send(());
+        server.join().unwrap();
+        assert_eq!(reply.code, Some(200), "{reply:?}");
+    }
+
+    /// Un server che chiede l'accesso di Windows non deve ricevere le credenziali dell'utente, né far
+    /// comparire una finestra che le chiede.
+    #[test]
+    fn a_server_asking_for_the_windows_login_gets_nothing() {
+        for scheme in ["NTLM", "Negotiate", "Basic realm=\"prova\""] {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let url = format!("http://{}/", listener.local_addr().unwrap());
+            listener.set_nonblocking(true).unwrap();
+            let (done, wait) = channel::<()>();
+            let server = thread::spawn(move || {
+                let mut seen = String::new();
+                while wait.try_recv().is_err() {
+                    let Ok((mut stream, _)) = listener.accept() else {
+                        thread::sleep(Duration::from_millis(10));
+                        continue;
+                    };
+                    let _ = stream.set_nonblocking(false);
+                    let _ = stream.set_read_timeout(Some(Duration::from_millis(700)));
+                    let mut chunk = [0u8; 4096];
+                    // la stessa connessione può servire a un secondo tentativo
+                    while let Ok(n @ 1..) = stream.read(&mut chunk) {
+                        seen.push_str(&String::from_utf8_lossy(&chunk[..n]).to_lowercase());
+                        let _ = stream.write_all(format!("HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: {scheme}\r\nContent-Length: 0\r\n\r\n").as_bytes());
+                    }
+                }
+                seen
+            });
+            let reply = send(Method::Get, &url, "", "");
+            thread::sleep(Duration::from_millis(300));
+            let _ = done.send(());
+            let seen = server.join().unwrap();
+            assert_eq!(reply.code, Some(401), "{scheme}: {reply:?}");
+            assert!(seen.starts_with("get /") && !seen.contains("authorization:"), "{scheme}: {seen}");
+        }
     }
 
     #[test]

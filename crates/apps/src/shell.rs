@@ -78,6 +78,9 @@ pub fn list() -> Result<Vec<App>, String> {
 
 /// L'icona di un'app o di un file, quadrata, con trasparenza.
 pub fn icon(path: &str, size: u32) -> Result<RgbaImage, String> {
+    if !crate::is_local(path) {
+        return Err(tr("icona non disponibile: il file non è su questo computer", "icon not available: the file is not on this computer").into());
+    }
     let _com = Com::start();
     let fail = |e: windows::core::Error| tf!("icona non disponibile: {e}", "icon not available: {e}");
     unsafe {

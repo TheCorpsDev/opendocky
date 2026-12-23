@@ -125,8 +125,16 @@ pub(crate) fn is_tile(picture: &RgbaImage) -> bool {
     solid * 10 >= (picture.width() * picture.height()) as usize * 9
 }
 
+/// Come si leggono i disegni SVG: le immagini che contengono valgono, quelle fuori no. Un file scaricato
+/// potrebbe altrimenti far leggere altri file del computer, o far collegare Windows al server scritto in un
+/// percorso di rete.
+pub(crate) fn svg_options() -> usvg::Options<'static> {
+    let image_href_resolver = usvg::ImageHrefResolver { resolve_string: Box::new(|_, _| None), ..Default::default() };
+    usvg::Options { image_href_resolver, ..Default::default() }
+}
+
 fn from_svg(bytes: &[u8]) -> Option<DynamicImage> {
-    let tree = usvg::Tree::from_data(bytes, &usvg::Options::default()).ok()?;
+    let tree = usvg::Tree::from_data(bytes, &svg_options()).ok()?;
     let size = tree.size();
     let scale = MAX_SIDE as f32 / size.width().max(size.height());
     let (width, height) = ((size.width() * scale).round() as u32, (size.height() * scale).round() as u32);
@@ -158,6 +166,39 @@ mod tests {
         let sheet = RgbaImage::from_fn(100, 100, |x, y| if (40..60).contains(&x) && (40..60).contains(&y) { blue } else { white });
         let kept = trim(sheet.clone()).unwrap();
         assert_eq!(kept, sheet);
+    }
+
+    /// Un disegno che ne richiama un altro: quello incluso si vede, quello in un file del computer no.
+    #[test]
+    fn an_svg_never_reads_other_files() {
+        use base64::Engine as _;
+
+        let dir = std::env::temp_dir().join(format!("opendocky-test-svg-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let mut red = Cursor::new(Vec::new());
+        RgbaImage::from_pixel(8, 8, image::Rgba([255, 0, 0, 255])).write_to(&mut red, image::ImageFormat::Png).unwrap();
+        let file = dir.join("segreto.png");
+        fs::write(&file, red.get_ref()).unwrap();
+        let encode = |bytes: &[u8]| base64::engine::general_purpose::STANDARD.encode(bytes);
+        let path = file.display().to_string();
+        let inside = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><image href="{path}" width="10" height="10"/></svg>"#);
+        let included = format!("data:image/png;base64,{}", encode(red.get_ref()));
+        let nested = format!("data:image/svg+xml;base64,{}", encode(inside.as_bytes()));
+
+        let has_red = |content: String| {
+            let svg = format!(r##"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect width="20" height="20" fill="#00f"/>{content}</svg>"##);
+            from_svg(svg.as_bytes()).unwrap().into_rgba8().pixels().any(|p| p[0] > 200)
+        };
+        let image = |href: &str| format!(r#"<image href="{href}" x="5" y="5" width="10" height="10"/>"#);
+        let filter = |href: &str| {
+            format!(r##"<filter id="f" x="0" y="0" width="1" height="1"><feImage href="{href}"/></filter><rect width="20" height="20" fill="#0f0" filter="url(#f)"/>"##)
+        };
+        assert!(has_red(image(&included)), "le immagini incluse si vedono");
+        assert!(has_red(filter(&included)), "anche nei filtri");
+        for (what, content) in [("immagine", image(&path)), ("indirizzo", image(&format!("file://{path}"))), ("filtro", filter(&path)), ("disegno nel disegno", image(&nested))] {
+            assert!(!has_red(content), "{what}: letto un file di fuori");
+        }
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

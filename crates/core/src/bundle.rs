@@ -22,8 +22,12 @@ use crate::{
 };
 
 const FORMAT: &str = "opendocky-profiles";
-const MAX_FILE: usize = 50 * 1024 * 1024;
+/// Oltre questo un file di profili non si legge nemmeno.
+pub const MAX_FILE: usize = 50 * 1024 * 1024;
 const MAX_IMAGE: usize = 2 * 1024 * 1024;
+/// Lato massimo: quelle salvate dall'app arrivano a 640. Pochi byte possono contenere un'immagine enorme,
+/// da ingrandire in memoria a ogni disegno.
+const MAX_IMAGE_SIDE: u32 = 2048;
 
 #[derive(Serialize, Deserialize)]
 struct Bundle {
@@ -168,6 +172,12 @@ pub fn parse(text: &str, password: Option<&str>) -> Result<Parsed, String> {
     parse_open(&vault::open(&file.locked, password)?)
 }
 
+/// Le misure si guardano prima di decodificare.
+fn is_small_png(png: &[u8]) -> bool {
+    let reader = || image::ImageReader::with_format(Cursor::new(png), image::ImageFormat::Png);
+    reader().into_dimensions().is_ok_and(|(width, height)| width.max(height) <= MAX_IMAGE_SIDE) && reader().decode().is_ok()
+}
+
 fn parse_open(text: &str) -> Result<Parsed, String> {
     let not_ours = || tr("non è un file di profili di OpenDocky", "this is not an OpenDocky profile file");
     if text.len() > MAX_FILE {
@@ -188,7 +198,7 @@ fn parse_open(text: &str) -> Result<Parsed, String> {
     let mut images = Vec::new();
     for (name, data) in &bundle.images {
         let png = STANDARD.decode(data).map_err(|_| not_ours().to_string())?;
-        if png.len() > MAX_IMAGE || image::ImageReader::with_format(Cursor::new(&png), image::ImageFormat::Png).decode().is_err() {
+        if png.len() > MAX_IMAGE || !is_small_png(&png) {
             return Err(tr("il file contiene un'immagine non valida", "the file holds an invalid picture").into());
         }
         let mut hasher = DefaultHasher::new();
@@ -316,6 +326,24 @@ mod tests {
         assert!(!back[0].image.as_ref().unwrap().contains('/'));
         assert!(parse("{}", None).is_err());
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_small_file_with_a_huge_picture_is_refused() {
+        let png = |side: u32| {
+            let mut png = Cursor::new(Vec::new());
+            image::DynamicImage::new_luma8(side, side).write_to(&mut png, image::ImageFormat::Png).unwrap();
+            png.into_inner()
+        };
+        let text = |png: &[u8]| {
+            let images = BTreeMap::from([("a.png".to_string(), STANDARD.encode(png))]);
+            let profiles = crate::example::library().profiles;
+            serde_json::to_string(&Bundle { format: FORMAT.into(), version: 1, profiles, default: String::new(), images }).unwrap()
+        };
+        assert!(parse(&text(&png(MAX_IMAGE_SIDE)), None).is_ok());
+        let huge = png(MAX_IMAGE_SIDE + 1);
+        assert!(huge.len() < MAX_IMAGE);
+        assert!(parse(&text(&huge), None).is_err());
     }
 
     #[test]
