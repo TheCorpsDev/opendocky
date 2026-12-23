@@ -1,8 +1,12 @@
 //! Le richieste web dei tasti: HTTPS con il client di Windows, ognuna in un thread suo (le attese
 //! non devono fermare le altre azioni). Niente cookie, copie o reindirizzamenti: l'intestazione
 //! Authorization va solo all'indirizzo scritto nel tasto.
+//!
+//! Si usa WinHTTP perché permette di spegnere l'accesso automatico: `HttpClient`, se un server della rete
+//! interna chiede l'accesso di Windows, lo comincia da solo con l'utente del PC.
 
 use std::{
+    ffi::c_void,
     sync::mpsc::{Sender, channel},
     thread,
     time::{Duration, Instant},
@@ -12,13 +16,11 @@ use opendocky_core::lang::tr;
 use opendocky_core::web::{Method, PATIENCE_MS, Reply};
 use windows::{
     Foundation::Uri,
-    Storage::Streams::UnicodeEncoding,
-    Web::Http::{
-        Filters::{HttpBaseProtocolFilter, HttpCacheReadBehavior, HttpCookieUsageBehavior},
-        HttpClient, HttpCompletionOption, HttpMethod, HttpRequestMessage, HttpStringContent,
+    Win32::{
+        Networking::WinHttp::*,
+        System::Com::{COINIT_MULTITHREADED, CoInitializeEx},
     },
-    Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx},
-    core::HSTRING,
+    core::{Error, HSTRING, PCWSTR, Result, w},
 };
 
 pub struct Request {
@@ -56,9 +58,20 @@ pub fn send(method: Method, url: &str, body: &str, auth: &str) -> Reply {
             Err(_) => return Reply::failed(tr("chiave illeggibile", "unreadable key")),
         }
     };
-    match ask(method, url, body, &auth) {
-        Ok(reply) => reply,
-        Err(error) => Reply::failed(short(&error.message())),
+    // a capo o altri caratteri di controllo aggiungerebbero intestazioni
+    if auth.chars().any(char::is_control) {
+        return Reply::failed(tr("chiave illeggibile", "unreadable key"));
+    }
+    // i limiti di WinHTTP valgono per ogni fase: quello complessivo si tiene qui, e intanto la richiesta finisce da sé
+    let (done, answer) = channel();
+    let (url, body) = (url.to_string(), body.to_string());
+    thread::spawn(move || {
+        let _ = done.send(ask(method, &url, &body, &auth));
+    });
+    match answer.recv_timeout(Duration::from_millis(PATIENCE_MS)) {
+        Ok(Ok(reply)) => reply,
+        Ok(Err(error)) => Reply::failed(problem(&error)),
+        Err(_) => Reply::failed(tr("timeout", "timeout")),
     }
 }
 
@@ -68,41 +81,104 @@ pub fn send_blocking(method: Method, url: String, body: String, auth: String) ->
     thread::spawn(move || send(method, &url, &body, &auth)).join().unwrap_or_else(|_| Reply::failed(tr("richiesta non riuscita", "request failed")))
 }
 
-fn short(message: &str) -> String {
-    message.trim().chars().take(60).collect()
+/// Perché non è arrivata una risposta: sul tasto si leggono le prime lettere.
+fn problem(error: &Error) -> String {
+    match error.code().0 as u32 & 0xffff {
+        ERROR_WINHTTP_TIMEOUT => tr("timeout", "timeout").into(),
+        ERROR_WINHTTP_NAME_NOT_RESOLVED => tr("ignoto: il nome non esiste", "not found: no such name").into(),
+        ERROR_WINHTTP_CANNOT_CONNECT | ERROR_WINHTTP_CONNECTION_ERROR => tr("assente: non risponde nessuno", "no answer").into(),
+        ERROR_WINHTTP_SECURE_FAILURE => tr("insicuro: certificato non valido", "not safe: invalid certificate").into(),
+        code => match error.message().trim() {
+            "" => format!("WinHTTP {code}"),
+            message => message.chars().take(60).collect(),
+        },
+    }
 }
 
-fn ask(method: Method, url: &str, body: &str, auth: &str) -> windows::core::Result<Reply> {
-    let filter = HttpBaseProtocolFilter::new()?;
-    filter.SetAllowAutoRedirect(false)?;
-    // un server che chiede le credenziali riceve solo quelle del tasto: niente finestre di Windows
-    filter.SetAllowUI(false)?;
-    filter.SetCookieUsageBehavior(HttpCookieUsageBehavior::NoCookies)?;
-    filter.CacheControl()?.SetReadBehavior(HttpCacheReadBehavior::NoCache)?;
-    let client = HttpClient::Create(&filter)?;
-    let verb = if method == Method::Post { HttpMethod::Post()? } else { HttpMethod::Get()? };
-    let message = HttpRequestMessage::Create(&verb, &Uri::CreateUri(&HSTRING::from(url))?)?;
+/// Un handle di WinHTTP, chiuso quando non serve più.
+struct Handle(*mut c_void);
+
+impl Handle {
+    fn new(raw: *mut c_void) -> Result<Self> {
+        if raw.is_null() { Err(Error::from_thread()) } else { Ok(Self(raw)) }
+    }
+
+    fn set(&self, option: u32, value: u32) -> Result<()> {
+        unsafe { WinHttpSetOption(Some(self.0), option, Some(&value.to_ne_bytes())) }
+    }
+}
+
+impl Drop for Handle {
+    fn drop(&mut self) {
+        let _ = unsafe { WinHttpCloseHandle(self.0) };
+    }
+}
+
+fn ask(method: Method, url: &str, body: &str, auth: &str) -> Result<Reply> {
+    let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+    // la forma canonica ha già i nomi accentati e gli spazi scritti come li vuole la rete
+    let address = Uri::CreateUri(&Uri::CreateUri(&HSTRING::from(url))?.AbsoluteCanonicalUri()?)?;
+    // `utente:password@` non si manda: meglio dirlo che far sembrare che funzioni
+    if !address.UserName()?.is_empty() || !address.Password()?.is_empty() {
+        return Ok(Reply::failed(tr("utente nell'indirizzo", "user name in the address")));
+    }
+    let host = address.Host()?.to_string();
+    let host = if host.contains(':') { format!("[{host}]") } else { host };
+    let object = HSTRING::from(format!("{}{}", address.Path()?, address.Query()?));
+    let secure = if address.SchemeName()? == "https" { WINHTTP_FLAG_SECURE } else { WINHTTP_OPEN_REQUEST_FLAGS(0) };
+    let patience = PATIENCE_MS as i32;
+
+    // ognuno serve al successivo e si chiudono al contrario
+    let session = Handle::new(unsafe { WinHttpOpen(PCWSTR::null(), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, PCWSTR::null(), PCWSTR::null(), 0) })?;
+    unsafe { WinHttpSetTimeouts(session.0, patience, patience, patience, patience)? };
+    session.set(WINHTTP_OPTION_RECEIVE_RESPONSE_TIMEOUT, PATIENCE_MS as u32)?;
+    // dove TLS 1.3 non c'è, restano le versioni scelte da Windows
+    let _ = session.set(WINHTTP_OPTION_SECURE_PROTOCOLS, WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2 | WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_3);
+    let connection = Handle::new(unsafe { WinHttpConnect(session.0, &HSTRING::from(host), address.Port()? as u16, 0) })?;
+    let verb = if method == Method::Post { w!("POST") } else { w!("GET") };
+    let request = Handle::new(unsafe {
+        WinHttpOpenRequest(connection.0, verb, &object, PCWSTR::null(), PCWSTR::null(), std::ptr::null(), secure | WINHTTP_FLAG_REFRESH)
+    })?;
+    // un server che chiede l'accesso riceve solo quello che c'è nel tasto, mai l'utente di Windows
+    request.set(WINHTTP_OPTION_DISABLE_FEATURE, WINHTTP_DISABLE_AUTHENTICATION | WINHTTP_DISABLE_REDIRECTS | WINHTTP_DISABLE_COOKIES)?;
+
+    let mut headers = Vec::new();
     if !auth.is_empty() {
-        message.Headers()?.TryAppendWithoutValidation(&HSTRING::from("Authorization"), &HSTRING::from(auth))?;
+        headers.push(format!("Authorization: {auth}"));
     }
-    if method == Method::Post && !body.is_empty() {
-        let kind = if body.trim_start().starts_with(['{', '[']) { "application/json" } else { "text/plain" };
-        let content = HttpStringContent::CreateFromStringWithEncodingAndMediaType(&HSTRING::from(body), UnicodeEncoding::Utf8, &HSTRING::from(kind))?;
-        message.SetContent(&content)?;
+    let body = if method == Method::Post { body.as_bytes() } else { &[] };
+    if !body.is_empty() {
+        let kind = if body.trim_ascii_start().starts_with(b"{") || body.trim_ascii_start().starts_with(b"[") { "application/json" } else { "text/plain" };
+        headers.push(format!("Content-Type: {kind}; charset=UTF-8"));
     }
+    let headers: Vec<u16> = headers.join("\r\n").encode_utf16().collect();
+
     let started = Instant::now();
-    // bastano le intestazioni: del contenuto, che può essere grande, non si fa niente
-    let operation = client.SendRequestWithOptionAsync(&message, HttpCompletionOption::ResponseHeadersRead)?;
-    // 0 = ancora in corso
-    while operation.Status()?.0 == 0 {
-        if started.elapsed() > Duration::from_millis(PATIENCE_MS) {
-            let _ = operation.Cancel();
-            return Ok(Reply::failed(tr("timeout", "timeout")));
-        }
-        thread::sleep(Duration::from_millis(20));
+    let length = body.len() as u32;
+    unsafe {
+        WinHttpSendRequest(
+            request.0,
+            (!headers.is_empty()).then_some(&headers[..]),
+            (!body.is_empty()).then_some(body.as_ptr().cast()),
+            length,
+            length,
+            0,
+        )?;
+        // bastano le intestazioni: del contenuto, che può essere grande, non si fa niente
+        WinHttpReceiveResponse(request.0, std::ptr::null_mut())?;
     }
-    let response = operation.GetResults()?;
-    let code = response.StatusCode()?.0;
+    let mut code = 0u32;
+    let mut size = size_of::<u32>() as u32;
+    unsafe {
+        WinHttpQueryHeaders(
+            request.0,
+            WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+            PCWSTR::null(),
+            Some((&raw mut code).cast()),
+            &mut size,
+            std::ptr::null_mut(),
+        )?;
+    }
     Ok(Reply::answered(code as u16, started.elapsed().as_millis().min(u128::from(u32::MAX)) as u32))
 }
 
@@ -194,12 +270,14 @@ mod tests {
     }
 
     /// Un server che chiede l'accesso di Windows non deve ricevere le credenziali dell'utente, né far
-    /// comparire una finestra che le chiede.
+    /// comparire una finestra che le chiede. Un nome senza punti per Windows può essere la rete interna, dove
+    /// certi programmi accedono da soli.
     #[test]
     fn a_server_asking_for_the_windows_login_gets_nothing() {
-        for scheme in ["NTLM", "Negotiate", "Basic realm=\"prova\""] {
+        let schemes = ["NTLM", "Negotiate", "Basic realm=\"prova\""];
+        for (host, scheme) in ["127.0.0.1", "localhost"].into_iter().flat_map(|host| schemes.map(|scheme| (host, scheme))) {
             let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-            let url = format!("http://{}/", listener.local_addr().unwrap());
+            let url = format!("http://{host}:{}/", listener.local_addr().unwrap().port());
             listener.set_nonblocking(true).unwrap();
             let (done, wait) = channel::<()>();
             let server = thread::spawn(move || {
@@ -224,9 +302,23 @@ mod tests {
             thread::sleep(Duration::from_millis(300));
             let _ = done.send(());
             let seen = server.join().unwrap();
-            assert_eq!(reply.code, Some(401), "{scheme}: {reply:?}");
-            assert!(seen.starts_with("get /") && !seen.contains("authorization:"), "{scheme}: {seen}");
+            assert_eq!(reply.code, Some(401), "{host}, {scheme}: {reply:?}");
+            assert!(seen.starts_with("get /") && !seen.contains("authorization:"), "{host}, {scheme}: {seen}");
         }
+    }
+
+    #[test]
+    fn only_the_header_of_the_key_is_sent() {
+        let (url, server) = fake_server("200 OK");
+        let sealed = crate::seal_secret("Bearer prova").unwrap();
+        assert!(send(Method::Get, &format!("{url}?a=è b"), "", &sealed).up());
+        let seen = server.join().unwrap();
+        assert!(seen.starts_with("GET /prova?a=%C3%A8%20b HTTP") && seen.contains("Authorization: Bearer prova\r\n"), "{seen}");
+        assert!(!seen.to_lowercase().contains("cookie") && !seen.to_lowercase().contains("user-agent"), "{seen}");
+
+        let broken = crate::seal_secret("Bearer prova\r\nX-Altro: 1").unwrap();
+        assert!(send(Method::Get, &url, "", &broken).code.is_none(), "un a capo aggiungerebbe un'intestazione");
+        assert!(send(Method::Get, &url.replace("//", "//utente:password@"), "", "").code.is_none());
     }
 
     #[test]
