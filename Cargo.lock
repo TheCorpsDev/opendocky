@@ -3306,7 +3306,7 @@ dependencies = [
 
 [[package]]
 name = "opendocky-app"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "base64 0.23.1",
  "opendocky-actions",
@@ -3358,7 +3358,7 @@ dependencies = [
 
 [[package]]
 name = "opendocky-engine"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "image",
  "opendocky-actions",
