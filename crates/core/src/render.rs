@@ -207,7 +207,7 @@ pub struct Renderer {
 
 impl Renderer {
     pub fn new(images_dir: impl Into<PathBuf>) -> Self {
-        let mut options = usvg::Options::default();
+        let mut options = import::svg_options();
         let db = Arc::make_mut(&mut options.fontdb);
         db.load_system_fonts();
         // Anteprime da WSL: usa i font di Windows, come sul PC vero.

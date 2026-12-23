@@ -86,6 +86,7 @@ fn unreachable(error: windows::core::Error) -> Problem {
 fn client() -> windows::core::Result<HttpClient> {
     let filter = HttpBaseProtocolFilter::new()?;
     filter.SetAllowAutoRedirect(false)?;
+    filter.SetAllowUI(false)?;
     filter.SetCookieUsageBehavior(HttpCookieUsageBehavior::NoCookies)?;
     filter.CacheControl()?.SetReadBehavior(HttpCacheReadBehavior::NoCache)?;
     HttpClient::Create(&filter)

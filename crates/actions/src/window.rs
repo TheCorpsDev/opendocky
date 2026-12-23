@@ -36,7 +36,6 @@ use crate::matching::{Wanted, Window, is_script, is_shared, wanted};
 const APP_ID: PROPERTYKEY = PROPERTYKEY { fmtid: GUID::from_u128(0x9F4C2855_9F79_4B39_A8D0_E1D42DE1D5F3), pid: 5 };
 const LINK_TARGET: PROPERTYKEY = PROPERTYKEY { fmtid: GUID::from_u128(0xB9B4B3FC_2B51_4A42_B5D8_324146AFCF25), pid: 2 };
 
-/// Il programma a cui punta un collegamento o una voce dell'elenco delle app.
 /// Cosa cercare per riconoscere l'app salvata come `target`.
 pub fn wanted_for(target: &str) -> Option<Wanted> {
     wanted(target, link_target(target).as_deref())
@@ -86,7 +85,13 @@ pub fn package_of(process: u32) -> Option<String> {
     }
 }
 
+/// Il programma a cui punta un collegamento o una voce dell'elenco delle app.
+/// Si chiama anche senza che nessuno prema un tasto (volumi, profili automatici, puntini): i percorsi
+/// di rete non si toccano.
 fn link_target(target: &str) -> Option<String> {
+    if !opendocky_apps::is_local(target) {
+        return None;
+    }
     unsafe {
         let item: IShellItem2 = SHCreateItemFromParsingName(&HSTRING::from(target), None).ok()?;
         let text = item.GetString(&LINK_TARGET).ok()?;
