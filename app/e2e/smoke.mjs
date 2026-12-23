@@ -275,7 +275,7 @@ try {
     await until("la scritta di Modifica", () => run("document.querySelector('.edit-flag') !== null"));
     await click("[data-control='key:3']");
     await until("il menu del tasto di stato", () => run("document.querySelector('.pop .slots') !== null"));
-    const address = "document.querySelector(\".pop .settings input[placeholder='https://example.com']\")";
+    const address = "document.querySelector(\".pop .settings input[placeholder='https://esempio.it']\")";
     if (!(await run(`${address} !== null`))) await click(".pop [data-slot='tap'] .slot-pick");
     await until("il campo dell'indirizzo", () => run(`${address} !== null`));
     const write = (text) => run(`(() => { const field = ${address}; field.focus(); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(field, ${JSON.stringify(text)}); field.dispatchEvent(new Event("input", { bubbles: true })); })()`);
@@ -286,6 +286,7 @@ try {
     await run(`${address}.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))`);
     await until("l'indirizzo finito, controllato", async () => requests.some((r) => r.url === "/intero"));
     assert.ok(!requests.some((r) => r.url === "/a-meta"), "un indirizzo a metà è stato contattato");
+    await edit(3, { type: "server_status", url: `http://127.0.0.1:${port}/giu`, auth: "" });
     await edit(4, { type: "web_request", method: "post", url: `http://127.0.0.1:${port}/invia`, body: "{\"acceso\":true}", auth: "" });
     await command({ type: "press", target: { kind: "key", index: 4 } });
     await until("la richiesta arrivata al server", async () => requests.some((r) => r.url === "/invia" && r.method === "POST" && r.body === "{\"acceso\":true}"));
