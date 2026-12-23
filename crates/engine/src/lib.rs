@@ -527,6 +527,7 @@ impl<F: FnMut(Event)> Engine<F> {
         match self.store.load() {
             Ok(library) => {
                 self.log(tr("File modificati: ricaricati.", "Files changed: reloaded."));
+                self.renderer.forget_pictures();
                 let outs = self.controller.reload(library);
                 self.apply(outs).await;
             }
@@ -548,13 +549,15 @@ pub fn init_language(data_dir: &std::path::Path) {
     }
 }
 
-/// Esegue il motore finché `stop` non diventa vero.
+/// Esegue il motore finché `stop` non diventa vero. `visible`: qualcuno sta guardando la finestra; senza,
+/// quello che serve solo a lei non si legge.
 ///
 /// Va eseguito su un runtime tokio multi-thread (lo richiede il driver per le immagini).
 pub async fn run(
     options: Options,
     commands: Receiver<Command>,
     stop: &AtomicBool,
+    visible: &AtomicBool,
     sink: impl FnMut(Event),
 ) -> Result<(), String> {
     init_language(&options.data_dir);
@@ -686,7 +689,10 @@ pub async fn run(
             }
         }
 
-        if engine.dials_read.is_none_or(|at| at.elapsed() >= DIALS_EVERY) {
+        // il mixer di Windows costa qualche millisecondo ogni volta, e i livelli si vedono solo nella finestra
+        if !visible.load(Ordering::Relaxed) {
+            engine.dials_read = None;
+        } else if engine.dials_read.is_none_or(|at| at.elapsed() >= DIALS_EVERY) {
             engine.dials_read = Some(Instant::now());
             let (known, ask) = engine.controller.dials();
             engine.runner.dials(known, ask);

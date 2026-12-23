@@ -8,7 +8,7 @@ use std::{
     collections::HashMap,
     io::Cursor,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, OnceLock},
 };
 
 use base64::Engine;
@@ -99,13 +99,76 @@ const HALO: &str = r##" paint-order="stroke" stroke="#000" stroke-opacity="0.65"
 /// Lo sfondo intero alla misura di display di lato `size`.
 type Walls = Mutex<HashMap<(String, u32), Arc<image::RgbaImage>>>;
 
+/// Quanti sfondi interi si tengono pronti: quello in vista serve in tre misure.
+const WALLS_KEPT: usize = 12;
+/// Quanta memoria possono occupare le immagini pronte: una dell'app ne prende al più 256 KB.
+const PICTURES_KEPT: usize = 24 * 1024 * 1024;
+/// Lato delle immagini piccole, come quella accanto al nome di un profilo.
+const THUMBNAIL: u32 = 72;
+
 /// Un'immagine dell'utente pronta da mettere nel disegno.
 pub(crate) struct Picture {
-    pub(crate) uri: String,
-    /// I punti, per ridurli alla misura giusta (`None` per un SVG, che si disegna nitido da sé).
-    raster: Option<image::RgbaImage>,
+    content: Content,
     /// Riquadro pieno: non ha bisogno di margine.
     pub(crate) tile: bool,
+    /// Per la finestra, preparate solo se le chiede: intera e piccola.
+    whole: OnceLock<String>,
+    small: OnceLock<String>,
+    /// Già ridotta alle misure usate nei disegni: larghezza, altezza e se riempie.
+    placed: Mutex<HashMap<(u32, u32, bool), Arc<Placed>>>,
+}
+
+enum Content {
+    /// I punti, per ridurli alla misura giusta.
+    Raster(image::RgbaImage),
+    /// Un SVG si disegna nitido da sé: basta il suo indirizzo `data:`.
+    Svg(String),
+}
+
+/// Un'immagine ridotta: quanto è grande in punti e il suo indirizzo `data:`.
+struct Placed {
+    size: (u32, u32),
+    uri: String,
+}
+
+impl Picture {
+    fn new(content: Content, tile: bool) -> Self {
+        Self { content, tile, whole: OnceLock::new(), small: OnceLock::new(), placed: Mutex::default() }
+    }
+
+    /// Quanta memoria occupa, più o meno.
+    fn weight(&self) -> usize {
+        match &self.content {
+            Content::Raster(raster) => raster.as_raw().len(),
+            Content::Svg(uri) => uri.len(),
+        }
+    }
+
+    /// L'immagine intera come indirizzo `data:`.
+    pub(crate) fn uri(&self) -> &str {
+        match &self.content {
+            Content::Svg(uri) => uri,
+            Content::Raster(raster) => self.whole.get_or_init(|| png_uri(raster).unwrap_or_default()),
+        }
+    }
+
+    /// Come `uri`, ma piccola: per le icone della finestra.
+    pub(crate) fn thumbnail(&self) -> &str {
+        match &self.content {
+            Content::Raster(raster) if raster.width().max(raster.height()) > THUMBNAIL => self.small.get_or_init(|| {
+                let ratio = THUMBNAIL as f32 / raster.width().max(raster.height()) as f32;
+                let side = |side: u32| (side as f32 * ratio).round().max(1.0) as u32;
+                png_uri(&resized(raster, side(raster.width()), side(raster.height()))).unwrap_or_default()
+            }),
+            _ => self.uri(),
+        }
+    }
+}
+
+fn png_uri(picture: &image::RgbaImage) -> Option<String> {
+    let mut png = Cursor::new(Vec::new());
+    picture.write_to(&mut png, image::ImageFormat::Png).ok()?;
+    Some(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png.get_ref())))
 }
 
 pub struct Renderer {
@@ -116,6 +179,8 @@ pub struct Renderer {
     /// L'uscita audio in uso: id e icona del suo genere.
     output: Mutex<Option<(String, String)>>,
     walls: Walls,
+    /// Le immagini dell'utente già lette: il nome del file dipende dal contenuto.
+    pictures: Mutex<HashMap<String, Arc<Picture>>>,
     /// Il microfono è silenziato.
     muted: Mutex<bool>,
     /// Le app dei tasti che sono aperte, come sono salvate nei tasti.
@@ -152,7 +217,7 @@ impl Renderer {
             }
         }
         db.set_sans_serif_family("Segoe UI");
-        Self { options, images_dir: images_dir.into(), colors: Mutex::default(), output: Mutex::default(), walls: Mutex::default(), muted: Mutex::default(), open_apps: Mutex::default(), stats: Mutex::default(), servers: Mutex::default(), flashes: Mutex::default(), time: Mutex::default(), playing: Mutex::default(), orbital: Mutex::default(), claude: Mutex::default(), spotify: Mutex::default(), plugs: Mutex::default() }
+        Self { options, images_dir: images_dir.into(), colors: Mutex::default(), output: Mutex::default(), walls: Mutex::default(), pictures: Mutex::default(), muted: Mutex::default(), open_apps: Mutex::default(), stats: Mutex::default(), servers: Mutex::default(), flashes: Mutex::default(), time: Mutex::default(), playing: Mutex::default(), orbital: Mutex::default(), claude: Mutex::default(), spotify: Mutex::default(), plugs: Mutex::default() }
     }
 
     /// Immagine `size`×`size` del tasto; `None` è un tasto libero (nero).
@@ -590,15 +655,18 @@ impl Renderer {
     }
 
     fn wall(&self, wall: &str, size: u32) -> Option<Arc<image::RgbaImage>> {
+        // una tinta unita si fa in un attimo: tenerle tutte riempirebbe la memoria mentre si trascina il
+        // selettore del colore
+        if let Some([r, g, b]) = wall_color(wall) {
+            let (width, height) = wall_size(size);
+            return Some(Arc::new(image::RgbaImage::from_pixel(width, height, image::Rgba([r, g, b, 255]))));
+        }
         let key = (wall.to_string(), size);
         if let Some(canvas) = self.walls.lock().ok()?.get(&key) {
             return Some(canvas.clone());
         }
-        let width = ((3.0 + 2.0 * WALL_GAP.0) * size as f32).ceil() as u32;
-        let height = ((2.0 + WALL_GAP.1) * size as f32).ceil() as u32;
-        let canvas = if let Some([r, g, b]) = wall_color(wall) {
-            image::RgbaImage::from_pixel(width, height, image::Rgba([r, g, b, 255]))
-        } else if wall == WALL_EMBLEM {
+        let (width, height) = wall_size(size);
+        let canvas = if wall == WALL_EMBLEM {
             let tree = usvg::Tree::from_str(EMBLEM, &self.options).ok()?;
             let mut pixmap = tiny_skia::Pixmap::new(width, height)?;
             let scale = (width as f32 / tree.size().width()).max(height as f32 / tree.size().height());
@@ -609,7 +677,11 @@ impl Renderer {
             picture.resize_to_fill(width, height, image::imageops::FilterType::Triangle).into_rgba8()
         };
         let canvas = Arc::new(canvas);
-        self.walls.lock().ok()?.insert(key, canvas.clone());
+        let mut walls = self.walls.lock().ok()?;
+        if walls.len() >= WALLS_KEPT {
+            walls.clear();
+        }
+        walls.insert(key, canvas.clone());
         Some(canvas)
     }
 
@@ -640,21 +712,41 @@ impl Renderer {
         Some(color)
     }
 
-    /// Immagine dell'utente, senza bordi vuoti.
-    pub(crate) fn picture(&self, name: &str) -> Option<Picture> {
+    /// I file sono cambiati a mano: le immagini si rileggono.
+    pub fn forget_pictures(&self) {
+        self.pictures.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        self.colors.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        self.walls.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    }
+
+    /// Immagine dell'utente, senza bordi vuoti. Si legge una volta: leggerla e prepararla a ogni disegno
+    /// era quasi tutto il tempo di un tasto.
+    pub(crate) fn picture(&self, name: &str) -> Option<Arc<Picture>> {
+        if let Some(picture) = self.pictures.lock().ok()?.get(name) {
+            return Some(picture.clone());
+        }
+        // una che manca non si segna: potrebbe arrivare
+        let picture = Arc::new(self.read_picture(name)?);
+        let mut pictures = self.pictures.lock().ok()?;
+        if pictures.values().map(|p| p.weight()).sum::<usize>() + picture.weight() > PICTURES_KEPT {
+            pictures.clear();
+        }
+        pictures.insert(name.to_string(), picture.clone());
+        Some(picture)
+    }
+
+    fn read_picture(&self, name: &str) -> Option<Picture> {
         let bytes = import::read(&self.images_dir, name)?;
-        let relative = Path::new(name);
-        let uri = |mime: &str, bytes: &[u8]| {
-            format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes))
-        };
-        match relative.extension()?.to_str()?.to_ascii_lowercase().as_str() {
+        match Path::new(name).extension()?.to_str()?.to_ascii_lowercase().as_str() {
             "png" | "jpg" | "jpeg" => {
                 let trimmed = import::trim(image::load_from_memory(&bytes).ok()?.into_rgba8())?;
-                let mut png = Cursor::new(Vec::new());
-                trimmed.write_to(&mut png, image::ImageFormat::Png).ok()?;
-                Some(Picture { tile: import::is_tile(&trimmed), uri: uri("image/png", png.get_ref()), raster: Some(trimmed) })
+                let tile = import::is_tile(&trimmed);
+                Some(Picture::new(Content::Raster(trimmed), tile))
             }
-            "svg" => Some(Picture { uri: uri("image/svg+xml", &bytes), raster: None, tile: false }),
+            "svg" => {
+                let data = base64::engine::general_purpose::STANDARD.encode(&bytes);
+                Some(Picture::new(Content::Svg(format!("data:image/svg+xml;base64,{data}")), false))
+            },
             _ => None,
         }
     }
@@ -693,15 +785,41 @@ fn place(picture: &Picture, key: &Key, position: TitlePosition, pixels: f32) -> 
 /// esatta che occuperanno: lasciato a sé il disegno ne salta quasi tutti e un logo viene sgranato.
 pub(crate) fn image_tag(picture: &Picture, rect: (f32, f32, f32, f32), pixels: f32, cover: bool) -> String {
     let (x, y, w, h) = rect;
-    let Some(raster) = &picture.raster else {
-        let fit = if cover { "slice" } else { "meet" };
-        let uri = &picture.uri;
-        return format!(r##"<image href="{uri}" x="{x}" y="{y}" width="{w}" height="{h}" preserveAspectRatio="xMidYMid {fit}"/>"##);
+    let raster = match &picture.content {
+        Content::Raster(raster) => raster,
+        Content::Svg(uri) => {
+            let fit = if cover { "slice" } else { "meet" };
+            return format!(r##"<image href="{uri}" x="{x}" y="{y}" width="{w}" height="{h}" preserveAspectRatio="xMidYMid {fit}"/>"##);
+        }
     };
     // il riquadro in punti interi
     let (left, top) = ((x * pixels).round(), (y * pixels).round());
     let width = (((x + w) * pixels).round() - left).max(1.0);
     let height = (((y + h) * pixels).round() - top).max(1.0);
+    let key = (width as u32, height as u32, cover);
+    let mut placed = picture.placed.lock().unwrap_or_else(|e| e.into_inner());
+    let known = placed.get(&key).cloned();
+    let Some(small) = known.or_else(|| reduced(raster, width, height, cover).map(Arc::new)) else { return String::new() };
+    // trascinando il cursore della grandezza le misure sono tante: contano le ultime
+    if placed.len() >= 8 && !placed.contains_key(&key) {
+        placed.clear();
+    }
+    placed.insert(key, small.clone());
+    drop(placed);
+    let left = left + ((width - small.size.0 as f32) / 2.0).floor();
+    let top = top + ((height - small.size.1 as f32) / 2.0).floor();
+    format!(
+        r##"<image href="{}" x="{}" y="{}" width="{}" height="{}" preserveAspectRatio="none"/>"##,
+        small.uri,
+        left / pixels,
+        top / pixels,
+        small.size.0 as f32 / pixels,
+        small.size.1 as f32 / pixels,
+    )
+}
+
+/// Ridotta per un riquadro di `width`×`height` punti: `cover` lo riempie e ritaglia.
+fn reduced(raster: &image::RgbaImage, width: f32, height: f32, cover: bool) -> Option<Placed> {
     let (across, down) = (width / raster.width() as f32, height / raster.height() as f32);
     let ratio = if cover { across.max(down) } else { across.min(down) };
     let size = |side: u32| (side as f32 * ratio).round().max(1.0) as u32;
@@ -710,20 +828,12 @@ pub(crate) fn image_tag(picture: &Picture, rect: (f32, f32, f32, f32), pixels: f
         let (w, h) = ((width as u32).min(small.width()), (height as u32).min(small.height()));
         small = image::imageops::crop_imm(&small, (small.width() - w) / 2, (small.height() - h) / 2, w, h).to_image();
     }
-    let left = left + ((width - small.width() as f32) / 2.0).floor();
-    let top = top + ((height - small.height() as f32) / 2.0).floor();
-    let mut png = Cursor::new(Vec::new());
-    if small.write_to(&mut png, image::ImageFormat::Png).is_err() {
-        return String::new();
-    }
-    format!(
-        r##"<image href="data:image/png;base64,{}" x="{}" y="{}" width="{}" height="{}" preserveAspectRatio="none"/>"##,
-        base64::engine::general_purpose::STANDARD.encode(png.get_ref()),
-        left / pixels,
-        top / pixels,
-        small.width() as f32 / pixels,
-        small.height() as f32 / pixels,
-    )
+    Some(Placed { size: small.dimensions(), uri: png_uri(&small)? })
+}
+
+/// Le misure in punti dello sfondo intero, con display di lato `size`.
+fn wall_size(size: u32) -> (u32, u32) {
+    (((3.0 + 2.0 * WALL_GAP.0) * size as f32).ceil() as u32, ((2.0 + WALL_GAP.1) * size as f32).ceil() as u32)
 }
 
 /// Ridimensiona tenendo conto della trasparenza: i punti invisibili non devono sporcare i bordi.
@@ -1168,6 +1278,49 @@ pub(crate) fn hex(c: [u8; 3]) -> String {
 mod tests {
     use super::*;
     use std::fs;
+
+    #[test]
+    fn a_picture_is_read_once_and_forgotten_on_request() {
+        let dir = std::env::temp_dir().join(format!("opendocky-test-memoria-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        image::RgbaImage::from_pixel(200, 100, image::Rgba([200, 30, 30, 255])).save(dir.join("a.png")).unwrap();
+        let r = Renderer::new(&dir);
+        let key = Key { image: Some("a.png".into()), image_fit: ImageFit::Fill, title_position: TitlePosition::Hidden, ..Default::default() };
+        let draw = || r.key(Some(&key), &Overlay::default(), 64);
+        let first = draw();
+        assert!(first.get_pixel(32, 32)[0] > 150);
+        std::fs::remove_file(dir.join("a.png")).unwrap();
+        assert_eq!(draw(), first, "la seconda volta non serve il file");
+        r.forget_pictures();
+        assert!(draw().get_pixel(32, 32)[0] < 100, "dimenticata, senza file non c'è più");
+        // una che manca non resta segnata come mancante
+        image::RgbaImage::from_pixel(200, 100, image::Rgba([200, 30, 30, 255])).save(dir.join("a.png")).unwrap();
+        assert_eq!(draw(), first);
+        // quella piccola tiene le proporzioni
+        let small = r.picture("a.png").unwrap().thumbnail().split_once(',').map(|(_, data)| base64::engine::general_purpose::STANDARD.decode(data).unwrap()).unwrap();
+        assert_eq!(image::load_from_memory(&small).unwrap().into_rgba8().dimensions(), (72, 36));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Trascinando il selettore del colore passano centinaia di tinte, e ogni sfondo intero pesa più di
+    /// mezzo mega.
+    #[test]
+    fn walls_never_fill_the_memory() {
+        let dir = std::env::temp_dir().join(format!("opendocky-test-sfondi-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let r = Renderer::new(&dir);
+        for shade in 0..50 {
+            let wall = format!("color:#0000{shade:02X}");
+            assert_eq!(r.key(None, &Overlay { wall: Some((wall, 0)), ..Default::default() }, 64).get_pixel(5, 5).0, [0, 0, shade]);
+        }
+        assert_eq!(r.walls.lock().unwrap().len(), 0);
+        image::RgbaImage::new(30, 20).save(dir.join("a.png")).unwrap();
+        for size in 16..60 {
+            r.key(None, &Overlay { wall: Some(("a.png".into(), 0)), ..Default::default() }, size);
+        }
+        assert!((1..=WALLS_KEPT).contains(&r.walls.lock().unwrap().len()));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn un_logo_grande_rimpicciolito_non_viene_sgranato() {

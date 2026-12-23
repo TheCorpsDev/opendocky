@@ -50,6 +50,8 @@ struct Snapshot {
 struct Shared {
     snapshot: Arc<Mutex<Snapshot>>,
     stop: Arc<AtomicBool>,
+    /// La finestra si vede: non è chiusa né ridotta a icona.
+    visible: Arc<AtomicBool>,
     engine: Mutex<Option<JoinHandle<()>>>,
     commands: Sender<Command>,
     images_dir: PathBuf,
@@ -121,8 +123,9 @@ fn icon_list() -> Vec<(&'static str, &'static str)> {
     icons::NAMES.iter().chain(opendocky_core::devices::NAMES).filter_map(|name| Some((*name, icons::markup(name)?))).collect()
 }
 
-/// Riceve i byte di un'immagine e restituisce il nome con cui è stata salvata.
-#[tauri::command]
+/// Riceve i byte di un'immagine e restituisce il nome con cui è stata salvata. `async`: una foto grande
+/// richiede qualche istante, e intanto la finestra non si deve fermare.
+#[tauri::command(async)]
 fn import_image(shared: tauri::State<Shared>, request: tauri::ipc::Request) -> Result<String, String> {
     match request.body() {
         tauri::ipc::InvokeBody::Raw(bytes) => import::import(&shared.images_dir, bytes),
@@ -131,7 +134,7 @@ fn import_image(shared: tauri::State<Shared>, request: tauri::ipc::Request) -> R
 }
 
 /// Come `import_image`, per lo sfondo unico: l'immagine resta intera.
-#[tauri::command]
+#[tauri::command(async)]
 fn import_wall(shared: tauri::State<Shared>, request: tauri::ipc::Request) -> Result<String, String> {
     match request.body() {
         tauri::ipc::InvokeBody::Raw(bytes) => import::wall(&shared.images_dir, bytes),
@@ -145,7 +148,7 @@ struct AppEntry {
     name: String,
 }
 
-// Le tre che seguono leggono dal sistema: `async` le tiene fuori dal thread della finestra.
+// Queste leggono dal sistema: `async` le tiene fuori dal thread della finestra.
 
 /// Le app installate, come nel menu Start.
 #[tauri::command(async)]
@@ -161,7 +164,7 @@ fn app_icon(path: String) -> Result<String, String> {
 }
 
 /// Un'immagine dei tasti così com'è nel file, per prenderne un colore esatto.
-#[tauri::command]
+#[tauri::command(async)]
 fn image_bytes(shared: tauri::State<Shared>, name: String) -> Result<tauri::ipc::Response, String> {
     import::read(&shared.images_dir, &name).map(tauri::ipc::Response::new).ok_or_else(|| tr("immagine non trovata", "picture not found").into())
 }
@@ -232,6 +235,7 @@ fn start_engine(
     commands: Receiver<Command>,
     snapshot: Arc<Mutex<Snapshot>>,
     stop: Arc<AtomicBool>,
+    visible: Arc<AtomicBool>,
 ) -> JoinHandle<()> {
     std::thread::spawn(move || {
         let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -239,7 +243,7 @@ fn start_engine(
             .enable_all()
             .build()
             .expect("runtime del motore");
-        let result = runtime.block_on(opendocky_engine::run(options, commands, &stop, |event| {
+        let result = runtime.block_on(opendocky_engine::run(options, commands, &stop, &visible, |event| {
             publish(&app, &snapshot, event)
         }));
         if let Err(message) = result {
@@ -425,6 +429,19 @@ fn show_window(app: &AppHandle) {
         let _ = window.show();
         let _ = window.unminimize();
         let _ = window.set_focus();
+        set_visible(app, true);
+    }
+}
+
+/// Avviata senza mostrare la finestra: c'è l'icona vicino all'orologio.
+fn minimised() -> bool {
+    std::env::args().any(|a| a == "--ridotto")
+}
+
+/// Dice al motore se la finestra si vede. Le prove che girano a finestra chiusa la guardano lo stesso.
+fn set_visible(app: &AppHandle, visible: bool) {
+    if let Some(shared) = app.try_state::<Shared>() {
+        shared.visible.store(visible || (trial() && minimised()), Ordering::Relaxed);
     }
 }
 
@@ -486,24 +503,32 @@ fn main() {
             let options = options();
             let images_dir = Store::new(&options.data_dir).images_dir();
             let (commands, received) = channel();
-            let engine = start_engine(app.handle().clone(), options, received, snapshot.clone(), stop.clone());
-            app.manage(Shared { snapshot, stop, engine: Mutex::new(Some(engine)), commands, images_dir });
+            let visible = Arc::new(AtomicBool::new(trial() && minimised()));
+            let engine = start_engine(app.handle().clone(), options, received, snapshot.clone(), stop.clone(), visible.clone());
+            app.manage(Shared { snapshot, stop, visible, engine: Mutex::new(Some(engine)), commands, images_dir });
             // se il programma è stato spostato, l'avvio con Windows deve puntare qui
             if let (Some(old), Ok(line)) = (opendocky_actions::startup_command(startup_key()), startup_line()) {
                 if old != line {
                     let _ = opendocky_actions::set_startup_command(startup_key(), Some(&line));
                 }
             }
-            if !std::env::args().any(|a| a == "--ridotto") {
+            if !minimised() {
                 show_window(app.handle());
             }
             Ok(())
         })
-        .on_window_event(|window, event| {
-            if let WindowEvent::CloseRequested { api, .. } = event {
+        .on_window_event(|window, event| match event {
+            WindowEvent::CloseRequested { api, .. } => {
                 api.prevent_close();
                 let _ = window.hide();
+                set_visible(window.app_handle(), false);
             }
+            // anche ridurla a icona e ripristinarla passano da qui
+            WindowEvent::Resized(_) | WindowEvent::Focused(_) => {
+                let seen = window.is_visible().unwrap_or(true) && !window.is_minimized().unwrap_or(false);
+                set_visible(window.app_handle(), seen);
+            }
+            _ => {}
         })
         .invoke_handler(tauri::generate_handler![snapshot, command, icon_list, output_list, seal_secret, orbital_check, tapo_search, claude_status, claude_guide, import_image, image_bytes, app_list, app_icon, app_image, spotify_look, autostart, set_autostart, export_profiles, import_profiles, export_secrets, bundle_locked, preview_profiles, import_wall, update::update_check, update::update_install, update::update_page])
         .build(tauri::generate_context!())

@@ -74,7 +74,7 @@ async fn run() -> Result<(), String> {
     let options = Options { data_dir, own_exe: OWN_EXE.into(), use_device: true };
     // il programma senza finestra non riceve comandi: il canale resta vuoto
     let (_, commands) = std::sync::mpsc::channel();
-    opendocky_engine::run(options, commands, &stop, |event| {
+    opendocky_engine::run(options, commands, &stop, &AtomicBool::new(false), |event| {
         if let Event::Log { text, .. } = event {
             println!("{text}");
         }

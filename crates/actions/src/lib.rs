@@ -309,8 +309,8 @@ mod system {
     pub fn audio(_request: &Audio) -> Result<Option<Level>, String> {
         Err("si può solo su Windows".into())
     }
-    pub fn peek(_knob: usize, _apps: Option<&[AppRef]>) -> Result<Level, String> {
-        Err("si può solo su Windows".into())
+    pub fn peek(_ask: &[(usize, Option<Vec<AppRef>>)]) -> Vec<Level> {
+        Vec::new()
     }
 }
 
@@ -573,8 +573,7 @@ impl Default for Runner {
                     }
                     Job::Output => Ok(Some(Report::Output(current_output()))),
                     Job::Dials(mut levels, ask) => {
-                        // una lettura che fallisce si ripete tra poco: inutile segnalarla
-                        levels.extend(ask.iter().filter_map(|(knob, apps)| system::peek(*knob, apps.as_deref()).ok()));
+                        levels.extend(system::peek(&ask));
                         Ok(Some(Report::Dials(levels)))
                     }
                 };
