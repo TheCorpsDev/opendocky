@@ -318,6 +318,9 @@ fn export_profiles(shared: tauri::State<Shared>, path: PathBuf, ids: Vec<String>
 }
 
 fn read_bundle(path: &PathBuf) -> Result<String, String> {
+    if std::fs::metadata(path).is_ok_and(|file| file.len() > bundle::MAX_FILE as u64) {
+        return Err(tr("il file è troppo grande", "the file is too large").into());
+    }
     std::fs::read_to_string(path).map_err(|e| tf!("non riesco a leggere il file: {e}", "Could not read the file: {e}"))
 }
 

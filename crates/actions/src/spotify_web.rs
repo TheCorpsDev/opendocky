@@ -45,6 +45,7 @@ fn get(address: &str) -> Result<Vec<u8>, String> {
     let send = || -> windows::core::Result<_> {
         let filter = HttpBaseProtocolFilter::new()?;
         filter.SetAllowAutoRedirect(false)?;
+        filter.SetAllowUI(false)?;
         let client = HttpClient::Create(&filter)?;
         let message = HttpRequestMessage::Create(&HttpMethod::Get()?, &Uri::CreateUri(&HSTRING::from(address))?)?;
         client.SendRequestAsync(&message)

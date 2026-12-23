@@ -4,6 +4,15 @@
 /// Prefisso con cui Windows apre una voce dell'elenco a partire dal suo identificativo.
 pub const PREFIX: &str = "shell:AppsFolder\\";
 
+/// Se il percorso si può guardare senza che nessuno abbia premuto niente: una voce dell'elenco delle app
+/// o un file su un'unità di questo computer. Un percorso di rete (`\\\\server\\…`) no: solo per leggerne
+/// l'icona Windows si collegherebbe a quel server con il nome e la password (cifrata) dell'utente, e il
+/// percorso può arrivare da un profilo importato.
+pub fn is_local(path: &str) -> bool {
+    let drive = matches!(path.as_bytes(), [letter, b':', b'\\' | b'/', ..] if letter.is_ascii_alphabetic());
+    drive || path.starts_with(PREFIX)
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct App {
     /// Identificativo di Windows: va dopo `PREFIX`.
@@ -56,6 +65,16 @@ pub fn icon(_path: &str, _size: u32) -> Result<image::RgbaImage, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn network_paths_are_not_local() {
+        for path in [r"C:\Programmi\a.exe", "d:/giochi/a.lnk", r"shell:AppsFolder\Spotify!Spotify"] {
+            assert!(is_local(path), "{path}");
+        }
+        for path in [r"\\server\cartella\a.lnk", "//server/cartella/a.exe", r"\\?\UNC\server\a.lnk", r"\\.\pipe\x", "file://server/a.lnk", r"shell:\\server\a", "a.exe", ":\\a", ""] {
+            assert!(!is_local(path), "{path}");
+        }
+    }
 
     #[test]
     fn scarta_il_superfluo_e_ordina() {

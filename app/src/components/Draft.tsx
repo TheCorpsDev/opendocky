@@ -12,10 +12,12 @@ interface Props {
   label?: string;
   /** Lasciato vuoto, torna al valore di prima. */
   required?: boolean;
+  /** Si salva solo a cosa finita, uscendo dal campo o con Invio: un indirizzo a metà non va contattato. */
+  whole?: boolean;
 }
 
-/** Campo di testo che si salva da solo mentre si scrive, dopo una breve pausa. */
-export function Draft({ value, onCommit, multiline, maxLength, placeholder, label, required }: Props) {
+/** Campo di testo che si salva da solo mentre si scrive, dopo una breve pausa (o alla fine, con `whole`). */
+export function Draft({ value, onCommit, multiline, maxLength, placeholder, label, required, whole }: Props) {
   const [text, setText] = useState(value);
   const focused = useRef(false);
   const pending = useRef<{ timer: number; value: string } | null>(null);
@@ -44,7 +46,10 @@ export function Draft({ value, onCommit, multiline, maxLength, placeholder, labe
       const next = e.target.value;
       setText(next);
       if (pending.current) window.clearTimeout(pending.current.timer);
-      pending.current = { value: next, timer: window.setTimeout(flush, PAUSE) };
+      pending.current = { value: next, timer: whole ? 0 : window.setTimeout(flush, PAUSE) };
+    },
+    onKeyDown: (e: { key: string }) => {
+      if (whole && e.key === "Enter") flush();
     },
     onFocus: () => {
       focused.current = true;
