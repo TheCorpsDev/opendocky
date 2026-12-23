@@ -352,7 +352,7 @@ function Settings({ action, screen, onChange, onAssign, bare, folders, app, only
     case "server_status":
       return (
         <>
-          <Draft value={action.url} placeholder={t("https://example.com")} onCommit={(url) => onChange({ ...action, url })} />
+          <Draft whole value={action.url} placeholder={t("https://example.com")} onCommit={(url) => onChange({ ...action, url })} />
           <Password
             saved={!!action.auth}
             onSave={(auth) => onChange({ ...action, auth })}
