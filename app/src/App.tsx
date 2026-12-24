@@ -151,9 +151,9 @@ export function App() {
     return () => window.removeEventListener("contextmenu", menu);
   }, []);
 
-  // cambiando pagina, cartella o profilo il menu si chiude
+  // cambiando pagina, cartella o profilo il menu si chiude, prima di far vedere quello che c'è lì
   const where = screen ? `${screen.profile}/${screen.page}/${screen.folder_ids.join("/")}` : "";
-  useEffect(() => setOpen(false), [where]);
+  useLayoutEffect(() => setOpen(false), [where]);
 
   // cliccando fuori si chiudono tendine e menu
   useEffect(() => {

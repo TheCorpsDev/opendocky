@@ -16,6 +16,21 @@ const LABELS: Record<Slot, Msg> = { rotate: "Rotate", tap: "Tap", double: "Doubl
 const GESTURE_ICONS: Record<Slot, string> = { rotate: "rotate", tap: "press", double: "double", hold: "hold" };
 const WIDTH = 340;
 
+/** Cosa fa un gesto: arriva sfumando quando cambia, non aprendo il menu. */
+function Words({ words }: { words: string }) {
+  const last = useRef(words);
+  const changed = useRef(false);
+  if (last.current !== words) {
+    last.current = words;
+    changed.current = true;
+  }
+  return (
+    <span key={words} className={`gv${words ? "" : " empty"}${changed.current ? " changed" : ""}`}>
+      {words || t("Nothing")}
+    </span>
+  );
+}
+
 interface Props {
   screen: Screen;
   target: Target;
@@ -177,9 +192,7 @@ export function Popover({ screen, target, lit, onLit, tab, onTab, icons, onClose
                         </span>
                         <span className="text">
                           <span className="gn">{target.kind === "knob" && slot === "tap" ? t("Press") : t(LABELS[slot])}</span>
-                          <span key={words} className={`gv${words ? "" : " empty"}`}>
-                            {words || t("Nothing")}
-                          </span>
+                          <Words words={words} />
                         </span>
                       </button>
                       {words && (

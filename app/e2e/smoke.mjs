@@ -287,6 +287,23 @@ try {
     await sleep(400);
     step("due manopole si scambiano trascinando il centro");
 
+    // con «Modifica» accesa girarla ne apre il menu: ogni scatto deve valere per lei, anche se il dispositivo si sposta
+    for (const [index, type] of [[1, "brightness"], [2, "none"]]) await command({ type: "edit", at: now.location, target: { kind: "knob", index }, change: { field: "rotate", value: { type } } });
+    await command({ type: "brightness", value: 40 });
+    await see("la manopola della luminosità", (s) => s.brightness === 40 && s.knobs[1].rotate.type === "brightness" && s.knobs[2].rotate.type === "none");
+    const small1 = await centre("[data-control='knob:1']");
+    const notch = async () => (await call("Input.dispatchMouseEvent", { type: "mouseWheel", x: small1.x, y: small1.y, deltaX: 0, deltaY: -100 }), await sleep(110));
+    const each = (await screen()).knobs[1].step ?? 2;
+    await dragging("mouseMoved", small1.x, small1.y);
+    for (let i = 0; i < 5; i++) await notch();
+    await until("il menu della manopola", () => run("!!document.querySelector('.pop')"));
+    await sleep(400);
+    for (let i = 0; i < 3; i++) await notch();
+    await see("otto scatti di luminosità", (s) => s.brightness === 40 + 8 * each);
+    await click(".pop .editor-head .btn.ico");
+    await sleep(400);
+    step("girando una manopola nessuno scatto va perso o su un'altra");
+
     // con menu e colonna aperti, lasciando il tasto il dispositivo cresce: il tasto deve arrivare al suo posto, non scattarci
     const narrow = await run("!!document.querySelector('.side-handle')");
     if (narrow) await click(".side-handle");
