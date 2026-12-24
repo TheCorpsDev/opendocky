@@ -49,7 +49,7 @@ export const it = {
   "of this profile": "di questo profilo",
   "Go to page {0}": "Vai alla pagina {0}",
   "Profile: {0}": "Profilo: {0}",
-  "Reads a file on GitHub, without sending anything of yours. It installs only when you say so.": "Legge un file su GitHub, senza inviare niente di tuo. Si installa solo quando lo dici tu.",
+  "Every hour it reads a file on GitHub, without sending anything of yours, and a Windows notification tells you when there is one. It installs only when you say so.": "Ogni ora legge un file su GitHub, senza inviare niente di tuo, e una notifica di Windows ti avvisa quando c'è. Si installa solo quando lo dici tu.",
   "Check for new versions on its own": "Controlla da solo se c'è una versione nuova",
   "You have {0}. The check reads a file on GitHub, without sending anything of yours.": "Hai la {0}. Il controllo legge un file su GitHub, senza inviare niente di tuo.",
   "I have not checked yet": "Non ho ancora controllato",

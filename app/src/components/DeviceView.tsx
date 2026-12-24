@@ -24,6 +24,9 @@ interface Props {
   /** Il disegno del dispositivo, solo da guardare. */
   preview: ReactNode;
   updates: UpdateState;
+  /** L'argomento aperto. */
+  at: string;
+  onAt: (at: string) => void;
 }
 
 const GROUPS: [Msg, [string, Msg, string][]][] = [
@@ -46,9 +49,8 @@ const LEDE: Record<string, Msg> = {
 };
 
 /** La vista «Dispositivo»: a sinistra il menu a gruppi, a destra un argomento alla volta. */
-export function DeviceView({ screen, preview, updates, onTour }: Props) {
+export function DeviceView({ screen, preview, updates, onTour, at, onAt }: Props) {
   const icons = useContext(Icons);
-  const [at, setAt] = useState("display");
   const [error, setError] = useState("");
   const [autostart, setAutostart] = useState<boolean | null>(null);
   const [version, setVersion] = useState("");
@@ -69,7 +71,7 @@ export function DeviceView({ screen, preview, updates, onTour }: Props) {
             </li>,
             ...items.map(([id, label, icon]) => (
               <li key={id} className={at === id ? "on" : ""}>
-                <button type="button" className="pick" onClick={() => setAt(id)}>
+                <button type="button" className="pick" onClick={() => onAt(id)}>
                   <span className="pi">
                     <svg viewBox="0 0 24 24" aria-hidden="true" dangerouslySetInnerHTML={{ __html: icons.get(icon) ?? "" }} />
                   </span>
@@ -239,7 +241,7 @@ function UpdateCard({ updates, automatic, version }: { updates: UpdateState; aut
   const current = found?.current ?? version;
   const when = checked ? t(", checked at {0}", checked.slice(0, 5)) : "";
   const checkNow = (
-    <button type="button" className="btn" disabled={busy !== null} onClick={() => check(true)}>
+    <button type="button" className="btn" disabled={busy !== null} onClick={check}>
       <Icon name="refresh" />
       {busy === "check" ? t("Checking") : t("Check now")}
     </button>
@@ -292,7 +294,7 @@ function UpdateCard({ updates, automatic, version }: { updates: UpdateState; aut
       <Group>
         <SwitchRow
           title={t("Check for new versions on its own")}
-          desc={t("Reads a file on GitHub, without sending anything of yours. It installs only when you say so.")}
+          desc={t("Every hour it reads a file on GitHub, without sending anything of yours, and a Windows notification tells you when there is one. It installs only when you say so.")}
           checked={automatic}
           onChange={(on) => send({ type: "set_check_updates", on })}
         />

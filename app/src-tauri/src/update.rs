@@ -5,7 +5,7 @@
 use opendocky_core::lang::tr;
 use opendocky_core::tf;
 use serde::Serialize;
-use tauri::AppHandle;
+use tauri::{AppHandle, Emitter};
 use tauri_plugin_updater::{Error, Update, UpdaterExt};
 
 const RELEASES: &str = "https://github.com/TheCorpsDev/opendocky/releases";
@@ -48,6 +48,19 @@ pub async fn update_check(app: AppHandle) -> Result<Found, String> {
         Err(error) => return Err(tf!("Non riesco a controllare: {error}", "Could not check: {error}")),
     };
     Ok(Found { current: app.package_info().version.to_string(), available: found.map(|u| u.version), installable: installed() })
+}
+
+/// Dice con una notifica di Windows che c'è una versione nuova. Premendola si apre la pagina degli
+/// aggiornamenti.
+#[tauri::command(async)]
+pub fn update_notify(app: AppHandle, version: String) -> Result<(), String> {
+    let id = app.config().identifier.clone();
+    let title = tf!("OpenDocky {version} è disponibile", "OpenDocky {version} is available");
+    let text = tr("Premi per vedere l'aggiornamento: si installa solo quando lo dici tu.", "Click to see the update: it installs only when you say so.");
+    opendocky_actions::notify(&id, "update", &title, text, move || {
+        crate::show_window(&app);
+        let _ = app.emit("show-updates", ());
+    })
 }
 
 /// Scarica, controlla la firma e avvia l'installer, che chiude l'app e la riavvia aggiornata.

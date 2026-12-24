@@ -58,6 +58,10 @@ pub fn next_output(_outputs: &[String]) -> Result<String, String> {
     Err("si può solo su Windows".into())
 }
 #[cfg(windows)]
+mod notice;
+#[cfg(windows)]
+pub use notice::show as notify;
+#[cfg(windows)]
 mod sound;
 #[cfg(windows)]
 mod clipboard;

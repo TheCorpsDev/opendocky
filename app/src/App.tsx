@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { pictureName, putImage, send } from "./commands";
 import { Brightness } from "./components/Brightness";
@@ -69,6 +70,19 @@ export function App() {
   const tilt = useTilt();
   const [view, setView] = useState<"configure" | "device" | "plugins">("configure");
   const updates = useUpdate(screen?.check_updates ?? false);
+  const [topic, setTopic] = useState("display");
+  // la vista Dispositivo si riapre dall'inizio, tranne quando ci si va per gli aggiornamenti
+  useEffect(() => {
+    if (view !== "device") setTopic("display");
+  }, [view]);
+  const showUpdates = useCallback(() => {
+    setTopic("updates");
+    setView("device");
+  }, []);
+  useEffect(() => {
+    const unlisten = listen("show-updates", showUpdates);
+    return () => void unlisten.then((stop) => stop());
+  }, [showUpdates]);
   const [searching, setSearching] = useState(false);
   const pageDrag = useDrag({
     mode: "grid",
@@ -259,7 +273,7 @@ export function App() {
           {status.message}
         </div>
         {updates.found?.available && (
-          <button type="button" className="btn primary" onClick={() => setView("device")}>
+          <button type="button" className="btn primary" onClick={showUpdates}>
             {t("Version {0} is out", updates.found.available)}
           </button>
         )}
@@ -569,6 +583,8 @@ export function App() {
           }}
           screen={screen}
           updates={updates}
+          at={topic}
+          onAt={setTopic}
           status={status}
           icons={new Map(icons)}
           preview={<Device screen={emptyBoard(screen)} motion={motion} selected={null} onSelect={() => {}} onPick={() => {}} onRun={() => {}} onTurn={() => {}} level={null} dials={[null, null, null]} onDropImage={() => {}} onSwap={() => {}} />}
