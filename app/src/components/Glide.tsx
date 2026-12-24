@@ -8,9 +8,9 @@ import { calm } from "../motion";
 
 const EASE = "cubic-bezier(0.2, 0.8, 0.2, 1)";
 const SIDE_MS = 280;
-const MENU_MS = 220;
-/** Il menu aspetta un attimo: un doppio clic sul tasto non deve trovarlo già spostato. */
-const MENU_WAIT_MS = 300;
+/** Come `menu-in` in `layout.css`: il menu entra mentre il dispositivo gli fa posto. Parte più
+ * dolce: il dispositivo fa tanta strada, e di colpo sembrerebbe uno scatto. */
+const MENU: KeyframeAnimationOptions = { duration: 260, easing: "cubic-bezier(0.32, 0.72, 0, 1)" };
 
 interface Props {
   /** La colonna delle azioni è aperta. */
@@ -56,12 +56,10 @@ export class Glide extends Component<Props> {
     return { places: MOVING.map((selector) => seen(find(selector))), aside: find(".app > aside")?.getBoundingClientRect().left };
   }
 
-  componentDidUpdate({ side, menu }: Props, _: unknown, before: ReturnType<Glide["getSnapshotBeforeUpdate"]>) {
+  componentDidUpdate({ side }: Props, _: unknown, before: ReturnType<Glide["getSnapshotBeforeUpdate"]>) {
     if (!before) return;
     const moved = side !== this.props.side;
-    const timing: KeyframeAnimationOptions = moved
-      ? { duration: SIDE_MS, easing: EASE }
-      : { duration: MENU_MS, easing: EASE, delay: menu ? 0 : MENU_WAIT_MS, fill: "backwards" };
+    const timing = moved ? { duration: SIDE_MS, easing: EASE } : MENU;
     for (const [i, selector] of MOVING.entries()) {
       const node = find(selector);
       const old = before.places[i];

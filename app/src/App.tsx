@@ -21,6 +21,7 @@ import { ProfilePanel } from "./components/ProfilePanel";
 import type { Change, Command, Gesture, Screen, Target } from "./types";
 import { entryOf, entryValue, fresh, SCROLL, type Entry, catalogue } from "./actions";
 import { useDrag } from "./useDrag";
+import { useSecondClick } from "./useSecondClick";
 import { useTilt } from "./useTilt";
 import { useEngine } from "./useEngine";
 import { Icon } from "./components/kit";
@@ -56,6 +57,10 @@ export function App() {
     setSelected(target);
     setOpen(true);
   };
+  /** Eseguire il controllo, come toccandolo sul dispositivo. */
+  const press = (target: Target) => send({ type: "press", target });
+  // prima degli altri ascoltatori della finestra: quel clic non deve chiudere il menu
+  const mayDouble = useSecondClick(press);
   const toggleSide = () => setSide((open) => !open);
   const [error, setError] = useState("");
   // la scelta segue il controllo spostato, ma solo insieme alla schermata nuova: prima la cornice
@@ -146,9 +151,9 @@ export function App() {
     return () => window.removeEventListener("contextmenu", menu);
   }, []);
 
-  // cambiando pagina, cartella o profilo il menu si chiude
+  // cambiando pagina, cartella o profilo il menu si chiude, prima di far vedere quello che c'è lì
   const where = screen ? `${screen.profile}/${screen.page}/${screen.folder_ids.join("/")}` : "";
-  useEffect(() => setOpen(false), [where]);
+  useLayoutEffect(() => setOpen(false), [where]);
 
   // cliccando fuori si chiudono tendine e menu
   useEffect(() => {
@@ -399,11 +404,15 @@ export function App() {
                   motion={motion}
                   selected={shown}
                   // con «Modifica» spenta un clic preme il controllo, come sul dispositivo
-                  onSelect={(target) => (editing ? pick(target) : send({ type: "press", target }))}
+                  onSelect={(target) => {
+                    if (!editing) return press(target);
+                    if (!open) mayDouble(target);
+                    pick(target);
+                  }}
                   // girando si sceglie il controllo, ma non lo si preme mai: ogni scatto sarebbe una pressione
                   onPick={(target) => editing && pick(target)}
                   // il doppio clic serve a «Modifica» accesa; spenta, i due clic hanno già premuto
-                  onRun={(target) => editing && send({ type: "press", target })}
+                  onRun={(target) => editing && press(target)}
                   // a display spenti il primo giro li riaccende soltanto
                   onTurn={(knob, points, degrees) => turnDial(knob, screen.dark ? 0 : points, degrees)}
                   level={level}
@@ -516,7 +525,6 @@ export function App() {
 
       {screen && at && shown && view === "configure" && (
         <Popover
-          key={`${where}/${shown.kind}/${shown.index}`}
           screen={screen}
           target={shown}
           lit={lit}

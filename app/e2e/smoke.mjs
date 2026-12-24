@@ -203,7 +203,7 @@ try {
     step("ci entra anche preso da un angolo, e la cartella resta ferma");
 
     // due trascinamenti di fila: il secondo parte subito, mentre il primo si sta ancora adagiando
-    const lay = { type: "page_goto", page: 0 };
+    const lay = { type: "page_goto", page: 1 };
     for (const [index, title] of [[3, "Primo"], [4, "Secondo"]]) {
       await command({ type: "edit", at: now.location, target: { kind: "key", index }, change: { field: "title", value: title } });
       await command({ type: "edit", at: now.location, target: { kind: "key", index }, change: { field: "action", value: { trigger: "tap", action: lay } } });
@@ -219,7 +219,8 @@ try {
     step("due trascinamenti uno dietro l'altro");
 
     // annullato con Esc e lasciato su sé stesso, con «Modifica» spenta il tasto non si deve premere
-    await command({ type: "edit", at: now.location, target: { kind: "key", index: 3 }, change: { field: "action", value: { trigger: "tap", action: { type: "page_goto", page: 1 } } } });
+    await command({ type: "edit", at: now.location, target: { kind: "key", index: 3 }, change: { field: "action", value: { trigger: "tap", action: { type: "page_goto", page: 2 } } } });
+    await see("il tasto che porta alla seconda pagina", (s) => s.keys[3].press.page === 2);
     await click(".path .btn.edit");
     await until("Modifica spenta", () => run("document.querySelector('.edit-flag') === null"));
     const spot = await centre("[data-control='key:3']");
@@ -234,6 +235,29 @@ try {
     await click(".path .btn.edit");
     await until("Modifica accesa", () => run("document.querySelector('.edit-flag') !== null"));
     step("annullare con Esc non preme il tasto");
+
+    // il menu si apre col clic, senza aspettare; il doppio clic vale anche se intanto il tasto si è spostato
+    const tap = async ({ x, y }) => (await dragging("mousePressed", x, y), await dragging("mouseReleased", x, y));
+    const fourth = await centre("[data-control='key:4']");
+    await tap(fourth);
+    await sleep(300);
+    assert.equal(await run("Number(getComputedStyle(document.querySelector('.pop')).opacity)"), 1, "il menu ci mette troppo ad aprirsi");
+    await run("(document.querySelector('.pop').dataset.same = '', 0)");
+    await tap(await centre("[data-control='key:3']"));
+    await until("il menu dell'altro tasto", () => run("document.querySelector('.pop h3').textContent === 'Tasto 4'"));
+    assert.ok(await run("'same' in document.querySelector('.pop').dataset"), "cambiando tasto il menu si chiude e si riapre");
+    await click(".pop .editor-head .btn.ico");
+    await sleep(400);
+    const third = await centre("[data-control='key:3']");
+    await tap(third);
+    await sleep(150);
+    assert.notEqual(await run(`document.elementFromPoint(${third.x}, ${third.y})?.closest("[data-control]")?.dataset.control ?? ""`), "key:3", "il tasto doveva essersi già spostato");
+    await tap(third);
+    await see("il doppio clic che esegue il tasto", (s) => s.page === 1);
+    await command({ type: "goto", profile: now.profile, page: 0, folders: [] });
+    await see("la prima pagina", (s) => s.page === 0);
+    await sleep(400);
+    step("il menu si apre subito e il doppio clic esegue il tasto");
 
     // una cartella si scambia con un tasto trascinando lei
     await (await carry("[data-control='key:5']", "[data-control='key:4']")).release();
@@ -263,6 +287,23 @@ try {
     await see("le manopole scambiate", (s) => s.knobs[0].title === "Piccola" && s.knobs[1].title === "Grande");
     await sleep(400);
     step("due manopole si scambiano trascinando il centro");
+
+    // con «Modifica» accesa girarla ne apre il menu: ogni scatto deve valere per lei, anche se il dispositivo si sposta
+    for (const [index, type] of [[1, "brightness"], [2, "none"]]) await command({ type: "edit", at: now.location, target: { kind: "knob", index }, change: { field: "rotate", value: { type } } });
+    await command({ type: "brightness", value: 40 });
+    await see("la manopola della luminosità", (s) => s.brightness === 40 && s.knobs[1].rotate.type === "brightness" && s.knobs[2].rotate.type === "none");
+    const small1 = await centre("[data-control='knob:1']");
+    const notch = async () => (await call("Input.dispatchMouseEvent", { type: "mouseWheel", x: small1.x, y: small1.y, deltaX: 0, deltaY: -100 }), await sleep(110));
+    const each = (await screen()).knobs[1].step ?? 2;
+    await dragging("mouseMoved", small1.x, small1.y);
+    for (let i = 0; i < 5; i++) await notch();
+    await until("il menu della manopola", () => run("!!document.querySelector('.pop')"));
+    await sleep(400);
+    for (let i = 0; i < 3; i++) await notch();
+    await see("otto scatti di luminosità", (s) => s.brightness === 40 + 8 * each);
+    await click(".pop .editor-head .btn.ico");
+    await sleep(400);
+    step("girando una manopola nessuno scatto va perso o su un'altra");
 
     // con menu e colonna aperti, lasciando il tasto il dispositivo cresce: il tasto deve arrivare al suo posto, non scattarci
     const narrow = await run("!!document.querySelector('.side-handle')");

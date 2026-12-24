@@ -16,6 +16,21 @@ const LABELS: Record<Slot, Msg> = { rotate: "Rotate", tap: "Tap", double: "Doubl
 const GESTURE_ICONS: Record<Slot, string> = { rotate: "rotate", tap: "press", double: "double", hold: "hold" };
 const WIDTH = 340;
 
+/** Cosa fa un gesto: arriva sfumando quando cambia, non aprendo il menu. */
+function Words({ words }: { words: string }) {
+  const last = useRef(words);
+  const changed = useRef(false);
+  if (last.current !== words) {
+    last.current = words;
+    changed.current = true;
+  }
+  return (
+    <span key={words} className={`gv${words ? "" : " empty"}${changed.current ? " changed" : ""}`}>
+      {words || t("Nothing")}
+    </span>
+  );
+}
+
 interface Props {
   screen: Screen;
   target: Target;
@@ -34,6 +49,8 @@ export function Popover({ screen, target, lit, onLit, tab, onTab, icons, onClose
   const box = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState({ left: -999, top: 0, side: "below", arrow: 0, room: 0 });
   const at = screen.location;
+  // cambiando controllo il menu resta aperto e cambia solo quello che c'è dentro
+  const which = `${at.profile}/${at.page}/${at.folder ?? ""}/${target.kind}/${target.index}`;
 
   // di fianco al dispositivo, che per fargli posto si sposta; con la finestra stretta, di fianco al controllo
   const measure = useCallback(() => {
@@ -74,7 +91,7 @@ export function Popover({ screen, target, lit, onLit, tab, onTab, icons, onClose
       watch.disconnect();
       window.removeEventListener("resize", measure);
     };
-  }, [measure]);
+  }, [measure, which]);
 
   const key = target.kind === "key" ? screen.keys[target.index] : undefined;
   const control = target.kind === "button" ? screen.buttons[target.index] : target.kind === "knob" ? screen.knobs[target.index] : undefined;
@@ -132,7 +149,7 @@ export function Popover({ screen, target, lit, onLit, tab, onTab, icons, onClose
   return (
     <div className={`pop ${place.side}`} style={{ left: place.left, top: place.top, width: WIDTH }} role="dialog" aria-label={name}>
       <i className="arrow" style={{ top: place.arrow }} />
-      <div className="inside" ref={box} style={place.room ? { maxHeight: place.room } : undefined}>
+      <div className="inside" key={which} ref={box} style={place.room ? { maxHeight: place.room } : undefined}>
         <div className="editor-head">
           {key ? <img src={key.image} alt="" /> : <RoundPreview control={control!} />}
           <div>
@@ -175,9 +192,7 @@ export function Popover({ screen, target, lit, onLit, tab, onTab, icons, onClose
                         </span>
                         <span className="text">
                           <span className="gn">{target.kind === "knob" && slot === "tap" ? t("Press") : t(LABELS[slot])}</span>
-                          <span key={words} className={`gv${words ? "" : " empty"}`}>
-                            {words || t("Nothing")}
-                          </span>
+                          <Words words={words} />
                         </span>
                       </button>
                       {words && (

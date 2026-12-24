@@ -51,11 +51,18 @@ const SWEEP = 270;
 /** Arco con lo stesso centro della ghiera e gli estremi agli angoli qui sopra. */
 const ARC = "M 21.72 78.28 A 40 40 0 1 1 78.28 78.28";
 
+/** Ferma la rotella per tanto, si è finito di girare. */
+const REST_MS = 250;
+/** Pixel entro i quali il mouse non si è mosso. */
+const STILL = 5;
+
 interface KnobProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   /** Trascinata di tanti gradi, in senso orario se positivi. */
   onDragged: (degrees: number) => void;
   /** Scatti di rotella o di freccia; frazioni con i touchpad. */
   onNotches: (notches: number) => void;
+  /** Finito di girarla. */
+  onTurned: () => void;
   /** Presa dal centro, quello si sposta per scambiarla con un'altra. */
   move: ReturnType<ReturnType<typeof useDrag>["item"]>;
   control: Control | undefined;
@@ -65,25 +72,58 @@ interface KnobProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 /** Una ghiera che si gira trascinandola in cerchio, con la rotella del mouse o con le frecce; presa
  * dal centro, si trascina quello su un'altra per scambiarle: la ghiera resta dov'è. */
-function Knob({ onDragged, onNotches, onDoubleClick, move, control, fit, className, style, children, ...button }: KnobProps) {
+function Knob({ onDragged, onNotches, onTurned, onDoubleClick, move, control, fit, className, style, children, ...button }: KnobProps) {
   const [dragging, setDragging] = useState(false);
   const element = useRef<HTMLButtonElement>(null);
   const drag = useRef<{ cx: number; cy: number; x: number; y: number; angle: number; rest: number; moved: boolean } | null>(null);
   const draggedAt = useRef(-Infinity);
-  const notches = useRef(onNotches);
-  notches.current = onNotches;
+  const latest = useRef({ onNotches, onTurned });
+  latest.current = { onNotches, onTurned };
 
   // React ascolta la rotella senza poterla fermare: per non far scorrere la pagina serve farlo a mano
   useEffect(() => {
     const knob = element.current;
     if (!knob) return;
-    const wheel = (e: WheelEvent) => {
+    /** Dov'era il mouse al primo scatto: finché resta lì si gira questa, anche se aprendo il menu il
+     * dispositivo si sposta e sotto il mouse c'è un'altra manopola, o il menu. */
+    let spot: { x: number; y: number } | null = null;
+    let rest = 0;
+    const still = (e: MouseEvent) => !!spot && Math.hypot(e.clientX - spot.x, e.clientY - spot.y) <= STILL;
+    const turn = (e: WheelEvent) => {
       e.preventDefault();
       // uno scatto di rotella vale 100
-      notches.current(-e.deltaY / 100);
+      latest.current.onNotches(-e.deltaY / 100);
+      window.clearTimeout(rest);
+      rest = window.setTimeout(() => latest.current.onTurned(), REST_MS);
+    };
+    const leave = () => {
+      spot = null;
+      window.removeEventListener("wheel", elsewhere, true);
+      window.removeEventListener("pointermove", moved, true);
+    };
+    const moved = (e: globalThis.PointerEvent) => {
+      if (!still(e)) leave();
+    };
+    const elsewhere = (e: WheelEvent) => {
+      if (!still(e)) return leave();
+      if (knob.contains(e.target as Node)) return;
+      e.stopImmediatePropagation();
+      turn(e);
+    };
+    const wheel = (e: WheelEvent) => {
+      if (!spot) {
+        spot = { x: e.clientX, y: e.clientY };
+        window.addEventListener("wheel", elsewhere, { capture: true, passive: false });
+        window.addEventListener("pointermove", moved, true);
+      }
+      turn(e);
     };
     knob.addEventListener("wheel", wheel, { passive: false });
-    return () => knob.removeEventListener("wheel", wheel);
+    return () => {
+      knob.removeEventListener("wheel", wheel);
+      window.clearTimeout(rest);
+      leave();
+    };
   }, []);
 
   // solo mentre si scambia: fermo, il centro non ha stili in più
@@ -95,9 +135,12 @@ function Knob({ onDragged, onNotches, onDoubleClick, move, control, fit, classNa
 
   const angle = (e: PointerEvent, cx: number, cy: number) => (Math.atan2(e.clientY - cy, e.clientX - cx) * 180) / Math.PI;
   const release = () => {
-    if (drag.current?.moved) draggedAt.current = performance.now();
+    const turned = drag.current?.moved;
     drag.current = null;
     setDragging(false);
+    if (!turned) return;
+    draggedAt.current = performance.now();
+    onTurned();
   };
 
   return (
@@ -155,6 +198,7 @@ function Knob({ onDragged, onNotches, onDoubleClick, move, control, fit, classNa
         if (!direction) return;
         e.preventDefault();
         onNotches(direction);
+        onTurned();
       }}
     >
       {children}
@@ -341,16 +385,15 @@ export function Device({ screen, motion, selected, onSelect, onPick, onRun, onTu
         const shown = dial && (level?.knob === i || (selected?.kind === "knob" && selected.index === i));
         // senza un valore da mostrare la ghiera gira libera
         const angle = dial ? SWEEP_START + (percent * SWEEP) / 100 : motion.rotation[i];
-        const turn = (points: number, degrees: number) => {
-          onPick({ kind: "knob", index: i });
-          onTurn(i, points, degrees);
-        };
+        const turn = (points: number, degrees: number) => onTurn(i, points, degrees);
         return (
           <Knob
             key={i}
             // trascinando, il pallino resta sotto il mouse; la rotella va di un passo alla volta
             onDragged={(degrees) => turn((degrees * 100) / SWEEP, degrees)}
             onNotches={(notches) => turn(notches * (screen.knobs[i]?.step ?? 2), notches * 15)}
+            // solo alla fine: sceglierla apre il menu, e il dispositivo si sposta sotto la mano
+            onTurned={() => onPick({ kind: "knob", index: i })}
             className={`ctl knob ${g.size} movable${pressed(`knob-${i}`)}${motion.turning.has(i) ? " turning" : ""}`}
             style={place(g)}
             move={knobs.item(i)}

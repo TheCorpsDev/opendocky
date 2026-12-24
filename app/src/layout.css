@@ -184,7 +184,26 @@
   border: 1px solid var(--line-2);
   border-radius: 14px;
   box-shadow: 0 18px 44px rgba(0, 0, 0, 0.65);
-  animation: pop-in 0.14s ease-out 0.3s backwards;
+  /* entra insieme al dispositivo che si sposta (`Glide.tsx`) */
+  animation: menu-in 0.26s cubic-bezier(0.32, 0.72, 0, 1), menu-show 0.12s ease-out;
+}
+.pop.left {
+  --from: -28px;
+}
+@keyframes menu-in {
+  from {
+    translate: var(--from, 28px) 0;
+  }
+}
+@keyframes menu-show {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pop {
+    animation: none;
+  }
 }
 .pop .inside {
   display: flex;
