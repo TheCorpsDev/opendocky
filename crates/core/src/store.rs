@@ -5,6 +5,7 @@
 //! <cartella dati>/profiles/<id>.json
 //! <cartella dati>/images/...
 //! <cartella dati>/backups/<id>-<millisecondi>.json   (ultime 10 per profilo)
+//! <cartella dati>/version.txt                        (l'ultima versione avviata)
 //! ```
 //!
 //! Le scritture passano da un file temporaneo, così un'interruzione non lascia file a metà.
@@ -77,6 +78,17 @@ impl Store {
     /// Nessun profilo salvato (primo avvio).
     pub fn is_empty(&self) -> bool {
         self.profile_files().is_empty()
+    }
+
+    /// Vero al primo avvio di questa versione su profili che c'erano già: l'app è appena stata
+    /// aggiornata. Va chiesto una volta sola, prima che il motore crei i profili di esempio.
+    pub fn just_updated(&self, version: &str) -> bool {
+        let path = self.dir.join("version.txt");
+        if fs::read_to_string(&path).is_ok_and(|last| last.trim() == version) {
+            return false;
+        }
+        // senza riuscire a scriverlo sembrerebbe aggiornata a ogni avvio
+        write_atomic(&path, version.as_bytes()).is_ok() && !self.is_empty()
     }
 
     pub fn load(&self) -> Result<Library, String> {
@@ -229,6 +241,21 @@ mod tests {
         for profile in &library.profiles {
             assert_eq!(loaded.profile(&profile.id), Some(profile));
         }
+        let _ = fs::remove_dir_all(&store.dir);
+    }
+
+    #[test]
+    fn si_accorge_di_essere_stata_aggiornata_una_volta_sola() {
+        let store = temp_store("versione");
+        assert!(!store.just_updated("1.0.0"), "la prima installazione non è un aggiornamento");
+        store.save(&crate::example::library()).unwrap();
+        assert!(!store.just_updated("1.0.0"));
+        assert!(store.just_updated("1.1.0"));
+        assert!(!store.just_updated("1.1.0"));
+        // le versioni fino alla 1.3.1 non lasciavano scritto niente
+        fs::remove_file(store.dir.join("version.txt")).unwrap();
+        assert!(store.just_updated("1.1.0"));
+        assert!(!store.just_updated("1.1.0"));
         let _ = fs::remove_dir_all(&store.dir);
     }
 
