@@ -34,6 +34,8 @@ export function Popover({ screen, target, lit, onLit, tab, onTab, icons, onClose
   const box = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState({ left: -999, top: 0, side: "below", arrow: 0, room: 0 });
   const at = screen.location;
+  // cambiando controllo il menu resta aperto e cambia solo quello che c'è dentro
+  const which = `${at.profile}/${at.page}/${at.folder ?? ""}/${target.kind}/${target.index}`;
 
   // di fianco al dispositivo, che per fargli posto si sposta; con la finestra stretta, di fianco al controllo
   const measure = useCallback(() => {
@@ -74,7 +76,7 @@ export function Popover({ screen, target, lit, onLit, tab, onTab, icons, onClose
       watch.disconnect();
       window.removeEventListener("resize", measure);
     };
-  }, [measure]);
+  }, [measure, which]);
 
   const key = target.kind === "key" ? screen.keys[target.index] : undefined;
   const control = target.kind === "button" ? screen.buttons[target.index] : target.kind === "knob" ? screen.knobs[target.index] : undefined;
@@ -132,7 +134,7 @@ export function Popover({ screen, target, lit, onLit, tab, onTab, icons, onClose
   return (
     <div className={`pop ${place.side}`} style={{ left: place.left, top: place.top, width: WIDTH }} role="dialog" aria-label={name}>
       <i className="arrow" style={{ top: place.arrow }} />
-      <div className="inside" ref={box} style={place.room ? { maxHeight: place.room } : undefined}>
+      <div className="inside" key={which} ref={box} style={place.room ? { maxHeight: place.room } : undefined}>
         <div className="editor-head">
           {key ? <img src={key.image} alt="" /> : <RoundPreview control={control!} />}
           <div>

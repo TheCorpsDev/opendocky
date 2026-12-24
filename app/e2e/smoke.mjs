@@ -235,6 +235,29 @@ try {
     await until("Modifica accesa", () => run("document.querySelector('.edit-flag') !== null"));
     step("annullare con Esc non preme il tasto");
 
+    // il menu si apre col clic, senza aspettare; il doppio clic vale anche se intanto il tasto si è spostato
+    const tap = async ({ x, y }) => (await dragging("mousePressed", x, y), await dragging("mouseReleased", x, y));
+    const fourth = await centre("[data-control='key:4']");
+    await tap(fourth);
+    await sleep(300);
+    assert.equal(await run("Number(getComputedStyle(document.querySelector('.pop')).opacity)"), 1, "il menu ci mette troppo ad aprirsi");
+    await run("(document.querySelector('.pop').dataset.same = '', 0)");
+    await tap(await centre("[data-control='key:3']"));
+    await until("il menu dell'altro tasto", () => run("document.querySelector('.pop h3').textContent === 'Tasto 4'"));
+    assert.ok(await run("'same' in document.querySelector('.pop').dataset"), "cambiando tasto il menu si chiude e si riapre");
+    await click(".pop .editor-head .btn.ico");
+    await sleep(400);
+    const third = await centre("[data-control='key:3']");
+    await tap(third);
+    await sleep(150);
+    assert.notEqual(await run(`document.elementFromPoint(${third.x}, ${third.y})?.closest("[data-control]")?.dataset.control ?? ""`), "key:3", "il tasto doveva essersi già spostato");
+    await tap(third);
+    await see("il doppio clic che esegue il tasto", (s) => s.page === 1);
+    await command({ type: "goto", profile: now.profile, page: 0, folders: [] });
+    await see("la prima pagina", (s) => s.page === 0);
+    await sleep(400);
+    step("il menu si apre subito e il doppio clic esegue il tasto");
+
     // una cartella si scambia con un tasto trascinando lei
     await (await carry("[data-control='key:5']", "[data-control='key:4']")).release();
     await see("la cartella al posto del tasto", (s) => s.keys[4].folder === newFolder && s.keys[5].title === "Secondo");
