@@ -16,4 +16,6 @@ sicuro: persa quella, le app già installate non possono più aggiornarsi e vann
      --title "OpenDocky X.Y.Z" --notes "Cosa cambia"
    ```
 
+4. Per il Microsoft Store vedi [STORE.md](STORE.md): stesso programma, altro pacchetto.
+
 Non va segnata come «pre-release» né lasciata in bozza, altrimenti le app non la vedono.

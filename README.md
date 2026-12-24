@@ -18,7 +18,7 @@ example values.*
 The device is nice, the software that comes with it is heavy and limited. OpenDocky is a small native
 app that does the same things (and some more), keeps your settings in readable files on your PC and
 needs no account. No telemetry: the only thing it does online by itself is ask GitHub whether there is a new
-version, and you can turn that off.
+version, and you can turn that off. Details are in the [privacy policy](PRIVACY.md).
 
 ## What it does
 
@@ -154,7 +154,8 @@ containing **only the state**: no messages or paths, and nothing is sent over th
 
 1. Download the script and keep it wherever you like.
 2. Add these lines to `~/.claude/settings.json`, replacing `$SCRIPT` with the script's path and `$FOLDER` with
-   `C:/Users/YOU/AppData/Roaming/OpenDocky/claude` (from WSL, `/mnt/c/Users/YOU/AppData/Roaming/OpenDocky/claude`).
+   the folder shown in Plugin › Claude Code, usually `C:/Users/YOU/AppData/Roaming/OpenDocky/claude` (from WSL,
+   `/mnt/c/Users/YOU/AppData/Roaming/OpenDocky/claude`).
    If you already have hooks, merge them with yours.
 
 ```json
