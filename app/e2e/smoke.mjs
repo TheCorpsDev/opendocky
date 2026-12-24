@@ -4,7 +4,7 @@
 // node app/e2e/smoke.mjs [percorso di opendocky-app.exe]
 // Si lancia a mano, da un terminale non di amministratore: non fa parte dei controlli su GitHub.
 import assert from "node:assert/strict";
-import { readFileSync, rmSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createServer } from "node:http";
 import { data, folder, sleep, until, withApp } from "./harness.mjs";
@@ -466,11 +466,18 @@ try {
     await sleep(1500);
   });
 
-  await withApp(async ({ screen }) => {
+  const visible = (invoke) => invoke("plugin:window|is_visible", { label: "main" });
+  await withApp(async ({ invoke, screen }) => {
     const now = await screen();
     assert.deepEqual([now.keys[0].title, now.keys[1].press.type, now.brightness, now.check_updates], ["Prova CI", "password", 35, false]);
     step("chiusa e riaperta, ritrova tutto");
+    assert.equal(await visible(invoke), false, "avviata con Windows deve restare nascosta");
   });
+
+  // come la lascia l'installer: versione nuova, con le stesse opzioni di prima
+  writeFileSync(join(data, "version.txt"), "1.0.0");
+  await withApp(({ invoke }) => until("la finestra riaperta dopo l'aggiornamento", () => visible(invoke), 5));
+  step("con Windows parte nascosta, dopo un aggiornamento riapre la finestra");
 
   assert.ok(!/ERRORE|ERROR:/.test(readFileSync(join(data, "opendocky.log"), "utf8")), "errori nel registro");
   step("nessun errore nel registro");

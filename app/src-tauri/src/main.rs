@@ -501,7 +501,9 @@ fn main() {
             let snapshot = Arc::new(Mutex::new(Snapshot::default()));
             let stop = Arc::new(AtomicBool::new(false));
             let options = options();
-            let images_dir = Store::new(&options.data_dir).images_dir();
+            let store = Store::new(&options.data_dir);
+            let images_dir = store.images_dir();
+            let updated = store.just_updated(&app.package_info().version.to_string());
             let (commands, received) = channel();
             let visible = Arc::new(AtomicBool::new(trial() && minimised()));
             let engine = start_engine(app.handle().clone(), options, received, snapshot.clone(), stop.clone(), visible.clone());
@@ -512,7 +514,9 @@ fn main() {
                     let _ = opendocky_actions::set_startup_command(startup_key(), Some(&line));
                 }
             }
-            if !minimised() {
+            // l'installer la riavvia con le opzioni che aveva, anche `--ridotto` se era partita con
+            // Windows: ma chi aggiorna lo fa dalla finestra, e la rivuole
+            if !minimised() || updated {
                 show_window(app.handle());
             }
             Ok(())
