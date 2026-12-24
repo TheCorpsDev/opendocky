@@ -530,7 +530,7 @@ fn main() {
             }
             _ => {}
         })
-        .invoke_handler(tauri::generate_handler![snapshot, command, icon_list, output_list, seal_secret, orbital_check, tapo_search, claude_status, claude_guide, import_image, image_bytes, app_list, app_icon, app_image, spotify_look, autostart, set_autostart, export_profiles, import_profiles, export_secrets, bundle_locked, preview_profiles, import_wall, update::update_check, update::update_install, update::update_page])
+        .invoke_handler(tauri::generate_handler![snapshot, command, icon_list, output_list, seal_secret, orbital_check, tapo_search, claude_status, claude_guide, import_image, image_bytes, app_list, app_icon, app_image, spotify_look, autostart, set_autostart, export_profiles, import_profiles, export_secrets, bundle_locked, preview_profiles, import_wall, update::update_check, update::update_notify, update::update_install, update::update_page])
         .build(tauri::generate_context!())
         .expect("avvio di OpenDocky")
         .run(|app, event| {

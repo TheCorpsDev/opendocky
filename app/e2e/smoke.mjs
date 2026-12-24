@@ -102,6 +102,13 @@ try {
     await click("button[aria-label=Plugin]");
     await shown("Aggiungono azioni al catalogo");
     await click("button[aria-label=Configura]");
+    // premendo la notifica di una versione nuova si arriva agli aggiornamenti; poi Dispositivo riparte dall'inizio
+    await invoke("plugin:event|emit", { event: "show-updates" });
+    await shown("Controlla da solo");
+    await click("button[aria-label=Configura]");
+    await click("button[data-view=device]");
+    await shown("Vale per tutti e 6 i display");
+    await click("button[aria-label=Configura]");
     step("le viste si aprono senza errori");
 
     // in inglese cambiano la finestra, il registro e le descrizioni; poi si torna all'italiano

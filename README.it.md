@@ -123,7 +123,8 @@ Scarica `OpenDocky-installa.exe` dall'[ultima versione](https://github.com/TheCo
 e avvialo. Installa solo per il tuo utente, senza permessi di amministratore. L'installer non è firmato con un
 certificato, quindi Windows può mostrare l'avviso SmartScreen.
 
-L'app installata avvisa quando c'è una versione nuova e la installa quando premi «Installa». Prima di partire,
+L'app installata cerca una versione nuova all'avvio e una volta all'ora, ti avvisa con una notifica di Windows
+e la installa quando premi «Installa». Puoi spegnere il controllo nella pagina Aggiornamenti. Prima di partire,
 l'aggiornamento viene controllato con la chiave di firma del progetto.
 
 Prima di avviare OpenDocky chiudi il software Ajazz (e OpenDeck, se lo usi): il dispositivo parla con un

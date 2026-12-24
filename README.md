@@ -123,7 +123,8 @@ Download `OpenDocky-installa.exe` from the [latest release](https://github.com/T
 and run it. It installs for your user only, no administrator rights needed. The installer is not signed by a
 certificate authority, so Windows may show a SmartScreen warning.
 
-The installed app tells you when a new version is out and installs it when you press «Installa» (Install).
+The installed app looks for a new version when it starts and once an hour, tells you with a Windows
+notification, and installs it when you press «Installa» (Install). You can turn this off in the Updates page.
 Updates are verified against the project's signing key before they run.
 
 Before starting OpenDocky close the Ajazz software (and OpenDeck, if you use it): only one program at a
