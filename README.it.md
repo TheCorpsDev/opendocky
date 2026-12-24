@@ -120,6 +120,11 @@ un orologio sui sei tasti, un'immagine, oppure display spenti. Il primo tocco lo
 
 ## Installazione
 
+Serve un PC a 64 bit (x64) con **Windows 11** o **Windows 10** (consigliata la versione 22H2). Su Windows 10
+OpenDocky non è ancora stato provato: se qualcosa non funziona,
+[apri una segnalazione](https://github.com/TheCorpsDev/opendocky/issues). La finestra usa WebView2 di Microsoft,
+già presente in Windows 11; se manca lo scarica l'installer, quindi resta collegato a internet.
+
 Scarica `OpenDocky-installa.exe` dall'[ultima versione](https://github.com/TheCorpsDev/opendocky/releases/latest)
 e avvialo. Installa solo per il tuo utente, senza permessi di amministratore. L'installer non è firmato con un
 certificato, quindi Windows può mostrare l'avviso SmartScreen.
