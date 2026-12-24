@@ -203,7 +203,7 @@ try {
     step("ci entra anche preso da un angolo, e la cartella resta ferma");
 
     // due trascinamenti di fila: il secondo parte subito, mentre il primo si sta ancora adagiando
-    const lay = { type: "page_goto", page: 0 };
+    const lay = { type: "page_goto", page: 1 };
     for (const [index, title] of [[3, "Primo"], [4, "Secondo"]]) {
       await command({ type: "edit", at: now.location, target: { kind: "key", index }, change: { field: "title", value: title } });
       await command({ type: "edit", at: now.location, target: { kind: "key", index }, change: { field: "action", value: { trigger: "tap", action: lay } } });
@@ -219,7 +219,8 @@ try {
     step("due trascinamenti uno dietro l'altro");
 
     // annullato con Esc e lasciato su sé stesso, con «Modifica» spenta il tasto non si deve premere
-    await command({ type: "edit", at: now.location, target: { kind: "key", index: 3 }, change: { field: "action", value: { trigger: "tap", action: { type: "page_goto", page: 1 } } } });
+    await command({ type: "edit", at: now.location, target: { kind: "key", index: 3 }, change: { field: "action", value: { trigger: "tap", action: { type: "page_goto", page: 2 } } } });
+    await see("il tasto che porta alla seconda pagina", (s) => s.keys[3].press.page === 2);
     await click(".path .btn.edit");
     await until("Modifica spenta", () => run("document.querySelector('.edit-flag') === null"));
     const spot = await centre("[data-control='key:3']");
