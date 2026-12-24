@@ -163,6 +163,8 @@ export function useDrag<T>({ mode, onDrop, value, signature, disabled, within, o
         // la schermata nuova sta arrivando: si parte da quella
         if (!done) return false;
       }
+      // il bordo di chi è scelto da tastiera non deve restare acceso mentre si trascina
+      if (nodes.current[index]?.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
       // quello che resta del trascinamento di prima non deve valere per questo
       for (const node of nodes.current) for (const name of ["--tx", "--ty"]) node?.style.removeProperty(name);
       const box = within && nodes.current[index]?.closest(within)?.getBoundingClientRect();
