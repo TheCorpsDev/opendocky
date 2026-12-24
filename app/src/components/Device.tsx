@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type DragEvent, type PointerEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type DragEvent, type PointerEvent } from "react";
 
 import type { Control, KeyView, Level, Location, Screen, Target } from "../types";
+import type { Host } from "../dragRules";
 import { useDrag } from "../useDrag";
 import type { Motion } from "../useEngine";
 import { t } from "../i18n";
@@ -192,6 +193,9 @@ interface Props {
 /** Un tasto con qualcosa dentro: un tasto vuoto non ha niente da portare. */
 const filled = (k: KeyView) => !!(k.title || k.icon || k.color || k.has_image || k.double || k.hold || k.press.type !== "none");
 
+/** Quello che c'è sui controlli, senza i disegni: un timer che avanza o l'ora non lo cambiano. */
+const contents = (where: string, items: { image: string | null }[]) => where + JSON.stringify(items, (name, value) => (name === "image" ? undefined : value));
+
 /** La pagina di una miniatura; `null` = il «+». */
 const pageOf = (place: HTMLElement) => (place.dataset.pageDrop === "new" ? null : Number(place.dataset.pageDrop));
 
@@ -200,8 +204,9 @@ export function Device({ screen, motion, selected, onSelect, onPick, onRun, onTu
   const lcd = screen.dark && !screen.picture ? 0 : 0.25 + (screen.brightness / 100) * 0.85;
   // cambiando pagina, cartella o profilo i tasti si ribaltano: la faccia è un elemento nuovo
   const where = `${screen.profile}/${screen.page}/${screen.folder_ids.join("/")}`;
+  const signs = useMemo(() => ({ keys: contents(where, screen.keys), buttons: contents(where, screen.buttons), knobs: contents(where, screen.knobs) }), [screen, where]);
   // le manopole si spostano prendendole dal centro: dalla ghiera girano
-  const knobs = useDrag({ mode: "swap", version: screen, onDrop: (a, b) => onSwap({ kind: "knob", index: a }, { kind: "knob", index: b }) });
+  const knobs = useDrag({ mode: "swap", within: ".device", value: screen.knobs, signature: signs.knobs, onDrop: (a, b) => onSwap({ kind: "knob", index: a }, { kind: "knob", index: b }) });
   /** Da dove viene il tasto portato su un'altra pagina. */
   const carried = useRef<Location | null>(null);
   /** Il tasto portato su un'altra pagina può entrare in una cartella (non lo è una cartella stessa). */
@@ -211,13 +216,22 @@ export function Device({ screen, motion, selected, onSelect, onPick, onRun, onTu
     const k = screen.keys[i];
     return !!k && !k.folder && k.press.type !== "back" && filled(k);
   };
+  /** Una cartella accoglie quel tasto; piena resta ferma e lo dice. */
+  const host = (to: number, can: boolean): Host => {
+    const k = screen.keys[to];
+    return !can || !k?.folder ? "no" : k.folder_full ? "full" : "yes";
+  };
+  /** Una pagina piena non ne prende altri: fermandosi sulla miniatura si apre, e si sceglie con chi scambiare. */
+  const pageHost = (place: HTMLElement): Host => (screen.full_pages.includes(pageOf(place) ?? -1) ? "full" : "yes");
   const keys = useDrag({
     mode: "swap",
-    version: screen,
+    within: ".device",
+    value: screen.keys,
+    signature: signs.keys,
     onDrop: (a, b) => onSwap({ kind: "key", index: a }, { kind: "key", index: b }),
-    // lasciato sopra una cartella, un tasto ci entra invece di scambiarsi con lei
+    // lasciato sopra una cartella, un tasto ci entra; per scambiarli si trascina la cartella
     into: onPutInFolder && {
-      can: (from, to) => !!screen.keys[to]?.folder && enters(from),
+      host: (from, to) => host(to, enters(from)),
       onDrop: (from, to) => onPutInFolder(screen.location, from, screen.keys[to].folder!),
     },
     // un tasto si può lasciare anche sulla miniatura di un'altra pagina, o sul «+»
@@ -225,6 +239,7 @@ export function Device({ screen, motion, selected, onSelect, onPick, onRun, onTu
       selector: "[data-page-drop]:not(:disabled):not([aria-current])",
       // un tasto vuoto non ha niente da portare
       can: (i) => screen.folders.length === 0 && !!screen.keys[i] && filled(screen.keys[i]),
+      host: (place) => pageHost(place),
       onDrop: (i, place) => onMoveKey(screen.location, i, pageOf(place), null),
       carry: onOpenPage && {
         opens: (place) => {
@@ -237,6 +252,7 @@ export function Device({ screen, motion, selected, onSelect, onPick, onRun, onTu
           onOpenPage(Number(place.dataset.pageDrop));
         },
         selector: "[data-page-drop]:not(:disabled), [data-control^='key:']",
+        host: (place) => (place.dataset.control ? host(Number(place.dataset.control.split(":")[1]), carriedEnters.current) : pageHost(place)),
         onDrop: (i, place) => {
           const from = carried.current;
           carried.current = null;
@@ -256,7 +272,7 @@ export function Device({ screen, motion, selected, onSelect, onPick, onRun, onTu
       },
     },
   });
-  const buttons = useDrag({ mode: "swap", version: screen, onDrop: (a, b) => onSwap({ kind: "button", index: a }, { kind: "button", index: b }) });
+  const buttons = useDrag({ mode: "swap", within: ".device", value: screen.buttons, signature: signs.buttons, onDrop: (a, b) => onSwap({ kind: "button", index: a }, { kind: "button", index: b }) });
 
   /** Quello che hanno in comune tutti i controlli: si scelgono, si eseguono con un doppio clic e
    * ricevono immagini trascinate. */
@@ -292,16 +308,18 @@ export function Device({ screen, motion, selected, onSelect, onPick, onRun, onTu
 
       {KEYS.map((g, i) => {
         const { style, ...drag } = keys.item(i);
+        const full = drag["data-into"] === "full";
         return (
-          <button key={i} className={`ctl key movable${pressed(`key-${i}`)}`} style={{ ...place(g), ...style }} {...control("key", i, t("Key {0}", i + 1), screen.keys[i]?.title ?? "")} {...drag}>
+          <button key={i} className={`ctl key movable${pressed(`key-${i}`)}`} style={{ ...place(g), ...style }} {...control("key", i, t("Key {0}", i + 1), keys.shown[i]?.title ?? "")} {...drag}>
             <span className="glass">
               <span className="lcd">
                 {/* sfalsati, per colonna e poi per riga */}
-                <span key={where} className="face" style={{ animationDelay: `${(i % 3) * 55 + Math.floor(i / 3) * 90}ms` }}>
-                  {screen.keys[i] && <img src={screen.keys[i].image} alt="" draggable={false} />}
+                <span key={where} className="face" style={{ animationDelay: `${(i % 3) * 40 + Math.floor(i / 3) * 60}ms` }}>
+                  {keys.shown[i] && <img src={keys.shown[i].image} alt="" draggable={false} />}
                 </span>
               </span>
             </span>
+            {full && <span className="refusal">{t("Full")}</span>}
           </button>
         );
       })}
@@ -309,10 +327,10 @@ export function Device({ screen, motion, selected, onSelect, onPick, onRun, onTu
       {BUTTONS.map((g, i) => {
         const { style, ...drag } = buttons.item(i);
         return (
-          <button key={i} className={`ctl rbtn movable${pressed(`button-${i}`)}`} style={{ ...place(g), ...style }} {...control("button", i, t("Round button {0}", i + 1), screen.buttons[i]?.title ?? "")} {...drag}>
+          <button key={i} className={`ctl rbtn movable${pressed(`button-${i}`)}`} style={{ ...place(g), ...style }} {...control("button", i, t("Round button {0}", i + 1), buttons.shown[i]?.title ?? "")} {...drag}>
             <span className="cap" />
-            <Center control={screen.buttons[i]} />
-            <span className="label">{screen.buttons[i]?.title}</span>
+            <Center control={buttons.shown[i]} />
+            <span className="label">{buttons.shown[i]?.title}</span>
           </button>
         );
       })}
@@ -336,9 +354,9 @@ export function Device({ screen, motion, selected, onSelect, onPick, onRun, onTu
             className={`ctl knob ${g.size} movable${pressed(`knob-${i}`)}${motion.turning.has(i) ? " turning" : ""}`}
             style={place(g)}
             move={knobs.item(i)}
-            control={screen.knobs[i]}
+            control={knobs.shown[i]}
             fit={(centerSize(knobs.heading(i)) * 100) / KNOBS[i].s}
-            {...control("knob", i, t("Knob {0}", i + 1), screen.knobs[i]?.title ?? "")}
+            {...control("knob", i, t("Knob {0}", i + 1), knobs.shown[i]?.title ?? "")}
           >
             <svg className={`halo${dial ? " on" : ""}${shown ? " show" : ""}${dial?.muted || dial?.missing ? " off" : ""}`} viewBox="0 0 100 100" aria-hidden="true">
               <path className="track" d={ARC} />
@@ -351,7 +369,7 @@ export function Device({ screen, motion, selected, onSelect, onPick, onRun, onTu
               <span className="ktop" />
               <span className="tick" />
             </span>
-            <span className="label">{screen.knobs[i]?.title}</span>
+            <span className="label">{knobs.shown[i]?.title}</span>
           </Knob>
         );
       })}

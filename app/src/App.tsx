@@ -5,6 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { pictureName, putImage, send } from "./commands";
 import { Brightness } from "./components/Brightness";
 import { Device } from "./components/Device";
+import { Glide } from "./components/Glide";
 import { DeviceView } from "./components/DeviceView";
 import { PluginsView } from "./components/PluginsView";
 import { type Tab } from "./components/Editor";
@@ -86,13 +87,15 @@ export function App() {
   const [searching, setSearching] = useState(false);
   const pageDrag = useDrag({
     mode: "grid",
-    version: screen,
+    value: screen,
+    signature: screen ? JSON.stringify([screen.profile, screen.page, screen.page_colors]) : "",
     disabled: !screen,
     onDrop: (from, to) => screen && send({ type: "move_page", profile: screen.profile, from, to }),
   });
   const profileDrag = useDrag({
     mode: "list",
-    version: screen,
+    value: screen?.profiles ?? [],
+    signature: screen ? screen.profiles.map((p) => p.id).join() : "",
     onDrop: (from, to) => screen && send({ type: "move_profile", profile: screen.profiles[from].id, to }),
   });
 
@@ -260,6 +263,7 @@ export function App() {
   return (
     <Icons.Provider value={glyphs}>
     <div className={`app view-${view}${shown && view === "configure" ? " popped" : ""}${side ? "" : " no-side"}`}>
+      <Glide side={side} menu={!!shown && view === "configure"} />
       <header>
         <div className="brand">
           <svg viewBox="0 0 32 32" aria-hidden="true">
@@ -442,13 +446,13 @@ export function App() {
                   {t("Leave the folder")}
                 </button>
               )}
-              {screen.folders.length === 0 && screen.page_colors.map((colors, i) => (
+              {screen.folders.length === 0 && (pageDrag.shown ?? screen).page_colors.map((colors, i) => (
                 <div key={i} className="page movable" {...pageDrag.item(i)}>
                   <button
                     type="button"
                     className="thumb"
                     aria-label={t("Page {0}", i + 1)}
-                    aria-current={i === screen.page ? "page" : undefined}
+                    aria-current={i === (pageDrag.shown ?? screen).page ? "page" : undefined}
                     title={i === screen.page ? t("Drag to move the page") : t("Drag to move the page; bring a key here to put it on this page, or rest to open it and choose where")}
                     data-page-drop={i}
                     onClick={() => go(i, [])}

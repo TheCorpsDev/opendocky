@@ -31,7 +31,8 @@ modifiche valgono e si salvano subito, con annulla e ripristina. La matita in al
 modifica: da spenta un clic preme il tasto, da accesa (lo dice una scritta sopra il dispositivo) ne apre il menu. Le azioni si trascinano sui tasti, pagine
 e profili si riordinano, i tasti si scambiano e si portano su un'altra
 pagina lasciandoli sulla sua miniatura (o sul «+», che ne crea una e lo mette al primo posto; fermandosi sulla miniatura la pagina si
-apre e si sceglie il tasto con cui scambiarli), e con Ctrl+K si cerca tutto.
+apre e si sceglie il tasto con cui scambiarli), un tasto lasciato sopra una cartella ci entra (per scambiarli si trascina la cartella),
+e con Ctrl+K si cerca tutto.
 
 ### Azioni
 

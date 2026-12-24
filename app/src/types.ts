@@ -50,6 +50,8 @@ export interface Screen {
   pages: number;
   /** Per ogni pagina i colori dei suoi 6 tasti. */
   page_colors: string[][];
+  /** Le pagine senza più posti liberi. */
+  full_pages: number[];
   wall: string | null;
   folders: string[];
   folder_ids: string[];
@@ -93,6 +95,8 @@ export interface KeyView {
   double: Action | null;
   hold: Action | null;
   folder: string | null;
+  /** Quella cartella non ha più posti liberi. */
+  folder_full: boolean;
   action: string;
   /** In parole, cosa fa ogni gesto: tocco, doppio tocco, pressione lunga. */
   texts: [string, string, string];

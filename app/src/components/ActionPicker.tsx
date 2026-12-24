@@ -419,7 +419,8 @@ function Flow({ action, screen, onChange, folders, app }: { action: Extract<Acti
   const set = (i: number, step: Action) => save(steps.map((old, j) => (j === i ? step : old)));
   const order = useDrag({
     mode: "list",
-    version: screen,
+    value: steps,
+    signature: JSON.stringify(steps),
     onDrop: (from, to) => {
       const next = [...steps];
       next.splice(to, 0, ...next.splice(from, 1));
@@ -433,7 +434,7 @@ function Flow({ action, screen, onChange, folders, app }: { action: Extract<Acti
   return (
     <div className="flow">
       <ol>
-        {steps.map((step, i) => (
+        {order.shown.map((step, i) => (
           <li key={`${i}-${step.type}`} className="movable" {...order.item(i)}>
             <div className="step-bar" title={t("Drag to move the step")}>
               <b>

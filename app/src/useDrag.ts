@@ -1,7 +1,18 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type SyntheticEvent } from "react";
+import { flushSync } from "react-dom";
+
+import { centre, landing, offset, position, type Host, type Landing, type Mode } from "./dragRules";
+import { calm } from "./motion";
 
 /* Il trascinamento è quello delle task di Orbital: con i pointer event, l'elemento vero segue il
- * puntatore, gli altri gli fanno posto scorrendo e al rilascio si adagia nella sua casella. */
+ * puntatore, gli altri gli fanno posto scorrendo e al rilascio si adagia nella sua casella.
+ *
+ * Mentre si muove React non ridisegna: lo spostamento è in due numeri CSS dell'elemento (`--tx` e
+ * `--ty`, dichiarati in `styles.css`), e lo stato cambia solo quando cambia il posto d'arrivo. Sono in
+ * proporzione al riquadro `within`: se cambia grandezza mentre l'elemento si adagia (il menu che si
+ * chiude), lui e gli altri restano al loro posto. Al rilascio il comando parte subito; finché l'elemento
+ * non si è adagiato si continua a mostrare la schermata di prima (`shown`), così quella nuova arriva
+ * nel momento in cui le cose sono già al loro posto. */
 
 /** Pixel oltre i quali un clic diventa un trascinamento. */
 const THRESHOLD = 5;
@@ -12,35 +23,43 @@ const GIVE_UP_MS = 800;
 /** Fermandosi così tanto su una miniatura si apre quella pagina (come in `styles.css`). */
 const DWELL_MS = 700;
 const EASE = "cubic-bezier(0.2, 0.8, 0.2, 1)";
+/** Quanto si rimpicciolisce sopra una cartella, e quanto quando ci è dentro. */
+const HOVERING = 0.7;
+const INSIDE = 0.2;
 
-/**
- * - `list`: colonna di righe anche di altezze diverse; le altre scorrono per fare posto
- * - `grid`: caselle tutte uguali, anche su più righe; le altre scorrono per fare posto
- * - `swap`: posti fissi; quello sotto va al posto del trascinato
- */
-type Mode = "list" | "grid" | "swap";
-
-interface Drag {
+interface Drag extends Landing {
   from: number;
-  to: number;
-  /** Di quanto è spostato quello trascinato. */
-  x: number;
-  y: number;
-  phase: "drag" | "drop" | "settled";
-  /** Il posto che sta per accogliere l'elemento (una cartella): lui non si sposta, l'altro vi rientra. */
-  into: number | null;
+  /** Il punto da cui lo si tiene, dentro l'elemento: verso lì si rimpicciolisce. */
+  grip: string;
+  /** Lasciato: di quanto è spostato il suo punto d'arrivo, e se ci sparisce dentro. */
+  drop: { x: number; y: number; inside: boolean } | null;
 }
 
-interface Options {
+/** Lasciato e non ancora a posto: manca l'animazione, la schermata nuova, o tutte e due. */
+interface Pending {
+  landed: boolean;
+  arrived: boolean;
+  signature: string;
+  /** Dove sta, dopo, quello che si vede adesso nel posto `i`; `null` se non c'è più. */
+  map: (i: number) => number | null;
+  /** Il posto rimasto vuoto: ricompare sfumando. */
+  emptied: HTMLElement | null;
+}
+
+interface Options<T> {
   mode: Mode;
   onDrop: (from: number, to: number) => void;
-  /** La schermata: quando ne arriva una nuova, l'ordine nuovo è quello vero. */
-  version: unknown;
+  /** Quello che si sta mostrando. */
+  value: T;
+  /** Cambia quando cambia l'ordine o il contenuto degli elementi, non per un orologio che avanza. */
+  signature: string;
   disabled?: boolean;
+  /** Il contenitore (CSS `container-type`) con cui gli elementi cambiano grandezza; senza, contano i pixel. */
+  within?: string;
   /** Elementi che ne accolgono un altro lasciato sopra, come una cartella sul telefono: invece di
    * scambiarsi, l'elemento trascinato vi rientra. */
   into?: {
-    can: (from: number, to: number) => boolean;
+    host: (from: number, to: number) => Host;
     onDrop: (from: number, to: number) => void;
   };
   /** Posti fuori dall'elenco dove si può lasciare un elemento (le miniature delle pagine). */
@@ -48,6 +67,7 @@ interface Options {
     selector: string;
     /** `true` se quell'elemento si può portare fuori. */
     can: (from: number) => boolean;
+    host: (place: HTMLElement) => Host;
     onDrop: (from: number, place: HTMLElement) => void;
     /** Fermandosi su certi posti si apre un'altra schermata: da lì si porta una copia. */
     carry?: {
@@ -55,101 +75,135 @@ interface Options {
       open: (place: HTMLElement, from: number) => void;
       /** Dove si può lasciare la copia. */
       selector: string;
+      /** `yes`: ci entra dentro; `no`: si scambia con quello che c'è. */
+      host: (place: HTMLElement) => Host;
       /** `null`: lasciata nel vuoto o annullata. */
       onDrop: (from: number, place: HTMLElement | null) => void;
     };
   };
 }
 
-/** Dove finisce l'elemento `index` se quello in `from` va in `to`. */
-function position(index: number, from: number, to: number) {
-  if (index === from) return to;
-  if (from < to && index > from && index <= to) return index - 1;
-  if (to < from && index >= to && index < from) return index + 1;
-  return index;
-}
-
-/** Di quanto va spostato ogni elemento mentre `from` sta andando in `to`. */
-function offset(mode: Mode, slots: DOMRect[], index: number, from: number, to: number): [number, number] {
-  const here = slots[index];
-  if (mode === "swap") {
-    const there = slots[index === from ? to : index === to ? from : index];
-    // tra i centri: i posti possono avere grandezze diverse (le manopole)
-    return [there.left + there.width / 2 - here.left - here.width / 2, there.top + there.height / 2 - here.top - here.height / 2];
-  }
-  if (mode === "grid") {
-    const there = slots[position(index, from, to)];
-    return [there.left - here.left, there.top - here.top];
-  }
-  if (index === from) {
-    return [0, to > from ? slots[to].bottom - here.bottom : slots[to].top - here.top];
-  }
-  const gap = slots.length > 1 ? slots[1].top - slots[0].bottom : 0;
-  return [0, (position(index, from, to) - index) * (slots[from].height + gap)];
-}
-
-export function useDrag({ mode, onDrop, version, disabled, outside, into }: Options) {
+export function useDrag<T>({ mode, onDrop, value, signature, disabled, within, outside, into }: Options<T>) {
   const [drag, setDrag] = useState<Drag | null>(null);
   const nodes = useRef<(HTMLElement | null)[]>([]);
   const slots = useRef<DOMRect[]>([]);
+  /** Quanti pixel vale un'unità di spostamento. */
+  const unit = useRef(1);
   /** Il rilascio di un trascinamento non deve valere come clic. */
   const dragged = useRef(false);
-  const stop = useRef(() => {});
+  const stop = useRef<(() => void) | null>(null);
   const timer = useRef(0);
-  const drop = useRef(onDrop);
-  drop.current = onDrop;
-  const away = useRef(outside);
-  away.current = outside;
-  const inside = useRef(into);
-  inside.current = into;
-  /** Il posto che sta per accogliere l'elemento trascinato. */
-  const hosting = useRef<HTMLElement | null>(null);
+  const pending = useRef<Pending | null>(null);
+  const latest = useRef({ onDrop, outside, into, signature });
+  latest.current = { onDrop, outside, into, signature };
   /** Il posto fuori su cui si sta passando. */
   const place = useRef<HTMLElement | null>(null);
 
-  // prima di disegnare la schermata nuova si tolgono gli spostamenti, altrimenti si sommerebbero
+  const shown = useRef(value);
+  if (!drag?.drop) shown.current = value;
+
+  /** Finito tutto si tolgono gli spostamenti, insieme alla schermata nuova: niente salti. */
+  const settle = () => {
+    const p = pending.current;
+    if (!p?.landed || !p.arrived) return false;
+    pending.current = null;
+    window.clearTimeout(timer.current);
+    setDrag(null);
+    if (!calm()) p.emptied?.animate([{ opacity: 0 }, {}], { duration: 160, easing: "ease-out" });
+    return true;
+  };
+
   useLayoutEffect(() => {
-    setDrag((d) => (d?.phase === "settled" ? null : d));
-  }, [version]);
+    if (!pending.current || pending.current.signature === signature) return;
+    pending.current.arrived = true;
+    settle();
+  }, [signature]);
 
   useEffect(
     () => () => {
-      stop.current();
+      stop.current?.();
       window.clearTimeout(timer.current);
     },
     [],
   );
 
-  const start = (index: number) => (e: ReactPointerEvent<HTMLElement>) => {
+  const start = (pressed: number) => (e: ReactPointerEvent<HTMLElement>) => {
     dragged.current = false;
-    if (e.button !== 0 || disabled || drag || (e.target as Element).closest("[data-nodrag]")) return;
-    // le caselle si misurano una volta sola, prima che qualcosa si muova
-    slots.current = nodes.current.filter((n) => n !== null).map((n) => n.getBoundingClientRect());
-    const origin = slots.current[index];
+    if (e.button !== 0 || disabled || stop.current || (e.target as Element).closest("[data-nodrag]")) return;
     const startX = e.clientX;
     const startY = e.clientY;
+    const pointer = e.pointerId;
+    // preso mentre quello di prima si sta ancora adagiando: vale quello che ci si vede sopra
+    const before = pending.current;
+    const index = before ? before.map(pressed) : pressed;
+    if (index === null) return;
+
     let current: Drag | null = null;
-    const picture = nodes.current[index]?.querySelector("img")?.src;
+    let lifted = false;
+    let origin = new DOMRect();
+    let frame = { x: 0, y: 0 };
+    let picture: string | undefined;
     /** La copia che segue il puntatore dopo aver aperto un'altra schermata. */
     let copy: HTMLImageElement | null = null;
     let dwelling: HTMLElement | null = null;
     let dwell = 0;
 
+    /** Dov'è il riquadro che contiene gli elementi: può spostarsi o scorrere mentre si trascina. */
+    const corner = () => {
+      const parent = nodes.current[index]?.parentElement;
+      if (!parent) return frame;
+      const box = parent.getBoundingClientRect();
+      return { x: box.left - parent.scrollLeft, y: box.top - parent.scrollTop };
+    };
+    const lift = () => {
+      if (before && pending.current === before) {
+        before.landed = true;
+        let done = false;
+        flushSync(() => (done = settle()));
+        // la schermata nuova sta arrivando: si parte da quella
+        if (!done) return false;
+      }
+      // il bordo di chi è scelto da tastiera non deve restare acceso mentre si trascina
+      if (nodes.current[index]?.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
+      // quello che resta del trascinamento di prima non deve valere per questo
+      for (const node of nodes.current) for (const name of ["--tx", "--ty"]) node?.style.removeProperty(name);
+      const box = within && nodes.current[index]?.closest(within)?.getBoundingClientRect();
+      unit.current = box ? box.width / 100 : 1;
+      // le caselle si misurano una volta sola, prima che qualcosa si muova
+      slots.current = nodes.current.filter((n) => n !== null).map((n) => n.getBoundingClientRect());
+      origin = slots.current[index];
+      if (!origin) return false;
+      frame = corner();
+      picture = nodes.current[index]?.querySelector("img")?.src;
+      return (lifted = true);
+    };
     const find = (x: number, y: number, selector: string) =>
       document.elementsFromPoint(x, y).map((e) => e.closest<HTMLElement>(selector)).find(Boolean) ?? null;
     const follow = (x: number, y: number) => {
       if (copy) copy.style.translate = `${x - origin.width / 2}px ${y - origin.height / 2}px`;
+    };
+    /** Il tasto della schermata nuova più vicino alla copia, anche se il mouse è tra due tasti. */
+    const nearby = (x: number, y: number, selector: string) => {
+      let best: HTMLElement | null = null;
+      let least = origin.width * 0.75;
+      for (const node of nodes.current) {
+        if (!node?.matches(selector)) continue;
+        const c = centre(node.getBoundingClientRect());
+        const away = Math.hypot(c.x - x, c.y - y);
+        if (away < least) [best, least] = [node, away];
+      }
+      return best;
     };
     const wait = (next: HTMLElement | null, x: number, y: number) => {
       if (next === dwelling) return;
       window.clearTimeout(dwell);
       dwelling?.removeAttribute("data-wait");
       dwelling = next;
-      if (!next || !away.current?.carry?.opens(next)) return;
+      if (!next || !latest.current.outside?.carry?.opens(next)) return;
       next.setAttribute("data-wait", "");
       dwell = window.setTimeout(() => {
         next.removeAttribute("data-wait");
-        const carry = away.current?.carry;
+        const carry = latest.current.outside?.carry;
         if (!carry?.opens(next)) return;
         if (!copy) {
           // l'elemento vero torna al suo posto e mostra la schermata nuova
@@ -166,147 +220,179 @@ export function useDrag({ mode, onDrop, version, disabled, outside, into }: Opti
         carry.open(next, index);
       }, DWELL_MS);
     };
-    const over = (next: HTMLElement | null) => {
-      place.current?.removeAttribute("data-over");
-      next?.setAttribute("data-over", "");
+    const over = (next: HTMLElement | null, host: Host = "yes") => {
+      if (next !== place.current) place.current?.removeAttribute("data-over");
+      const kind = host === "full" ? "full" : "yes";
+      if (next && next.dataset.over !== kind) next.dataset.over = kind;
       place.current = next;
     };
     const move = (event: PointerEvent) => {
+      if (event.pointerId !== pointer) return;
+      // lasciato dove la finestra non lo ha saputo: non deve restare attaccato al mouse
+      if (event.type === "pointermove" && event.buttons === 0) return cancel();
+      const { clientX: px, clientY: py } = event;
       if (copy) {
-        follow(event.clientX, event.clientY);
-        const zone = find(event.clientX, event.clientY, away.current?.carry?.selector ?? "");
-        over(zone);
-        wait(zone, event.clientX, event.clientY);
+        const carry = latest.current.outside?.carry;
+        const selector = carry?.selector ?? "";
+        const zone = find(px, py, selector) ?? nearby(px, py, selector);
+        follow(px, py);
+        over(zone, zone ? carry?.host(zone) : undefined);
+        wait(zone, px, py);
         return;
       }
-      const x = mode === "list" ? 0 : event.clientX - startX;
-      const y = event.clientY - startY;
-      if (!current && Math.hypot(event.clientX - startX, y) < THRESHOLD) return;
-      const cx = origin.left + origin.width / 2 + x;
-      const cy = origin.top + origin.height / 2 + y;
-      const distance = slots.current.map((s) => Math.hypot(s.left + s.width / 2 - cx, s.top + s.height / 2 - cy));
-      let to = distance.indexOf(Math.min(...distance));
-      // nello scambio, lasciare lontano da tutti non fa niente
-      if (mode === "swap" && distance[to] > slots.current[to].width * 0.75) to = index;
-      // sopra il centro di un posto che accoglie (una cartella) si entra, senza spostare nessuno
-      let host: number | null = null;
-      if (inside.current) {
-        const at = slots.current.findIndex((s, i) => {
-          const gx = s.width * 0.1;
-          const gy = s.height * 0.1;
-          return i !== index && event.clientX > s.left + gx && event.clientX < s.right - gx && event.clientY > s.top + gy && event.clientY < s.bottom - gy;
-        });
-        if (at >= 0 && inside.current.can(index, at)) host = at;
-      }
-      const node = host === null ? null : (nodes.current[host] ?? null);
-      if (node !== hosting.current) {
-        hosting.current?.removeAttribute("data-into");
-        node?.setAttribute("data-into", "");
-        hosting.current = node;
-      }
-      if (host !== null) to = index;
+      if (!lifted && (Math.hypot(px - startX, py - startY) < THRESHOLD || !lift())) return;
+      // tutto si misura rispetto al riquadro com'era all'inizio
+      const now = corner();
+      const at = { x: px - now.x + frame.x, y: py - now.y + frame.y };
+      const x = mode === "list" ? 0 : at.x - startX;
+      const y = at.y - startY;
+      const middle = { x: origin.left + origin.width / 2 + x, y: origin.top + origin.height / 2 + y };
+      const { outside, into } = latest.current;
       // l'elemento trascinato sta sotto il puntatore: si guarda tutto quello che c'è in quel punto
-      const zone = away.current?.can(index) ? find(event.clientX, event.clientY, away.current.selector) : null;
-      over(zone);
-      wait(zone, event.clientX, event.clientY);
-      if (zone) to = index;
-      current = { from: index, to, x, y, phase: "drag", into: host };
+      const zone = outside?.can(index) ? find(px, py, outside.selector) : null;
+      const next: Landing = zone ? { to: index, into: null, full: false } : landing(mode, slots.current, index, at, middle, (i) => into?.host(index, i) ?? "no", current ?? undefined);
+      const node = nodes.current[index];
+      node?.style.setProperty("--tx", `${x / unit.current}`);
+      node?.style.setProperty("--ty", `${y / unit.current}`);
+      over(zone, zone ? outside?.host(zone) : undefined);
+      wait(zone, px, py);
+      if (!current) document.body.style.cursor = "grabbing";
+      if (current && current.to === next.to && current.into === next.into && current.full === next.full) return;
+      current = { ...next, from: index, grip: `${((startX - origin.left) / origin.width) * 100}% ${((startY - origin.top) / origin.height) * 100}%`, drop: null };
       setDrag(current);
-      document.body.style.cursor = "grabbing";
     };
     const end = () => {
+      stop.current = null;
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", cancel);
       window.removeEventListener("blur", cancel);
-      window.removeEventListener("keydown", escape);
+      window.removeEventListener("keydown", escape, true);
       window.clearTimeout(dwell);
       dwelling?.removeAttribute("data-wait");
-      hosting.current?.removeAttribute("data-into");
-      copy?.remove();
       document.body.style.cursor = "";
       document.body.style.userSelect = "";
+    };
+    /** Si adagia; se qualcosa è cambiato, resta lì finché arriva la schermata nuova. */
+    const land = (drop: NonNullable<Drag["drop"]>, to: number, commit: (() => void) | null, map: Pending["map"]) => {
+      if (!current) return;
+      const mine: Pending = { landed: calm(), arrived: !commit, signature: latest.current.signature, map, emptied: drop.inside ? nodes.current[index] : null };
+      pending.current = mine;
+      setDrag({ ...current, to, drop });
+      commit?.();
+      if (settle()) return;
+      timer.current = window.setTimeout(() => {
+        mine.landed = true;
+        if (settle()) return;
+        timer.current = window.setTimeout(() => {
+          mine.arrived = true;
+          settle();
+        }, GIVE_UP_MS);
+      }, DROP_MS);
+    };
+    /** Di quanto spostarlo perché, rimpicciolito, il suo centro finisca al centro di `box`. */
+    const toward = (box: DOMRect) => {
+      const goal = centre(box);
+      const gx = startX - origin.left;
+      const gy = startY - origin.top;
+      return { x: goal.x - origin.left - gx - (origin.width / 2 - gx) * INSIDE, y: goal.y - origin.top - gy - (origin.height / 2 - gy) * INSIDE, inside: true };
+    };
+    const back = () => land({ x: 0, y: 0, inside: false }, index, null, (i) => i);
+    /** La copia si posa dove la si è lasciata, o svanisce. */
+    const leave = (goal: DOMRect | null, inside: boolean) => {
+      const old = copy;
+      if (!old) return;
+      if (calm()) return old.remove();
+      const c = goal && centre(goal);
+      const target = c ? { translate: `${c.x - origin.width / 2}px ${c.y - origin.height / 2}px` } : {};
+      const last = inside ? { ...target, scale: INSIDE, opacity: 0 } : c ? { ...target, scale: 1, opacity: 0.92 } : { scale: 0.8, opacity: 0 };
+      old.animate([{}, last], { duration: DROP_MS, easing: EASE, fill: "forwards" }).finished.then(
+        () => old.remove(),
+        () => old.remove(),
+      );
+    };
+    /** Finché il bottone del mouse non torna su, rilasciarlo non è un clic. */
+    const notClick = (released: boolean) => {
+      dragged.current = true;
+      // clic e doppio clic del rilascio arrivano subito: dopo, anche Invio sul controllo deve valere
+      const reset = () => window.setTimeout(() => (dragged.current = false), 0);
+      if (released) reset();
+      else window.addEventListener("pointerup", reset, { once: true });
     };
     const cancel = () => {
       end();
       over(null);
-      setDrag(null);
-      if (copy) away.current?.carry?.onDrop(index, null);
+      if (lifted) notClick(false);
+      if (!copy) return back();
+      leave(null, false);
+      latest.current.outside?.carry?.onDrop(index, null);
     };
     const escape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") cancel();
+      if (event.key !== "Escape" || !lifted) return;
+      // Esc annulla il trascinamento e basta: non chiude anche il menu
+      event.stopPropagation();
+      cancel();
     };
-    const up = () => {
+    const up = (event: PointerEvent) => {
+      if (event.pointerId !== pointer) return;
+      // l'ultimo tratto può non essere arrivato come movimento
+      move(event);
       end();
-      if (!current) return;
-      dragged.current = true;
-      // clic e doppio clic del rilascio arrivano subito: dopo, anche Invio sul controllo deve valere
-      window.setTimeout(() => (dragged.current = false), 0);
-      const { from, to } = current;
+      // spostato, ma la schermata di prima non era ancora arrivata: non è comunque un clic
+      if (lifted || Math.hypot(event.clientX - startX, event.clientY - startY) >= THRESHOLD) notClick(true);
+      if (!lifted) return;
       const zone = place.current;
+      const { outside, into } = latest.current;
+      const refused = zone?.dataset.over === "full";
       over(null);
-      if (copy) return away.current?.carry?.onDrop(from, zone);
-      if (zone && away.current) {
-        // resta dov'è finché arriva la schermata nuova
-        setDrag({ ...current, to: from, phase: "settled", into: null });
-        away.current.onDrop(from, zone);
-        timer.current = window.setTimeout(() => setDrag(null), GIVE_UP_MS);
-        return;
+      if (copy) {
+        const inside = !!zone && outside?.carry?.host(zone) === "yes";
+        leave(refused ? null : (zone?.getBoundingClientRect() ?? null), inside);
+        return outside?.carry?.onDrop(index, refused ? null : zone);
       }
-      if (current.into !== null) {
-        // rientra nel posto che lo accoglie, poi la schermata nuova lo mostra al suo interno
-        const host = current.into;
-        hosting.current = null;
-        setDrag({ ...current, phase: "drop" });
-        timer.current = window.setTimeout(() => {
-          setDrag((d) => d && { ...d, phase: "settled" });
-          inside.current?.onDrop(from, host);
-          timer.current = window.setTimeout(() => setDrag(null), GIVE_UP_MS);
-        }, DROP_MS);
-        return;
+      if (!current) return;
+      const { to, into: host, full } = current;
+      const gone = (i: number) => (i === index ? null : i);
+      if (refused) return back();
+      if (zone && outside) {
+        const box = zone.getBoundingClientRect();
+        const now = corner();
+        return land(toward(new DOMRect(box.left - now.x + frame.x, box.top - now.y + frame.y, box.width, box.height)), index, () => outside.onDrop(index, zone), gone);
       }
-      const [x, y] = offset(mode, slots.current, from, from, to);
-      setDrag({ from, to, x, y, phase: "drop", into: null });
-      timer.current = window.setTimeout(() => {
-        if (from === to) return setDrag(null);
-        setDrag((d) => d && { ...d, phase: "settled" });
-        drop.current(from, to);
-        timer.current = window.setTimeout(() => setDrag(null), GIVE_UP_MS);
-      }, DROP_MS);
+      if (host !== null) return full ? back() : land(toward(slots.current[host]), index, () => into?.onDrop(index, host), gone);
+      if (to === index) return back();
+      const [x, y] = offset(mode, slots.current, index, index, to);
+      land({ x, y, inside: false }, to, () => latest.current.onDrop(index, to), (i) => position(mode, i, index, to));
     };
 
-    window.clearTimeout(timer.current);
     stop.current = end;
     document.body.style.userSelect = "none";
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", cancel);
     window.addEventListener("blur", cancel);
-    window.addEventListener("keydown", escape);
+    window.addEventListener("keydown", escape, true);
   };
 
   const style = (index: number): CSSProperties | undefined => {
     if (!drag || !slots.current[index]) return undefined;
-    const own = index === drag.from;
-    const [x, y] = own ? [drag.x, drag.y] : offset(mode, slots.current, index, drag.from, drag.to);
-    const still = drag.phase === "settled" || (own && drag.phase === "drag");
-    if (own && drag.into !== null) {
-      // sopra una cartella l'elemento si rimpicciolisce; lasciato, vi scivola dentro e sparisce
-      const host = slots.current[drag.into];
-      const here = slots.current[index];
-      const entering = drag.phase !== "drag";
-      const [tx, ty] = entering ? [host.left + host.width / 2 - here.left - here.width / 2, host.top + host.height / 2 - here.top - here.height / 2] : [x, y];
-      return {
-        translate: `${tx}px ${ty}px`,
-        scale: entering ? 0.2 : 0.7,
-        opacity: entering ? 0 : 1,
-        transition: drag.phase === "settled" ? "none" : entering ? `translate ${DROP_MS}ms ${EASE}, scale ${DROP_MS}ms ${EASE}, opacity ${DROP_MS}ms ${EASE}` : `scale 160ms ${EASE}`,
-      };
-    }
-    // lo scalare 0.7 di sopra torna a 1 senza scatti se si esce dalla cartella
-    const base = own && drag.phase === "drag" ? "scale 160ms " + EASE : "";
-    const move = still ? "none" : `translate ${own ? DROP_MS : SHIFT_MS}ms ${EASE}`;
-    return { translate: `${x}px ${y}px`, transition: still ? base || "none" : base ? `${move}, ${base}` : move };
+    const step = within ? "1cqw" : "1px";
+    // ha un suo livello: spostarlo non ridisegna quello che c'è sotto
+    const moving = { translate: `calc(var(--tx) * ${step}) calc(var(--ty) * ${step})`, willChange: "translate" };
+    const by = (x: number, y: number) => ({ "--tx": x / unit.current, "--ty": y / unit.current }) as CSSProperties;
+    const glide = (ms: number) => `--tx ${ms}ms ${EASE}, --ty ${ms}ms ${EASE}`;
+    if (index !== drag.from) return { ...moving, ...by(...offset(mode, slots.current, index, drag.from, drag.to)), transition: glide(SHIFT_MS) };
+    const { drop, grip } = drag;
+    // sopra una cartella si rimpicciolisce verso il puntatore; lasciato, vi scivola dentro e sparisce
+    if (!drop) return { ...moving, scale: drag.into === null ? 1 : HOVERING, transformOrigin: grip, transition: `scale 160ms ${EASE}` };
+    return {
+      ...moving,
+      ...by(drop.x, drop.y),
+      scale: drop.inside ? INSIDE : 1,
+      opacity: drop.inside ? 0 : 1,
+      transformOrigin: grip,
+      transition: `${glide(DROP_MS)}, scale ${DROP_MS}ms ${EASE}, opacity ${DROP_MS}ms ${EASE}`,
+    };
   };
 
   const swallow = (e: SyntheticEvent) => {
@@ -323,12 +409,14 @@ export function useDrag({ mode, onDrop, version, disabled, outside, into }: Opti
     onPointerDown: start(index),
     onClickCapture: swallow,
     onDoubleClickCapture: swallow,
-    "data-lifted": (drag?.from === index && drag.phase !== "settled") || undefined,
+    // sollevato, o già lasciato e in arrivo al suo posto
+    "data-lifted": drag?.from === index ? (drag.drop ? "landing" : "held") : undefined,
+    "data-into": drag?.into === index ? (drag.full ? "full" : "yes") : undefined,
     style: style(index),
   });
 
   /** Il posto verso cui sta andando l'elemento `index` in uno scambio. */
-  const heading = (index: number) => (drag && index === drag.from ? drag.to : drag && index === drag.to ? drag.from : index);
+  const heading = (index: number) => (drag ? position(mode, index, drag.from, drag.to) : index);
 
-  return { item, heading };
+  return { item, heading, shown: shown.current };
 }

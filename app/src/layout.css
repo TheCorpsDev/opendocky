@@ -13,8 +13,6 @@
 }
 .app > main {
   grid-column: 2;
-  /* parte un attimo dopo: un doppio clic sul tasto non deve trovarlo già spostato */
-  transition: padding-right 0.18s ease 0.3s;
 }
 .app > aside {
   grid-column: 3;
@@ -23,13 +21,10 @@
   .app.popped > main {
     padding-right: 366px;
   }
-  /* il menu fa spostare il dispositivo, non la riga in cima: la matita resta in alto a destra */
+  /* il menu fa spostare il dispositivo (ci scivola Glide.tsx), non la riga in cima: la matita resta in alto a destra */
   .app.popped > main > .path {
     margin-right: -354px;
   }
-}
-.app > main > .path {
-  transition: margin-right 0.18s ease 0.3s;
 }
 .app > .log.drawer {
   display: flex;

@@ -1,4 +1,4 @@
-import type { Screen } from "../types";
+import type { ProfileEntry, Screen } from "../types";
 import type { useDrag } from "../useDrag";
 import { ProfileIcon } from "./ProfileIcon";
 import { t } from "../i18n";
@@ -7,7 +7,7 @@ const MAX_PROFILES = 30;
 
 interface Props {
   screen: Screen;
-  drag: ReturnType<typeof useDrag>;
+  drag: ReturnType<typeof useDrag<ProfileEntry[]>>;
   icons: Map<string, string>;
   /** Se nel pannello a destra ci sono le impostazioni del profilo. */
   settings: boolean;
@@ -35,7 +35,7 @@ export function Profiles({ screen, drag, icons, settings, onPick, onOpen, onNew,
         {t("Profiles")} <span>{screen.profiles.length}</span>
       </h2>
       <ul className="profile-list">
-        {screen.profiles.map((p, i) => {
+        {drag.shown.map((p, i) => {
           const system = p.id === screen.default_profile;
           const pages = p.pages === 1 ? t("1 page") : t("{0} pages", p.pages);
           const detail = p.app ? (p.app_name ?? p.app) : system ? t("System, {0}", pages) : pages;
