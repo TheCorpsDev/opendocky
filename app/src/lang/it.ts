@@ -26,6 +26,7 @@ export const it = {
   "Drag to move the page": "Trascina per spostare la pagina",
   "Page {0}": "Pagina {0}",
   "Leave the folder": "Esci dalla cartella",
+  "Full": "Piena",
   "Edit mode is on": "Modalità modifica attiva",
   "Edit: turn it on to change the controls": "Modifica: accendila per cambiare i controlli",
   "Edit is on: press it to use the keys without opening their menu": "Modifica accesa: toccala per usare i tasti senza aprire il menu",

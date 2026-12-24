@@ -1468,9 +1468,16 @@ html:root details.hint {
   font-size: 17px;
 }
 
-/* colonna delle azioni: si riduce a una striscia stretta, come quella di sinistra */
-.app.view-configure {
-  transition: grid-template-columns 0.28s ease;
+/* colonna delle azioni: si riduce a una maniglia. La disposizione cambia in un colpo solo; a scivolare,
+   già disegnati, sono la colonna e il dispositivo (Glide.tsx) */
+.app {
+  --side: clamp(300px, 27vw, 350px);
+  position: relative;
+  overflow: clip;
+}
+.app > aside {
+  position: relative;
+  width: var(--side);
 }
 .app.no-side.view-configure {
   grid-template-columns: 52px minmax(0, 1fr) 0;
@@ -1479,21 +1486,26 @@ html:root details.hint {
   margin-right: -12px;
 }
 .app.no-side.view-configure > aside {
-  border-width: 0;
+  translate: 12px 0;
   visibility: hidden;
-  transition: visibility 0s linear 0.28s;
 }
-.app {
-  position: relative;
+/* chiudendo esce sopra la scheda centrale, che è già larga; aprendo, il tratto che la separa dalla
+   colonna resta dello stesso colore: sembra che la scheda si accorci insieme a lei */
+.app[data-glide="out"] > aside {
+  z-index: 2;
 }
-.app > aside {
-  position: relative;
+.app[data-glide="in"] > aside {
+  box-shadow: calc(-12px - var(--side)) 0 0 var(--panel), calc(-36px - var(--side)) 0 0 var(--panel);
 }
-.app > aside .side-toggle,
-.app > aside .side-find {
+.app[data-glide="in"] > main {
+  z-index: 1;
+  border-right-color: var(--panel);
+}
+.app > aside .side-toggle {
   position: absolute;
   z-index: 30;
-  left: 6px;
+  top: 14px;
+  left: 12px;
   display: grid;
   place-items: center;
   width: 40px;
@@ -1505,47 +1517,16 @@ html:root details.hint {
   color: var(--muted);
   transition: color 0.15s, background-color 0.15s;
 }
-.app > aside .side-toggle {
-  top: 14px;
-  left: 12px;
-}
-.app > aside .side-find {
-  top: 62px;
-  left: 6px;
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-}
-.app > aside .side-toggle:hover,
-.app > aside .side-find:hover {
+.app > aside .side-toggle:hover {
   color: var(--fg);
   background: var(--panel-2);
 }
-.app > aside .side-toggle svg,
-.app > aside .side-find svg {
+.app > aside .side-toggle svg {
   width: 20px;
   height: 20px;
 }
 .app > aside .library-head .search {
   margin-left: 48px;
-}
-.app > aside .pane {
-  transition: opacity 0.18s ease;
-}
-.app.no-side.view-configure > aside .pane {
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-  overflow: hidden;
-}
-.app.no-side.view-configure > aside .side-toggle {
-  left: 6px;
-}
-.app.no-side.view-configure > aside .side-find {
-  opacity: 1;
-  visibility: visible;
-  pointer-events: auto;
-  transition: opacity 0.2s ease 0.15s, color 0.15s, background-color 0.15s;
 }
 /* i suggerimenti della striscia vanno a sinistra, per non uscire dalla finestra */
 .app > aside .tip::after {

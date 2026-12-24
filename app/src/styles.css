@@ -83,7 +83,7 @@ main { display: flex; flex-direction: column; align-items: stretch; min-height: 
 .path > button { border: 0; background: none; padding: 0; font: 600 12.5px/1 var(--display); letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
 .path > button:first-child { color: var(--fg); }
 .floor { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; padding: 12px 24px; container-type: size; perspective: 1600px; }
-.tilt { transform: rotateX(var(--ty, 0deg)) rotateY(var(--tx, 0deg)); transition: transform 0.5s cubic-bezier(0.2, 0.7, 0.2, 1); }
+.tilt { transition: transform 0.5s cubic-bezier(0.2, 0.7, 0.2, 1); }
 .pages { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 12px; padding-bottom: 7px; }
 .pages .thumb { position: relative; display: grid; grid-template-columns: repeat(3, 10px); gap: 2px; padding: 6px; border-radius: 9px; border: 1px solid var(--line-2); background: var(--panel-2); }
 .pages .thumb[aria-current] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
@@ -91,15 +91,19 @@ main { display: flex; flex-direction: column; align-items: stretch; min-height: 
 .pages .page { position: relative; display: flex; }
 .pages .leave { animation: pane-in 0.18s ease; }
 /* un tasto trascinato ci sta passando sopra */
-.pages .thumb[data-over] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); scale: 1.2; }
+.pages .thumb { transition: scale 0.16s ease, border-color 0.16s ease; }
+.pages .thumb[data-over="yes"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); scale: 1.2; }
+/* piena: non ne prende altri, ma fermandosi si apre lo stesso */
+.pages .thumb[data-over="full"] { border-color: #ff5d5d; box-shadow: 0 0 0 1px #ff5d5d; }
 /* fermandosi, una barretta si riempie e poi la pagina si apre (la durata è in useDrag.ts) */
 .pages .thumb[data-wait]::after { content: ""; position: absolute; left: 4px; right: 4px; bottom: 2px; height: 3px; border-radius: 2px; background: var(--accent); transform-origin: left; animation: dwell 700ms linear forwards; }
 @keyframes dwell { from { scale: 0 1; } to { scale: 1 1; } }
 .carried { position: fixed; left: 0; top: 0; z-index: 100; pointer-events: none; border-radius: 10px; object-fit: cover; box-shadow: 0 12px 28px rgba(0,0,0,0.65), 0 0 0 2px var(--accent); opacity: 0.92; }
-/* una cartella che sta per accogliere un tasto: si ingrandisce e si accende */
-.key[data-into] .glass { transition: transform 0.16s ease, box-shadow 0.16s ease; transform: scale(1.14); box-shadow: 0 0 0 0.14cqw #0a0a0c, 0 0 0 0.55cqw var(--accent), 0 0 2.4cqw var(--accent); }
+/* una cartella che sta per accogliere un tasto: si ingrandisce e si accende; se è piena resta com'è e lo dice */
 .key[data-into] { z-index: 20; }
-.key[data-over] .glass { box-shadow: 0 0 0 0.14cqw #0a0a0c, 0 0 0 0.55cqw var(--accent), 0 0 2cqw var(--accent); }
+.key:is([data-into="yes"], [data-over="yes"]) .glass { transform: scale(1.14); box-shadow: 0 0 0 0.14cqw #0a0a0c, 0 0 0 0.55cqw var(--accent), 0 0 2.4cqw var(--accent); }
+.key:is([data-into="full"], [data-over="full"]) .glass { box-shadow: 0 0 0 0.14cqw #0a0a0c, 0 0 0 0.55cqw #ff5d5d; }
+.key .refusal { position: absolute; left: 50%; bottom: calc(100% + 1.2cqw); translate: -50% 0; padding: 4px 9px; border: 1px solid #7a2e2e; border-radius: 999px; background: #2a1416; color: #ffb4ab; font: 600 12px/1.2 var(--display); white-space: nowrap; pointer-events: none; animation: pane-in 0.16s ease-out; }
 /* la × sta sulla pagina aperta; sulle altre compare passandoci sopra */
 .pages .del { position: absolute; top: -7px; right: -7px; display: grid; place-items: center; width: 17px; height: 17px; padding: 0; border-radius: 50%; border: 1px solid var(--line-2); background: var(--bg); color: var(--muted); opacity: 0; transition: opacity 120ms; }
 .pages .page:hover .del, .pages .page:focus-within .del, .pages [aria-current] + .del { opacity: 1; }
@@ -127,15 +131,15 @@ main { display: flex; flex-direction: column; align-items: stretch; min-height: 
 .ctl { position: absolute; left: calc(var(--x) * 1%); top: calc(var(--y) / 63.13 * 100%); width: calc(var(--s) * 1%); aspect-ratio: 1; }
 
 .key .glass { position: absolute; inset: 0; border-radius: 0.9cqw; background: #000;
-  box-shadow: 0 0 0 0.14cqw #0a0a0c, 0 0 0 0.32cqw #2a2b30, 0 0.3cqw 0.5cqw rgba(0,0,0,0.6); transition: transform 0.08s; }
+  box-shadow: 0 0 0 0.14cqw #0a0a0c, 0 0 0 0.32cqw #2a2b30, 0 0.3cqw 0.5cqw rgba(0,0,0,0.6); transition: transform 0.16s ease, box-shadow 0.16s ease; }
 .key .lcd { position: absolute; inset: 0.18cqw; border-radius: 0.75cqw; overflow: hidden; background: #000; filter: brightness(var(--lcd, 1)); transition: filter 0.3s; }
 .key img { display: block; width: 100%; height: 100%; }
-.key .face { display: block; width: 100%; height: 100%; animation: flip-in 0.42s cubic-bezier(0.3, 0.7, 0.2, 1) both; }
+.key .face { display: block; width: 100%; height: 100%; animation: flip-in 0.36s cubic-bezier(0.3, 0.7, 0.2, 1) both; }
 @keyframes flip-in { from { transform: rotateY(80deg) scale(0.92); opacity: 0; } }
 /* il lampo di quando si preme */
 .key.down .lcd::after { content: ""; position: absolute; inset: 0; background: #fff; opacity: 0; animation: flash 0.3s ease-out; }
 @keyframes flash { from { opacity: 0.3; } }
-.key.down .glass { transform: scale(0.94); box-shadow: 0 0 0 0.14cqw #0a0a0c, 0 0 0 0.45cqw var(--accent); }
+.key.down .glass { transition-duration: 0.08s; transform: scale(0.94); box-shadow: 0 0 0 0.14cqw #0a0a0c, 0 0 0 0.45cqw var(--accent); }
 
 .rbtn .cap { position: absolute; inset: 0; border-radius: 50%;
   background: radial-gradient(circle at 50% 45%, #141517 0%, #1b1c1f 55%, #0e0f11 74%, #5e6066 79%, #2a2b2f 84%, #121315 100%);
@@ -238,7 +242,7 @@ aside { grid-column: 4; grid-row: 2 / 4; display: flex; flex-direction: column; 
 .item.away { opacity: 0.35; }
 .item.put { animation: put 0.45s ease; }
 @keyframes put { 30% { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--panel-2)); } }
-.item.ghost { position: fixed; left: 0; top: 0; z-index: 60; pointer-events: none; rotate: 2deg; border-color: var(--accent); box-shadow: 0 12px 28px rgba(0,0,0,0.55); transition: none; transform: none; cursor: grabbing; }
+.item.ghost { will-change: translate; position: fixed; left: 0; top: 0; z-index: 60; pointer-events: none; rotate: 2deg; border-color: var(--accent); box-shadow: 0 12px 28px rgba(0,0,0,0.55); transition: none; transform: none; cursor: grabbing; }
 .ctl[data-drop] { outline: 0.45cqw solid var(--accent); outline-offset: 0.6cqw; border-radius: 50%; }
 .key[data-drop] { border-radius: 1.4cqw; }
 .editor-head { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 12px; align-items: center; }
@@ -307,8 +311,10 @@ dialog.apps li button:hover, dialog.apps li button:focus-visible { background: v
 /* quello che si può trascinare e, sollevato, passa sopra gli altri */
 .movable { touch-action: none; }
 .movable[data-lifted] { z-index: 30; cursor: grabbing; }
-.key[data-lifted] .glass { transform: scale(1.08); box-shadow: 0 0 0 0.14cqw #0a0a0c, 0 1.2cqw 2.4cqw rgba(0,0,0,0.7); }
-.rbtn[data-lifted] .cap { transform: scale(1.1); box-shadow: 0 1cqw 2cqw rgba(0,0,0,0.7); }
+/* mentre lo si porta ha un suo livello: seguire il puntatore non ridisegna quello che c'è sotto */
+.movable[data-lifted] { will-change: translate; }
+.key[data-lifted="held"] .glass { transform: scale(1.08); box-shadow: 0 0 0 0.14cqw #0a0a0c, 0 1.2cqw 2.4cqw rgba(0,0,0,0.7); }
+.rbtn[data-lifted="held"] .cap { transform: scale(1.1); box-shadow: 0 1cqw 2cqw rgba(0,0,0,0.7); }
 .pages .page[data-lifted] .thumb { box-shadow: 0 8px 18px rgba(0,0,0,0.55); border-color: var(--accent); }
 .profile-list li { position: relative; }
 .profile-list li[data-lifted] { background: var(--panel-2); border-color: var(--line-2); box-shadow: 0 8px 18px rgba(0,0,0,0.45); }

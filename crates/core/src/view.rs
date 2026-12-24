@@ -59,6 +59,8 @@ pub struct Screen {
     pub pages: usize,
     /// Per ogni pagina i colori dei suoi 6 tasti, in ordine di lettura.
     pub page_colors: Vec<Vec<String>>,
+    /// Le pagine senza più posti liberi: un tasto non ci si può aggiungere, solo scambiare.
+    pub full_pages: Vec<usize>,
     /// Lo sfondo unico di quello che si vede.
     pub wall: Option<String>,
     /// Nomi delle cartelle aperte, dalla più esterna.
@@ -118,6 +120,8 @@ pub struct KeyView {
     pub hold: Option<Action>,
     /// Cartella aperta da questo tasto.
     pub folder: Option<String>,
+    /// Quella cartella non ha più posti liberi.
+    pub folder_full: bool,
     /// Cosa fa, in parole. Vuoto se non fa niente.
     pub action: String,
     /// In parole, cosa fa ogni gesto: tocco, doppio tocco, pressione lunga.
@@ -305,6 +309,7 @@ pub fn screen(library: &Library, nav: &Nav, renderer: &Renderer, dark: bool, lit
             .collect(),
         page: nav.page,
         pages: profile.pages.len(),
+        full_pages: (0..profile.pages.len()).filter(|&i| profile.pages[i].keys.iter().all(Option::is_some)).collect(),
         page_colors: profile
             .pages
             .iter()
@@ -362,6 +367,10 @@ fn key_view(profile: &Profile, key: Option<&Key>, image: String) -> KeyView {
         folder: match &key.action {
             Action::OpenFolder { folder } if profile.folders.contains_key(folder) => Some(folder.clone()),
             _ => None,
+        },
+        folder_full: match &key.action {
+            Action::OpenFolder { folder } => profile.folders.get(folder).is_some_and(|f| f.keys.iter().all(Option::is_some)),
+            _ => false,
         },
         action: describe(profile, &key.action),
         texts: gestures(profile, &key.action, key.double.as_ref(), key.hold.as_ref()),
@@ -591,6 +600,37 @@ mod tests {
         let s = screen(&lib, &nav, &renderer, false, Default::default(), &Default::default());
         assert_eq!(s.folders, vec!["Dev".to_string()]);
         assert_eq!(s.keys[0].title, "Indietro");
+    }
+
+    #[test]
+    fn a_page_says_when_it_has_no_room_left() {
+        let mut lib = crate::example::library();
+        let nav = Nav::new(&lib);
+        let renderer = Renderer::new("images");
+        let full = |lib: &Library| screen(lib, &nav, &renderer, false, Default::default(), &Default::default()).full_pages;
+        for page in &mut lib.profiles[0].pages {
+            page.keys[2] = None;
+        }
+        assert!(full(&lib).is_empty());
+        lib.profiles[0].pages[1].keys = std::array::from_fn(|_| Some(Key::default()));
+        assert_eq!(full(&lib), vec![1]);
+    }
+
+    #[test]
+    fn a_folder_says_when_it_has_no_room_left() {
+        let mut lib = crate::example::library();
+        let nav = Nav::new(&lib);
+        let renderer = Renderer::new("images");
+        let full = |lib: &Library| {
+            let s = screen(lib, &nav, &renderer, false, Default::default(), &Default::default());
+            s.keys.iter().find(|k| k.folder.as_deref() == Some("dev")).map(|k| k.folder_full)
+        };
+        lib.profiles[0].folders.get_mut("dev").unwrap().keys[5] = None;
+        assert_eq!(full(&lib), Some(false));
+        for key in &mut lib.profiles[0].folders.get_mut("dev").unwrap().keys {
+            key.get_or_insert_with(Default::default);
+        }
+        assert_eq!(full(&lib), Some(true));
     }
 
     #[test]

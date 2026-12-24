@@ -1,4 +1,5 @@
-import { useContext, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useContext, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 
 import { send } from "../commands";
 import type { Action, Change, Command, Gesture, Screen, Target } from "../types";
@@ -31,42 +32,49 @@ interface Props {
 export function Popover({ screen, target, lit, onLit, tab, onTab, icons, onClose, onError }: Props) {
   const all = useContext(Icons);
   const box = useRef<HTMLDivElement>(null);
-  const [place, setPlace] = useState({ left: -999, top: 0, side: "below", arrow: 0, tall: 0 });
+  const [place, setPlace] = useState({ left: -999, top: 0, side: "below", arrow: 0, room: 0 });
   const at = screen.location;
 
   // di fianco al dispositivo, che per fargli posto si sposta; con la finestra stretta, di fianco al controllo
+  const measure = useCallback(() => {
+    const floor = document.querySelector<HTMLElement>("main .floor");
+    const device = floor?.querySelector<HTMLElement>(".device");
+    const control = device?.querySelector<HTMLElement>(`[data-control="${target.kind}:${target.index}"]`);
+    const node = box.current;
+    if (!control || !floor || !device || !node) return;
+    // dove sarà finito di spostarsi: né la pendenza né lo scivolare del dispositivo muovono il menu
+    const f = floor.getBoundingClientRect();
+    const middle = { x: f.left + f.width / 2, y: f.top + f.height / 2 };
+    const r = { left: middle.x - device.offsetWidth / 2 + control.offsetLeft, top: middle.y - device.offsetHeight / 2 + control.offsetTop };
+    const right = r.left + control.offsetWidth;
+    const vw = window.innerWidth, vh = window.innerHeight;
+    const fit = (v: number, max: number) => Math.max(8, Math.min(v, max));
+    let side = "right";
+    let left = middle.x + device.offsetWidth / 2 + 18;
+    if (left + WIDTH > vw - 8) {
+      side = right + 18 + WIDTH < vw - 8 ? "right" : "left";
+      left = side === "right" ? right + 18 : fit(r.left - WIDTH - 18, vw - WIDTH - 8);
+    }
+    // dentro il banco, con lo stesso margine sopra e sotto; se il contenuto è più alto scorre
+    const room = Math.min(Math.max(f.height - 36, 340), vh - 76);
+    const tall = Math.min(node.scrollHeight, room);
+    const top = Math.max(64, Math.min(middle.y - tall / 2, vh - tall - 10));
+    const arrow = fit(r.top + control.offsetHeight / 2 - top - 6, tall - 24);
+    const next = { left: Math.round(left), top: Math.round(top), side, arrow: Math.round(arrow), room };
+    setPlace((p) => (p.side === side && p.left === next.left && p.top === next.top && p.arrow === next.arrow && p.room === room ? p : next));
+  }, [target.kind, target.index]);
+
+  useLayoutEffect(measure);
+  // il contenuto cresce aprendo una riga, il banco cambia con la finestra e con la colonna delle azioni
   useLayoutEffect(() => {
-    let frame = 0;
-    const move = () => {
-      frame = requestAnimationFrame(move);
-      const control = document.querySelector(`main [data-control="${target.kind}:${target.index}"]`);
-      const floor = document.querySelector<HTMLElement>("main .floor");
-      const device = floor?.querySelector<HTMLElement>(".device");
-      const node = box.current;
-      if (!control || !floor || !device || !node) return;
-      const r = control.getBoundingClientRect();
-      const f = floor.getBoundingClientRect();
-      const height = node.scrollHeight;
-      const vw = window.innerWidth, vh = window.innerHeight;
-      const fit = (v: number, max: number) => Math.max(8, Math.min(v, max));
-      const edge = f.left + f.width / 2 + device.offsetWidth / 2;
-      let side = "right";
-      let left = edge + 18;
-      if (left + WIDTH > vw - 8) {
-        side = r.right + 18 + WIDTH < vw - 8 ? "right" : "left";
-        left = side === "right" ? r.right + 18 : fit(r.left - WIDTH - 18, vw - WIDTH - 8);
-      }
-      // dentro il banco, con lo stesso margine sopra e sotto; se il contenuto è più alto scorre
-      const room = Math.min(Math.max(f.height - 36, 340), vh - 76);
-      const tall = Math.min(height, room);
-      const top = Math.max(64, Math.min(f.top + f.height / 2 - tall / 2, vh - tall - 10));
-      const arrow = fit(r.top + r.height / 2 - top - 6, tall - 24);
-      // la pendenza del dispositivo muove di poco il controllo: il menu resta fermo
-      setPlace((p) => (p.side === side && Math.abs(p.left - left) < 8 && Math.abs(p.top - top) < 8 && Math.abs(p.arrow - arrow) < 8 && Math.abs(p.tall - tall) < 4 ? p : { left, top, side, arrow, tall }));
+    const watch = new ResizeObserver(() => flushSync(measure));
+    for (const node of [box.current, document.querySelector("main .floor"), document.querySelector("main .device")]) if (node) watch.observe(node);
+    window.addEventListener("resize", measure);
+    return () => {
+      watch.disconnect();
+      window.removeEventListener("resize", measure);
     };
-    move();
-    return () => cancelAnimationFrame(frame);
-  });
+  }, [measure]);
 
   const key = target.kind === "key" ? screen.keys[target.index] : undefined;
   const control = target.kind === "button" ? screen.buttons[target.index] : target.kind === "knob" ? screen.knobs[target.index] : undefined;
@@ -124,7 +132,7 @@ export function Popover({ screen, target, lit, onLit, tab, onTab, icons, onClose
   return (
     <div className={`pop ${place.side}`} style={{ left: place.left, top: place.top, width: WIDTH }} role="dialog" aria-label={name}>
       <i className="arrow" style={{ top: place.arrow }} />
-      <div className="inside" ref={box} style={place.tall ? { maxHeight: place.tall } : undefined}>
+      <div className="inside" ref={box} style={place.room ? { maxHeight: place.room } : undefined}>
         <div className="editor-head">
           {key ? <img src={key.image} alt="" /> : <RoundPreview control={control!} />}
           <div>

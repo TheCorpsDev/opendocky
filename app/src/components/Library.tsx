@@ -7,6 +7,7 @@ import { PLUGINS } from "../plugins";
 import { PluginLogo } from "./PluginLogo";
 import type { Gesture, Screen, Target, PluginId } from "../types";
 import type { Into } from "./drop";
+import { calm } from "../motion";
 import { t } from "../i18n";
 
 /** Pixel oltre i quali un clic diventa un trascinamento. */
@@ -44,8 +45,6 @@ export const plain = (text: string) =>
     .normalize("NFD")
     .replace(/\p{Diacritic}/gu, "")
     .toLowerCase();
-
-const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export function search(query: string, off: PluginId[] = [], withDesc = true) {
   const words = plain(query).split(/\s+/).filter(Boolean);
@@ -128,7 +127,7 @@ export function Library({ screen, selected, icons, onPut, lit }: Props) {
 
   // quello che resta scorre al suo nuovo posto, quello che torna compare
   useLayoutEffect(() => {
-    if (!before.current.size || still()) return;
+    if (!before.current.size || calm()) return;
     for (const element of list.current?.querySelectorAll<HTMLElement>("[data-flip]") ?? []) {
       element.getAnimations().forEach((a) => a.cancel());
       const old = before.current.get(element.dataset.flip!);
@@ -162,6 +161,9 @@ export function Library({ screen, selected, icons, onPut, lit }: Props) {
     let open: { target: Target; element: HTMLElement } | null = null;
     let moving = false;
 
+    /** Le zone cambiano solo passando a un altro controllo o a un'altra zona: ridisegnarle a ogni movimento ridisegna tutto il catalogo. */
+    const aim = (target: Target, element: HTMLElement, active: Slot | null) =>
+      setZones((z) => (z && z.target.kind === target.kind && z.target.index === target.index ? (z.active === active ? z : { ...z, active }) : { target, box: element.getBoundingClientRect(), active, entry }));
     const light = (next: typeof over) => {
       if (over?.element === next?.element) {
         over = next;
@@ -191,7 +193,7 @@ export function Library({ screen, selected, icons, onPut, lit }: Props) {
       if (element?.dataset.zone && open) {
         const slot = element.dataset.zone as Slot;
         if (canPut(entry, open.target, slot)) hit = { element: open.element, target: open.target, slot };
-        setZones((z) => z && { ...z, active: hit ? slot : null });
+        aim(open.target, open.element, hit ? slot : null);
       } else if (element?.dataset.into !== undefined) {
         const into = (element as HTMLElement & { into?: Into }).into;
         if (into && selected && into.accepts(entry)) hit = { element, target: selected, slot: "tap", into };
@@ -208,7 +210,7 @@ export function Library({ screen, selected, icons, onPut, lit }: Props) {
         const fits = canPut(entry, target, slot);
         if (fits) hit = { element, target, slot };
         open = { target, element };
-        setZones({ target, box: element.getBoundingClientRect(), active: fits ? slot : null, entry });
+        aim(target, element, fits ? slot : null);
       } else if (open) {
         // tra il controllo e le sue zone c'è un filo di spazio: non devono sparire
         const a = open.element.getBoundingClientRect();
@@ -238,7 +240,7 @@ export function Library({ screen, selected, icons, onPut, lit }: Props) {
     /** La copia raggiunge il punto d'arrivo e sparisce. */
     const settle = (to: DOMRect, vanish: boolean) => {
       const copy = ghost.current;
-      if (!copy || still()) return setLifted(null);
+      if (!copy || calm()) return setLifted(null);
       const size = copy.getBoundingClientRect();
       const x = to.left + (vanish ? (to.width - size.width) / 2 : 0);
       const y = to.top + (vanish ? (to.height - size.height) / 2 : 0);

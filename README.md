@@ -31,7 +31,8 @@ The window mirrors the device in real time: pages, folders, presses and knob tur
 and saved immediately, with undo and redo. The pencil at the top right turns editing on: while it is off a click
 presses the key, while it is on (a label above the device says so) it opens the key's menu. Drag actions onto keys, reorder pages and profiles, swap keys,
 drop a key on another page's thumbnail (or on + for a new page, where it takes the first place; rest on a thumbnail to open that page and
-swap with the key you choose), search everything with Ctrl+K.
+swap with the key you choose), drop a key on a folder to put it inside (to swap the two, drag the folder), search everything with
+Ctrl+K.
 
 ### Actions
 
