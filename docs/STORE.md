@@ -14,6 +14,9 @@ SmartScreen non compare. Il programma è lo stesso dell'installer: all'avvio si 
 Al primo avvio la copia dello Store parte dai profili di quella installata da GitHub, se ci sono, e li lascia dove
 sono. Poi le due copie vanno ognuna per conto suo. Disinstallando quella dello Store Windows cancella anche i suoi dati.
 
+Chi passa allo Store dovrebbe disinstallare la copia di GitHub (`%APPDATA%\OpenDocky` resta): ne gira una alla volta, e
+se partono tutte e due con Windows la seconda apre la finestra della prima.
+
 ## Una volta sola
 
 1. Account sviluppatore **individuale**, gratuito: <https://storedeveloper.microsoft.com>. Chiede un account Microsoft
@@ -32,7 +35,8 @@ sono. Poi le due copie vanno ognuna per conto suo. Disinstallando quella dello S
 
 ## A ogni versione
 
-1. Alza il numero di versione come in [RILASCIO.md](RILASCIO.md). La quarta cifra la mette lo script ed è sempre 0.
+1. Alza il numero di versione come in [RILASCIO.md](RILASCIO.md) e unisci in `main`: l'informativa sulla privacy che lo
+   Store controlla è quella lì. La quarta cifra la mette lo script ed è sempre 0.
 2. `./scripts/build-windows.sh`, poi `./scripts/build-msix.sh`.
 3. Su Partner Center: nuovo invio, carica `dist/windows/OpenDocky.msix`, scrivi le novità e invia.
 
@@ -47,13 +51,18 @@ Add-AppxPackage -Register $env:USERPROFILE\opendocky-build\msix\AppxManifest.xml
 Get-AppxPackage OpenDocky.Dev | Remove-AppxPackage     # per toglierlo, con i suoi dati
 ```
 
+Va aperta dal menu Start («OpenDocky (Dev)»), senza opzioni: con `--dati` e `--senza-dispositivo` è una prova e si
+comporta come fuori dal pacchetto. Prima di inviare conviene anche il Windows App Certification Kit, che è lo stesso
+controllo automatico dello Store.
+
 ## Cosa scrivere nell'invio
 
 - **Prezzo e disponibilità:** gratis, tutti i mercati.
 - **Proprietà:** categoria *Utilità e strumenti*. Informativa sulla privacy:
   <https://github.com/TheCorpsDev/opendocky/blob/main/PRIVACY.md>. Sito: <https://github.com/TheCorpsDev/opendocky>.
   Supporto: <https://github.com/TheCorpsDev/opendocky/issues>.
-- **Requisiti di sistema aggiuntivi:** `Ajazz AKP03E USB controller` / `Controller USB Ajazz AKP03E`.
+- **Requisiti di sistema aggiuntivi:** `Ajazz AKP03E rev. 2 USB controller (USB ID 0300:3002)` /
+  `Controller USB Ajazz AKP03E rev. 2 (ID USB 0300:3002)`. È l'unico modello che l'app riconosce (`crates/device`).
 - **Classificazione per età:** questionario IARC, tipo *utilità*. L'app non ha contenuti, acquisti, chat né posizione.
 - **Schermate** (almeno una, meglio quattro o più, per lingua) e **logo** 300×300. Da Windows, con l'app compilata:
 
@@ -74,12 +83,14 @@ Get-AppxPackage OpenDocky.Dev | Remove-AppxPackage     # per toglierlo, con i su
 ### Note per la certificazione
 
 > OpenDocky configures the Ajazz AKP03E, a USB controller with 6 LCD keys, 3 buttons and 3 knobs. YOU CAN TEST IT
-> WITHOUT THE DEVICE: the window shows a full on-screen copy of the controller. Without the hardware the app says that
-> the device is not connected and keeps working; you can create profiles, assign actions and run them from the window.
+> WITHOUT THE DEVICE: the window shows a full on-screen copy of the controller. Without the hardware the status at the
+> top reads "Waiting for the AKP03E: connect it to the PC." This is expected: you can still create profiles, assign
+> actions and run them from the window.
 >
 > 1. Start the app. A short guide opens; press Esc to skip it.
 > 2. Example profiles are already there. With editing off (the pencil at the top right), click a key on the drawing to
->    run its action.
+>    run its action. For example, on page 2 the "Calculator" key opens the Windows calculator. The Spotify and Discord
+>    keys need those apps.
 > 3. Turn the pencil on and click a key to change its action, title, image or colour. The column on the right lists all
 >    the actions; drag one onto a key.
 > 4. Closing the window leaves the app in the notification area, next to the clock. To quit, right-click its icon.
@@ -96,7 +107,7 @@ profiles. Free, open source, no account.
 
 **Description:**
 
-> Requires an Ajazz AKP03E USB controller (6 LCD keys, 3 round buttons, 3 knobs). OpenDocky is an independent,
+> Requires an Ajazz AKP03E rev. 2 USB controller (6 LCD keys, 3 round buttons, 3 knobs; USB ID 0300:3002). OpenDocky is an independent,
 > open-source project and is not affiliated with Ajazz. Close the vendor software before using it: only one program at a
 > time can talk to the device.
 >
@@ -140,7 +151,7 @@ profili. Gratis, open source, senza account.
 
 **Descrizione:**
 
-> Richiede un controller USB Ajazz AKP03E (6 tasti LCD, 3 pulsanti tondi, 3 manopole). OpenDocky è un progetto
+> Richiede un controller USB Ajazz AKP03E rev. 2 (6 tasti LCD, 3 pulsanti tondi, 3 manopole; ID USB 0300:3002). OpenDocky è un progetto
 > indipendente e open source, non affiliato ad Ajazz. Prima di usarlo chiudi il software del produttore: il dispositivo
 > parla con un programma alla volta.
 >
