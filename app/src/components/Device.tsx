@@ -206,7 +206,7 @@ export function Device({ screen, motion, selected, onSelect, onPick, onRun, onTu
   const where = `${screen.profile}/${screen.page}/${screen.folder_ids.join("/")}`;
   const signs = useMemo(() => ({ keys: contents(where, screen.keys), buttons: contents(where, screen.buttons), knobs: contents(where, screen.knobs) }), [screen, where]);
   // le manopole si spostano prendendole dal centro: dalla ghiera girano
-  const knobs = useDrag({ mode: "swap", value: screen.knobs, signature: signs.knobs, onDrop: (a, b) => onSwap({ kind: "knob", index: a }, { kind: "knob", index: b }) });
+  const knobs = useDrag({ mode: "swap", within: ".device", value: screen.knobs, signature: signs.knobs, onDrop: (a, b) => onSwap({ kind: "knob", index: a }, { kind: "knob", index: b }) });
   /** Da dove viene il tasto portato su un'altra pagina. */
   const carried = useRef<Location | null>(null);
   /** Il tasto portato su un'altra pagina può entrare in una cartella (non lo è una cartella stessa). */
@@ -225,6 +225,7 @@ export function Device({ screen, motion, selected, onSelect, onPick, onRun, onTu
   const pageHost = (place: HTMLElement): Host => (screen.full_pages.includes(pageOf(place) ?? -1) ? "full" : "yes");
   const keys = useDrag({
     mode: "swap",
+    within: ".device",
     value: screen.keys,
     signature: signs.keys,
     onDrop: (a, b) => onSwap({ kind: "key", index: a }, { kind: "key", index: b }),
@@ -271,7 +272,7 @@ export function Device({ screen, motion, selected, onSelect, onPick, onRun, onTu
       },
     },
   });
-  const buttons = useDrag({ mode: "swap", value: screen.buttons, signature: signs.buttons, onDrop: (a, b) => onSwap({ kind: "button", index: a }, { kind: "button", index: b }) });
+  const buttons = useDrag({ mode: "swap", within: ".device", value: screen.buttons, signature: signs.buttons, onDrop: (a, b) => onSwap({ kind: "button", index: a }, { kind: "button", index: b }) });
 
   /** Quello che hanno in comune tutti i controlli: si scelgono, si eseguono con un doppio clic e
    * ricevono immagini trascinate. */

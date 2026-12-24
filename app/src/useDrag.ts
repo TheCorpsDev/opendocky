@@ -7,8 +7,10 @@ import { calm } from "./motion";
 /* Il trascinamento è quello delle task di Orbital: con i pointer event, l'elemento vero segue il
  * puntatore, gli altri gli fanno posto scorrendo e al rilascio si adagia nella sua casella.
  *
- * Mentre si muove React non ridisegna: la posizione è in due variabili CSS dell'elemento, e lo stato
- * cambia solo quando cambia il posto d'arrivo. Al rilascio il comando parte subito; finché l'elemento
+ * Mentre si muove React non ridisegna: lo spostamento è in due numeri CSS dell'elemento (`--tx` e
+ * `--ty`, dichiarati in `styles.css`), e lo stato cambia solo quando cambia il posto d'arrivo. Sono in
+ * proporzione al riquadro `within`: se cambia grandezza mentre l'elemento si adagia (il menu che si
+ * chiude), lui e gli altri restano al loro posto. Al rilascio il comando parte subito; finché l'elemento
  * non si è adagiato si continua a mostrare la schermata di prima (`shown`), così quella nuova arriva
  * nel momento in cui le cose sono già al loro posto. */
 
@@ -52,6 +54,8 @@ interface Options<T> {
   /** Cambia quando cambia l'ordine o il contenuto degli elementi, non per un orologio che avanza. */
   signature: string;
   disabled?: boolean;
+  /** Il contenitore (CSS `container-type`) con cui gli elementi cambiano grandezza; senza, contano i pixel. */
+  within?: string;
   /** Elementi che ne accolgono un altro lasciato sopra, come una cartella sul telefono: invece di
    * scambiarsi, l'elemento trascinato vi rientra. */
   into?: {
@@ -79,10 +83,12 @@ interface Options<T> {
   };
 }
 
-export function useDrag<T>({ mode, onDrop, value, signature, disabled, outside, into }: Options<T>) {
+export function useDrag<T>({ mode, onDrop, value, signature, disabled, within, outside, into }: Options<T>) {
   const [drag, setDrag] = useState<Drag | null>(null);
   const nodes = useRef<(HTMLElement | null)[]>([]);
   const slots = useRef<DOMRect[]>([]);
+  /** Quanti pixel vale un'unità di spostamento. */
+  const unit = useRef(1);
   /** Il rilascio di un trascinamento non deve valere come clic. */
   const dragged = useRef(false);
   const stop = useRef<(() => void) | null>(null);
@@ -157,6 +163,10 @@ export function useDrag<T>({ mode, onDrop, value, signature, disabled, outside, 
         // la schermata nuova sta arrivando: si parte da quella
         if (!done) return false;
       }
+      // quello che resta del trascinamento di prima non deve valere per questo
+      for (const node of nodes.current) for (const name of ["--tx", "--ty"]) node?.style.removeProperty(name);
+      const box = within && nodes.current[index]?.closest(within)?.getBoundingClientRect();
+      unit.current = box ? box.width / 100 : 1;
       // le caselle si misurano una volta sola, prima che qualcosa si muova
       slots.current = nodes.current.filter((n) => n !== null).map((n) => n.getBoundingClientRect());
       origin = slots.current[index];
@@ -240,13 +250,13 @@ export function useDrag<T>({ mode, onDrop, value, signature, disabled, outside, 
       const zone = outside?.can(index) ? find(px, py, outside.selector) : null;
       const next: Landing = zone ? { to: index, into: null, full: false } : landing(mode, slots.current, index, at, middle, (i) => into?.host(index, i) ?? "no", current ?? undefined);
       const node = nodes.current[index];
-      node?.style.setProperty("--dx", `${x}px`);
-      node?.style.setProperty("--dy", `${y}px`);
+      node?.style.setProperty("--tx", `${x / unit.current}`);
+      node?.style.setProperty("--ty", `${y / unit.current}`);
       over(zone, zone ? outside?.host(zone) : undefined);
       wait(zone, px, py);
       if (!current) document.body.style.cursor = "grabbing";
       if (current && current.to === next.to && current.into === next.into && current.full === next.full) return;
-      current = { ...next, from: index, grip: `${startX - origin.left}px ${startY - origin.top}px`, drop: null };
+      current = { ...next, from: index, grip: `${((startX - origin.left) / origin.width) * 100}% ${((startY - origin.top) / origin.height) * 100}%`, drop: null };
       setDrag(current);
     };
     const end = () => {
@@ -364,19 +374,22 @@ export function useDrag<T>({ mode, onDrop, value, signature, disabled, outside, 
 
   const style = (index: number): CSSProperties | undefined => {
     if (!drag || !slots.current[index]) return undefined;
-    if (index !== drag.from) {
-      const [x, y] = offset(mode, slots.current, index, drag.from, drag.to);
-      return { translate: `${x}px ${y}px`, transition: `translate ${SHIFT_MS}ms ${EASE}` };
-    }
+    const step = within ? "1cqw" : "1px";
+    // ha un suo livello: spostarlo non ridisegna quello che c'è sotto
+    const moving = { translate: `calc(var(--tx) * ${step}) calc(var(--ty) * ${step})`, willChange: "translate" };
+    const by = (x: number, y: number) => ({ "--tx": x / unit.current, "--ty": y / unit.current }) as CSSProperties;
+    const glide = (ms: number) => `--tx ${ms}ms ${EASE}, --ty ${ms}ms ${EASE}`;
+    if (index !== drag.from) return { ...moving, ...by(...offset(mode, slots.current, index, drag.from, drag.to)), transition: glide(SHIFT_MS) };
     const { drop, grip } = drag;
     // sopra una cartella si rimpicciolisce verso il puntatore; lasciato, vi scivola dentro e sparisce
-    if (!drop) return { translate: "var(--dx, 0px) var(--dy, 0px)", scale: drag.into === null ? 1 : HOVERING, transformOrigin: grip, transition: `scale 160ms ${EASE}` };
+    if (!drop) return { ...moving, scale: drag.into === null ? 1 : HOVERING, transformOrigin: grip, transition: `scale 160ms ${EASE}` };
     return {
-      translate: `${drop.x}px ${drop.y}px`,
+      ...moving,
+      ...by(drop.x, drop.y),
       scale: drop.inside ? INSIDE : 1,
       opacity: drop.inside ? 0 : 1,
       transformOrigin: grip,
-      transition: `translate ${DROP_MS}ms ${EASE}, scale ${DROP_MS}ms ${EASE}, opacity ${DROP_MS}ms ${EASE}`,
+      transition: `${glide(DROP_MS)}, scale ${DROP_MS}ms ${EASE}, opacity ${DROP_MS}ms ${EASE}`,
     };
   };
 

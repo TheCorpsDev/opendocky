@@ -253,6 +253,40 @@ try {
     assert.equal(await run("document.querySelectorAll('[data-lifted], [data-into]').length"), 0, "finito il trascinamento non resta niente di sollevato");
     step("la cartella si scambia trascinando lei, e piena non prende altro");
 
+    // di una manopola si porta il centro, che deve passare sopra quella dove lo si lascia
+    for (const [index, title] of [[0, "Grande"], [1, "Piccola"]]) await command({ type: "edit", at: now.location, target: { kind: "knob", index }, change: { field: "title", value: title } });
+    await see("le due manopole", (s) => s.knobs[0].title === "Grande" && s.knobs[1].title === "Piccola");
+    const knob = await carry("[data-control='knob:0'] .grip", "[data-control='knob:1'] .grip");
+    const over = await centre("[data-control='knob:0'] .grip");
+    assert.equal(await run(`document.elementFromPoint(${over.x}, ${over.y}).closest("[data-control]").dataset.control`), "knob:0", "il centro trasportato finisce sotto l'altra manopola");
+    await knob.release();
+    await see("le manopole scambiate", (s) => s.knobs[0].title === "Piccola" && s.knobs[1].title === "Grande");
+    await sleep(400);
+    step("due manopole si scambiano trascinando il centro");
+
+    // con menu e colonna aperti, lasciando il tasto il dispositivo cresce: il tasto deve arrivare al suo posto, non scattarci
+    const narrow = await run("!!document.querySelector('.side-handle')");
+    if (narrow) await click(".side-handle");
+    await sleep(500);
+    await click("[data-control='key:3']");
+    await until("il menu del tasto", () => run("!!document.querySelector('.pop')"));
+    await sleep(700);
+    const small = await run("document.querySelector('main .device').clientWidth");
+    const inside = (selector) => `(() => { const d = document.querySelector("main .device").getBoundingClientRect(), r = document.querySelector("${selector}")?.getBoundingClientRect(); return r && [(r.left + r.width / 2 - d.left) / d.width, (r.top + r.height / 2 - d.top) / d.width]; })()`;
+    const dropped = await carry("[data-control='key:3']", "[data-control='key:4']");
+    await run(`window.__last = null; (function look() { const now = ${inside("main .device [data-lifted='landing']")}; if (now) window.__last = now; window.__look = requestAnimationFrame(look); })()`);
+    await dropped.release();
+    await see("i tasti scambiati", (s) => s.keys[3].title === "Secondo" && s.keys[4].title === "Primo");
+    await sleep(700);
+    const [last, end, big] = await run(`(cancelAnimationFrame(window.__look), [window.__last, ${inside("[data-control='key:4']")}, document.querySelector("main .device").clientWidth])`);
+    assert.ok(big > small * 1.2, `il dispositivo doveva crescere (${small} -> ${big})`);
+    assert.ok(Math.hypot(last[0] - end[0], last[1] - end[1]) * big < 4, "il tasto scatta al suo posto alla fine");
+    await command({ type: "undo" });
+    await see("i tasti dov'erano", (s) => s.keys[3].title === "Primo" && s.keys[4].title === "Secondo");
+    if (narrow) await click(".side-toggle");
+    await sleep(400);
+    step("un tasto si adagia al suo posto anche se il dispositivo cambia grandezza");
+
     // lo stesso portando il tasto su un'altra pagina, dove c'è la cartella
     await command({ type: "add_page", profile: now.profile });
     await see("una pagina in più", (s) => s.pages === pages + 1);
