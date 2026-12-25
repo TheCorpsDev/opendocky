@@ -24,6 +24,7 @@ raccomandazione del momento, che non è una decisione.
 | 9 | Importare i profili dal software Ajazz | **No**, non si fa | 11 dic 2026 |
 | 2 | Licenza di OpenDocky | **MIT** | 14 dic 2026 |
 | — | Prese smart | **Tapo**, con la libreria `tapo` (non ufficiale) ed email e password dell'account TP-Link: comandi in rete locale, password cifrata. Una password rifiutata non si riprova da sola, per non bloccare la presa | 16 dic 2026 |
+| 11 | Avviso SmartScreen e firma | **Microsoft Store** con un pacchetto MSIX, che firma Microsoft, accanto all'installer non firmato di GitHub ([STORE.md](STORE.md)) | 24 dic 2026 |
 | 13 | Repo pubblico o privato | **Pubblico**, ripartendo da una cronologia pulita | 14 dic 2026 |
 
 ## Aperte
@@ -32,7 +33,6 @@ raccomandazione del momento, che non è una decisione.
 |---|---|---|---|---|
 | 8 | Contenuto della prima versione | parità con Ajazz, flussi, cambio profilo automatico, area di notifica | Confermare il taglio; display dinamici, vista Plugin e salvaschermo dopo | prima della fase 2 |
 | 10 | Modalità "Simula" nell'app vera | solo nel prototipo, oppure anche nell'app | Utile per sviluppare, non obbligatoria | fase 3 |
-| 11 | Firma dell'installer | senza firma, oppure con certificato a pagamento | Senza firma all'inizio (Windows mostrerà l'avviso SmartScreen) | prima di pubblicare |
 | 12 | Logo e icona dell'app | oggi c'è un segnaposto | Da disegnare, lontano da "Stream Deck" e "OpenDeck" | prima di pubblicare |
 | 14 | Integrazioni (Claude, GitHub CI, Orbital, VPS, WUD): moduli interni o plugin | interni all'app, oppure plugin esterni | Moduli interni finché non c'è l'host plugin. Dal 14 dic 2026 Spotify, Discord, Orbital, Claude Code e le Impostazioni di Windows sono **plugin inclusi**: si accendono, spengono e impostano nella sezione Plugin | fase 6 |
 

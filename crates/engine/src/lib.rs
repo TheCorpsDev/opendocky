@@ -131,8 +131,13 @@ pub struct Options {
     pub use_device: bool,
 }
 
-/// Cartella dei dati predefinita: `%APPDATA%\OpenDocky`.
+/// Cartella dei dati predefinita: `%APPDATA%\OpenDocky`, o quella che Windows dà alla copia dello Store.
 pub fn default_data_dir() -> PathBuf {
+    opendocky_actions::store_data_dir().unwrap_or_else(installer_data_dir)
+}
+
+/// Dove tiene i dati la copia dell'installer: `%APPDATA%\OpenDocky`.
+pub fn installer_data_dir() -> PathBuf {
     match std::env::var_os("APPDATA") {
         Some(appdata) => PathBuf::from(appdata).join("OpenDocky"),
         None => "opendocky-dati".into(),

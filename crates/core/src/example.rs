@@ -214,9 +214,10 @@ pub fn library_in(english: bool) -> Library {
 }
 
 /// I nomi inglesi di quello che negli esempi è scritto in italiano (gli id restano quelli).
-const ENGLISH: [(&str, &str); 14] = [
+const ENGLISH: [(&str, &str); 15] = [
     ("Indietro", "Back"),
     ("Precedente", "Previous"),
+    ("Play/Pausa", "Play/Pause"),
     ("Successivo", "Next"),
     ("Gesti", "Gestures"),
     ("Terminale", "Terminal"),
