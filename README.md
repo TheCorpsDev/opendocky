@@ -120,6 +120,11 @@ across the six keys, an image, or dark displays. The first touch only closes it.
 
 ## Installation
 
+You need a 64-bit (x64) PC with **Windows 11** or **Windows 10** (version 22H2 recommended). OpenDocky has not
+been tested on Windows 10 yet: if something does not work there, please
+[open an issue](https://github.com/TheCorpsDev/opendocky/issues). The window relies on Microsoft's WebView2,
+already part of Windows 11; if it is missing, the installer downloads it, so stay connected to the internet.
+
 Download `OpenDocky-installa.exe` from the [latest release](https://github.com/TheCorpsDev/opendocky/releases/latest)
 and run it. It installs for your user only, no administrator rights needed. The installer is not signed by a
 certificate authority, so Windows may show a SmartScreen warning.
