@@ -53,8 +53,17 @@ Get-AppxPackage OpenDocky.Dev | Remove-AppxPackage     # per toglierlo, con i su
 ```
 
 Va aperta dal menu Start («OpenDocky (Dev)»), senza opzioni: con `--dati` e `--senza-dispositivo` è una prova e si
-comporta come fuori dal pacchetto. Prima di inviare conviene anche il Windows App Certification Kit, che è lo stesso
-controllo automatico dello Store.
+comporta come fuori dal pacchetto.
+
+Prima di inviare conviene anche il Windows App Certification Kit, che è lo stesso controllo automatico dello Store. Con il
+pacchetto di prova installato, da PowerShell come amministratore:
+
+```powershell
+& "${env:ProgramFiles(x86)}\Windows Kits\10\App Certification Kit\appcert.exe" test -packagefullname (Get-AppxPackage OpenDocky.Dev).PackageFullName -reportoutputpath $env:TEMP\opendocky.xml
+```
+
+L'esito deve essere `PASS`. La voce facoltativa «Eseguibili bloccati» non passa e va bene così: segnala le app che avviano
+altri programmi, che è il mestiere di OpenDocky, e conta solo per Windows in modalità S.
 
 ## Cosa scrivere nell'invio
 
