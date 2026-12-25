@@ -7,6 +7,7 @@ SmartScreen non compare. Il programma è lo stesso dell'installer: all'avvio si 
 | | Installer da GitHub | Microsoft Store |
 |---|---|---|
 | Dati | `%APPDATA%\OpenDocky` | `%LOCALAPPDATA%\Packages\<pacchetto>\LocalState\OpenDocky` |
+| Dati di WebView2 | `%LOCALAPPDATA%\it.thecorpscloud.opendocky` | `LocalState\WebView` del pacchetto |
 | Avvio con Windows | registro, chiave `Run` | attività di avvio del pacchetto |
 | Aggiornamenti | dall'app, con `latest.json` | dallo Store; l'app non controlla niente |
 | Windows | 10 e 11 | 11 (WebView2 c'è sempre) |

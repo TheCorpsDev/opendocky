@@ -443,6 +443,20 @@ fn import_profiles(shared: tauri::State<Shared>, path: PathBuf, password: Option
     Ok(Imported { added, lost })
 }
 
+/// Crea la finestra descritta in `tauri.conf.json`, ancora nascosta. Nella copia dello Store i dati di WebView2
+/// stanno con quelli del pacchetto: al loro posto solito li dividerebbe con la copia dell'installer, e
+/// disinstallandone una resterebbero lì o sparirebbero all'altra.
+fn open_window(app: &tauri::App) -> tauri::Result<()> {
+    let config = &app.config().app.windows[0];
+    let mut window = tauri::WebviewWindowBuilder::from_config(app, config)?;
+    if from_store() {
+        if let Some(data) = opendocky_actions::store_data_dir() {
+            window = window.data_directory(data.with_file_name("WebView"));
+        }
+    }
+    window.build().map(drop)
+}
+
 fn show_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
@@ -515,6 +529,7 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
+            open_window(app)?;
             let adopted = if from_store() { Store::new(options().data_dir).adopt(&installer_data_dir()) } else { Ok(false) };
             opendocky_engine::init_language(&options().data_dir);
             tray(app)?;
