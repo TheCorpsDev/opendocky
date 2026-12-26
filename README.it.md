@@ -125,7 +125,7 @@ OpenDocky non è ancora stato provato: se qualcosa non funziona,
 [apri una segnalazione](https://github.com/TheCorpsDev/opendocky/issues). La finestra usa WebView2 di Microsoft,
 già presente in Windows 11; se manca lo scarica l'installer, quindi resta collegato a internet.
 
-Scarica `OpenDocky-installa.exe` dall'[ultima versione](https://github.com/TheCorpsDev/opendocky/releases/latest)
+Scarica l'installer (il file `.exe`) dall'[ultima versione](https://github.com/TheCorpsDev/opendocky/releases/latest)
 e avvialo. Installa solo per il tuo utente, senza permessi di amministratore. L'installer non è firmato con un
 certificato, quindi Windows può mostrare l'avviso SmartScreen.
 

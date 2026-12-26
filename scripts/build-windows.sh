@@ -2,7 +2,7 @@
 # Compila l'app con la finestra (Tauri) usando Rust e gli strumenti Microsoft di Windows,
 # lanciati da WSL. I sorgenti vengono copiati in %USERPROFILE%\opendocky-build.
 # Requisiti su Windows: Rust (rustup, MSVC), Build Tools, WebView2, Node.
-# Risultato in dist/windows: opendocky-app.exe (da usare così com'è) e OpenDocky-installa.exe (installer;
+# Risultato in dist/windows: opendocky-app.exe (da usare così com'è) e OpenDocky-setup.exe (installer;
 # la prima volta Tauri scarica NSIS).
 # Con la chiave di firma in %USERPROFILE%\.tauri\opendocky.key firma l'installer e scrive anche
 # latest.json: i due file da caricare in una versione su GitHub perché le app installate si aggiornino.
@@ -39,8 +39,8 @@ rm -f "$dest"/target/release/bundle/nsis/*.sig dist/windows/latest.json
 
 cp "$dest/target/release/opendocky-app.exe" dist/windows/
 version=$(sed -n 's/^  "version": "\(.*\)",$/\1/p' app/src-tauri/tauri.conf.json)
-cp "$dest/target/release/bundle/nsis/OpenDocky_${version}_x64-setup.exe" dist/windows/OpenDocky-installa.exe
-echo "dist/windows/opendocky-app.exe e OpenDocky-installa.exe"
+cp "$dest/target/release/bundle/nsis/OpenDocky_${version}_x64-setup.exe" dist/windows/OpenDocky-setup.exe
+echo "dist/windows/opendocky-app.exe e OpenDocky-setup.exe"
 
 sig="$dest/target/release/bundle/nsis/OpenDocky_${version}_x64-setup.exe.sig"
 if [ -f "$sig" ]; then

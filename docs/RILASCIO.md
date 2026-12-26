@@ -12,7 +12,7 @@ sicuro: persa quella, le app già installate non possono più aggiornarsi e vann
 3. Dopo il merge in `main`, pubblica la versione con i due file (i nomi non vanno cambiati):
 
    ```sh
-   gh release create vX.Y.Z dist/windows/OpenDocky-installa.exe dist/windows/latest.json \
+   gh release create vX.Y.Z dist/windows/OpenDocky-setup.exe dist/windows/latest.json \
      --title "OpenDocky X.Y.Z" --notes "Cosa cambia"
    ```
 
