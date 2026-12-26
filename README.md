@@ -125,12 +125,13 @@ been tested on Windows 10 yet: if something does not work there, please
 [open an issue](https://github.com/TheCorpsDev/opendocky/issues). The window relies on Microsoft's WebView2,
 already part of Windows 11; if it is missing, the installer downloads it, so stay connected to the internet.
 
-Download `OpenDocky-installa.exe` from the [latest release](https://github.com/TheCorpsDev/opendocky/releases/latest)
-and run it. It installs for your user only, no administrator rights needed. The installer is not signed by a
-certificate authority, so Windows may show a SmartScreen warning.
+Download the installer (the `.exe` file) from the
+[latest release](https://github.com/TheCorpsDev/opendocky/releases/latest) and run it. It installs for your user
+only, no administrator rights needed. The installer is not signed by a certificate authority, so Windows may show
+a SmartScreen warning.
 
 The installed app looks for a new version when it starts and once an hour, tells you with a Windows
-notification, and installs it when you press «Installa» (Install). You can turn this off in the Updates page.
+notification, and installs it when you press "Install". You can turn this off in the Updates page.
 Updates are verified against the project's signing key before they run.
 
 Before starting OpenDocky close the Ajazz software (and OpenDeck, if you use it): only one program at a
