@@ -22,7 +22,7 @@ use std::{
 
 use base64::Engine as _;
 use opendocky_core::{bundle, claude, edit::Command, icons, import, model::Profile, store::Store, view::Screen};
-use opendocky_engine::{default_data_dir, Event, Options, Status};
+use opendocky_engine::{default_data_dir, installer_data_dir, Event, Options, Status};
 use serde::Serialize;
 use tauri::{
     menu::{Menu, MenuItem},
@@ -215,6 +215,12 @@ fn publish(app: &AppHandle, snapshot: &Mutex<Snapshot>, event: Event) {
     }
 }
 
+fn publish_log(app: &AppHandle, text: &str) {
+    if let Some(shared) = app.try_state::<Shared>() {
+        publish(app, &shared.snapshot, Event::log(text));
+    }
+}
+
 fn options() -> Options {
     let args: Vec<String> = std::env::args().collect();
     Options {
@@ -274,13 +280,26 @@ fn startup_line() -> Result<String, String> {
     Ok(format!("\"{}\" --ridotto", exe.display()))
 }
 
-#[tauri::command]
+/// Questa copia viene dal Microsoft Store: si aggiorna da lì. Le prove restano prove anche nel pacchetto.
+fn from_store() -> bool {
+    opendocky_actions::from_store() && !trial()
+}
+
+// `async`: nella copia dello Store risponde Windows, con i suoi tempi
+
+#[tauri::command(async)]
 fn autostart() -> bool {
+    if from_store() {
+        return opendocky_actions::store_startup();
+    }
     opendocky_actions::startup_command(startup_key()).is_some()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn set_autostart(on: bool) -> Result<(), String> {
+    if from_store() {
+        return opendocky_actions::set_store_startup(on);
+    }
     let line = if on { Some(startup_line()?) } else { None };
     opendocky_actions::set_startup_command(startup_key(), line.as_deref())
 }
@@ -424,6 +443,20 @@ fn import_profiles(shared: tauri::State<Shared>, path: PathBuf, password: Option
     Ok(Imported { added, lost })
 }
 
+/// Crea la finestra descritta in `tauri.conf.json`, ancora nascosta. Nella copia dello Store i dati di WebView2
+/// stanno con quelli del pacchetto: al loro posto solito li dividerebbe con la copia dell'installer, e
+/// disinstallandone una resterebbero lì o sparirebbero all'altra.
+fn open_window(app: &tauri::App) -> tauri::Result<()> {
+    let config = &app.config().app.windows[0];
+    let mut window = tauri::WebviewWindowBuilder::from_config(app, config)?;
+    if from_store() {
+        if let Some(data) = opendocky_actions::store_data_dir() {
+            window = window.data_directory(data.with_file_name("WebView"));
+        }
+    }
+    window.build().map(drop)
+}
+
 fn show_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
@@ -435,7 +468,7 @@ fn show_window(app: &AppHandle) {
 
 /// Avviata senza mostrare la finestra: c'è l'icona vicino all'orologio.
 fn minimised() -> bool {
-    std::env::args().any(|a| a == "--ridotto")
+    std::env::args().any(|a| a == "--ridotto") || opendocky_actions::started_with_windows()
 }
 
 /// Dice al motore se la finestra si vede. Le prove che girano a finestra chiusa la guardano lo stesso.
@@ -496,6 +529,8 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
+            open_window(app)?;
+            let adopted = if from_store() { Store::new(options().data_dir).adopt(&installer_data_dir()) } else { Ok(false) };
             opendocky_engine::init_language(&options().data_dir);
             tray(app)?;
             let snapshot = Arc::new(Mutex::new(Snapshot::default()));
@@ -503,15 +538,23 @@ fn main() {
             let options = options();
             let store = Store::new(&options.data_dir);
             let images_dir = store.images_dir();
-            let updated = store.just_updated(&app.package_info().version.to_string());
+            // lo Store aggiorna da sé, senza che nessuno abbia la finestra davanti
+            let updated = !from_store() && store.just_updated(&app.package_info().version.to_string());
             let (commands, received) = channel();
             let visible = Arc::new(AtomicBool::new(trial() && minimised()));
             let engine = start_engine(app.handle().clone(), options, received, snapshot.clone(), stop.clone(), visible.clone());
             app.manage(Shared { snapshot, stop, visible, engine: Mutex::new(Some(engine)), commands, images_dir });
+            match adopted {
+                Ok(true) => publish_log(app.handle(), tr("Ho copiato qui i profili della versione installata a parte.", "I copied the profiles of the separately installed version here.")),
+                Ok(false) => {}
+                Err(error) => publish_log(app.handle(), &tf!("Non riesco a copiare i profili della versione installata a parte: {error}", "Could not copy the profiles of the separately installed version: {error}")),
+            }
             // se il programma è stato spostato, l'avvio con Windows deve puntare qui
-            if let (Some(old), Ok(line)) = (opendocky_actions::startup_command(startup_key()), startup_line()) {
-                if old != line {
-                    let _ = opendocky_actions::set_startup_command(startup_key(), Some(&line));
+            if !from_store() {
+                if let (Some(old), Ok(line)) = (opendocky_actions::startup_command(startup_key()), startup_line()) {
+                    if old != line {
+                        let _ = opendocky_actions::set_startup_command(startup_key(), Some(&line));
+                    }
                 }
             }
             // l'installer la riavvia con le opzioni che aveva, anche `--ridotto` se era partita con
@@ -534,7 +577,7 @@ fn main() {
             }
             _ => {}
         })
-        .invoke_handler(tauri::generate_handler![snapshot, command, icon_list, output_list, seal_secret, orbital_check, tapo_search, claude_status, claude_guide, import_image, image_bytes, app_list, app_icon, app_image, spotify_look, autostart, set_autostart, export_profiles, import_profiles, export_secrets, bundle_locked, preview_profiles, import_wall, update::update_check, update::update_notify, update::update_install, update::update_page])
+        .invoke_handler(tauri::generate_handler![snapshot, command, icon_list, output_list, seal_secret, orbital_check, tapo_search, claude_status, claude_guide, import_image, image_bytes, app_list, app_icon, app_image, spotify_look, autostart, set_autostart, export_profiles, import_profiles, export_secrets, bundle_locked, preview_profiles, import_wall, update::update_from_store, update::update_check, update::update_notify, update::update_install, update::update_page])
         .build(tauri::generate_context!())
         .expect("avvio di OpenDocky")
         .run(|app, event| {

@@ -1,6 +1,6 @@
 //! Gli aggiornamenti: l'app chiede a GitHub se c'è una versione nuova e la installa solo quando lo
 //! dice l'utente. Il file scaricato deve portare la firma di chi pubblica (la chiave pubblica è in
-//! `tauri.conf.json`).
+//! `tauri.conf.json`). La copia del Microsoft Store non controlla e non scarica niente: ci pensa lo Store.
 
 use opendocky_core::lang::tr;
 use opendocky_core::tf;
@@ -9,6 +9,7 @@ use tauri::{AppHandle, Emitter};
 use tauri_plugin_updater::{Error, Update, UpdaterExt};
 
 const RELEASES: &str = "https://github.com/TheCorpsDev/opendocky/releases";
+const STORE_UPDATES: &str = "ms-windows-store://downloadsandupdates";
 
 #[derive(Serialize)]
 pub struct Found {
@@ -39,8 +40,17 @@ async fn find(app: &AppHandle) -> Result<Option<Update>, Error> {
         .await
 }
 
+/// Gli aggiornamenti di questa copia arrivano dal Microsoft Store.
+#[tauri::command]
+pub fn update_from_store() -> bool {
+    crate::from_store()
+}
+
 #[tauri::command]
 pub async fn update_check(app: AppHandle) -> Result<Found, String> {
+    if crate::from_store() {
+        return Ok(Found { current: app.package_info().version.to_string(), available: None, installable: false });
+    }
     let found = match find(&app).await {
         Ok(found) => found,
         // su GitHub non c'è ancora niente di pubblicato
@@ -74,8 +84,9 @@ pub async fn update_install(app: AppHandle) -> Result<(), String> {
     update.download_and_install(|_, _| {}, || {}).await.map_err(failed)
 }
 
-/// La pagina delle versioni, per chi usa l'app senza installarla.
+/// La pagina delle versioni, per chi usa l'app senza installarla, o quella degli aggiornamenti dello Store.
 #[tauri::command]
 pub fn update_page() -> Result<(), String> {
-    std::process::Command::new("explorer").arg(RELEASES).spawn().map(drop).map_err(|e| e.to_string())
+    let page = if crate::from_store() { STORE_UPDATES } else { RELEASES };
+    std::process::Command::new("explorer").arg(page).spawn().map(drop).map_err(|e| e.to_string())
 }

@@ -62,6 +62,18 @@ mod notice;
 #[cfg(windows)]
 pub use notice::show as notify;
 #[cfg(windows)]
+mod package;
+#[cfg(windows)]
+pub use package::{from_store, set_store_startup, started_with_windows, store_data_dir, store_startup};
+#[cfg(not(windows))]
+pub fn from_store() -> bool {
+    false
+}
+#[cfg(not(windows))]
+pub fn store_data_dir() -> Option<std::path::PathBuf> {
+    None
+}
+#[cfg(windows)]
 mod sound;
 #[cfg(windows)]
 mod clipboard;

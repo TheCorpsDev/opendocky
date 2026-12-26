@@ -1,0 +1,199 @@
+# Microsoft Store
+
+OpenDocky va nello Store come pacchetto MSIX. Lo firma Microsoft, quindi non serve un certificato e l'avviso
+SmartScreen non compare. Il programma è lo stesso dell'installer: all'avvio si accorge di essere nel pacchetto
+(`crates/actions/src/package.rs`) e cambia queste cose.
+
+| | Installer da GitHub | Microsoft Store |
+|---|---|---|
+| Dati | `%APPDATA%\OpenDocky` | `%LOCALAPPDATA%\Packages\<pacchetto>\LocalState\OpenDocky` |
+| Dati di WebView2 | `%LOCALAPPDATA%\it.thecorpscloud.opendocky` | `LocalState\WebView` del pacchetto |
+| Avvio con Windows | registro, chiave `Run` | attività di avvio del pacchetto |
+| Aggiornamenti | dall'app, con `latest.json` | dallo Store; l'app non controlla niente |
+| Windows | 10 e 11 | 11 (WebView2 c'è sempre) |
+
+Al primo avvio la copia dello Store parte dai profili di quella installata da GitHub, se ci sono, e li lascia dove
+sono. Poi le due copie vanno ognuna per conto suo. Disinstallando quella dello Store Windows cancella anche i suoi dati.
+
+Chi passa allo Store dovrebbe disinstallare la copia di GitHub (`%APPDATA%\OpenDocky` resta): ne gira una alla volta, e
+se partono tutte e due con Windows la seconda apre la finestra della prima.
+
+## Una volta sola
+
+1. Account sviluppatore **individuale**, gratuito: <https://storedeveloper.microsoft.com>. Chiede un account Microsoft
+   personale, un documento e un selfie. Il nome dell'editore è pubblico e non deve sembrare quello di un'azienda,
+   altrimenti serve un account aziendale (regola 10.14).
+2. Su Partner Center: nuovo prodotto, **app MSIX**, riserva il nome `OpenDocky`.
+3. In *Gestione del prodotto › Identità del prodotto* ci sono tre valori. Copiali, uguali anche nelle maiuscole, in
+   `packaging/msix/identity.env`. Non sono segreti: finiscono in ogni pacchetto.
+
+   ```sh
+   NAME="…"             # Package/Identity/Name
+   PUBLISHER="CN=…"     # Package/Identity/Publisher
+   PUBLISHER_NAME="…"   # Package/Properties/PublisherDisplayName
+   DISPLAY_NAME="OpenDocky"
+   ```
+
+## A ogni versione
+
+1. Alza il numero di versione come in [RILASCIO.md](RILASCIO.md) e unisci in `main`: l'informativa sulla privacy che lo
+   Store controlla è quella lì. La quarta cifra la mette lo script ed è sempre 0.
+2. `./scripts/build-windows.sh`, poi `./scripts/build-msix.sh`.
+3. Su Partner Center: nuovo invio, carica `dist/windows/OpenDocky.msix`, scrivi le novità e invia.
+
+## Provare il pacchetto
+
+Con la **Modalità sviluppatore** di Windows accesa non serve una firma. Chiudi prima l'altra copia di OpenDocky: ne
+gira una alla volta.
+
+```powershell
+./scripts/build-msix.sh --dev     # da WSL
+Add-AppxPackage -Register $env:USERPROFILE\opendocky-build\msix\AppxManifest.xml
+Get-AppxPackage OpenDocky.Dev | Remove-AppxPackage     # per toglierlo, con i suoi dati
+```
+
+Va aperta dal menu Start («OpenDocky (Dev)»), senza opzioni: con `--dati` e `--senza-dispositivo` è una prova e si
+comporta come fuori dal pacchetto.
+
+Prima di inviare conviene anche il Windows App Certification Kit, che è lo stesso controllo automatico dello Store. Con il
+pacchetto di prova installato, da PowerShell come amministratore:
+
+```powershell
+& "${env:ProgramFiles(x86)}\Windows Kits\10\App Certification Kit\appcert.exe" test -packagefullname (Get-AppxPackage OpenDocky.Dev).PackageFullName -reportoutputpath $env:TEMP\opendocky.xml
+```
+
+L'esito deve essere `PASS`. La voce facoltativa «Eseguibili bloccati» non passa e va bene così: segnala le app che avviano
+altri programmi, che è il mestiere di OpenDocky, e conta solo per Windows in modalità S.
+
+## Cosa scrivere nell'invio
+
+- **Prezzo e disponibilità:** gratis, tutti i mercati.
+- **Proprietà:** categoria *Utilità e strumenti*. Informativa sulla privacy:
+  <https://github.com/TheCorpsDev/opendocky/blob/main/PRIVACY.md>. Sito: <https://github.com/TheCorpsDev/opendocky>.
+  Supporto: <https://github.com/TheCorpsDev/opendocky/issues>.
+- **Requisiti di sistema aggiuntivi:** `Ajazz AKP03E rev. 2 USB controller (USB ID 0300:3002)` /
+  `Controller USB Ajazz AKP03E rev. 2 (ID USB 0300:3002)`. È l'unico modello che l'app riconosce (`crates/device`).
+- **Classificazione per età:** questionario IARC, tipo *utilità*. L'app non ha contenuti, acquisti, chat né posizione.
+- **Schermate** (almeno una, meglio quattro o più, per lingua) e **logo** 300×300. Da Windows, con l'app compilata:
+
+  ```powershell
+  node app/e2e/screenshots.mjs target/release/opendocky-app.exe dist/store/it it
+  node app/e2e/screenshots.mjs target/release/opendocky-app.exe dist/store/en en
+  npx --prefix app tauri icon app/app-icon.svg -o dist/store -p 300
+  ```
+
+### Perché `runFullTrust`
+
+> OpenDocky is a classic Win32 desktop app (Rust and WebView2) that configures a USB controller with LCD keys. It
+> needs full trust to talk to the controller over HID, and to do what the user assigns to its keys and knobs: open
+> programs and files, send keyboard shortcuts and mouse clicks, change the volume of single apps, switch the audio
+> output, manage windows, and switch profile according to the app in the foreground. None of this is available to an
+> app container. It runs as the current user, never asks for administrator rights and installs no drivers or services.
+
+### Note per la certificazione
+
+> OpenDocky configures the Ajazz AKP03E, a USB controller with 6 LCD keys, 3 buttons and 3 knobs. YOU CAN TEST IT
+> WITHOUT THE DEVICE: the window shows a full on-screen copy of the controller. Without the hardware the status at the
+> top reads "Waiting for the AKP03E: connect it to the PC." This is expected: you can still create profiles, assign
+> actions and run them from the window.
+>
+> 1. Start the app. A short guide opens; press Esc to skip it.
+> 2. Example profiles are already there. With editing off (the pencil at the top right), click a key on the drawing to
+>    run its action. For example, on page 2 the "Calculator" key opens the Windows calculator. The Spotify and Discord
+>    keys need those apps.
+> 3. Turn the pencil on and click a key to change its action, title, image or colour. The column on the right lists all
+>    the actions; drag one onto a key.
+> 4. Closing the window leaves the app in the notification area, next to the clock. To quit, right-click its icon.
+> 5. Device > Startup turns on starting with Windows. It is off by default.
+>
+> No account is needed. The Spotify, Discord, Orbital, Claude Code and Tapo plugins are optional and concern software or
+> devices the user already has; everything else works without them. The app needs no non-Microsoft driver or service.
+> Updates come only from the Store: the GitHub updater in the source code is disabled in this package.
+
+### Scheda in inglese
+
+**Short description:** Set up the keys and knobs of your Ajazz AKP03E: apps, shortcuts, per-app volume, flows and
+profiles. Free, open source, no account.
+
+**Description:**
+
+> Requires an Ajazz AKP03E rev. 2 USB controller (6 LCD keys, 3 round buttons, 3 knobs; USB ID 0300:3002). OpenDocky is an independent,
+> open-source project and is not affiliated with Ajazz. Close the vendor software before using it: only one program at a
+> time can talk to the device.
+>
+> OpenDocky is a small app to decide what every key and knob of your controller does. The window mirrors the device in
+> real time: drag an action onto a key and it is there.
+>
+> KEYS
+> Open apps, files, folders and websites. Press keyboard shortcuts, type text, enter passwords encrypted by Windows.
+> Control media, microphone, audio output and windows. Show the clock, a timer, the PC status or what is playing.
+> Every key can do different things on tap, double tap and long press.
+>
+> KNOBS
+> Master volume, the volume of a single app, display brightness, page scrolling, or any action you like.
+>
+> FLOWS AND SWITCHES
+> Run several actions one after the other with a single key, or alternate between two.
+>
+> YOUR LOOK
+> Titles, colours, built-in icons, your own images, and one picture across all six keys.
+>
+> PROFILES, PAGES AND FOLDERS
+> As many as you want. A profile can switch on by itself when you open an app.
+>
+> OPTIONAL PLUGINS
+> Extra keys for Spotify, Discord, TP-Link Tapo smart plugs, Orbital and Claude Code, if you already use them.
+>
+> PRIVATE
+> No account, no ads, no telemetry. Your settings stay on your PC.
+>
+> In English and Italian. The source code is on GitHub under the MIT licence. Product names belong to their owners.
+
+**Features:** A live view of the device · Tap, double tap and long press · Per-app volume on the knobs · Flows with
+pauses · Automatic profiles · Pages and folders · Your own images and icons · Protected backup of your profiles
+
+**Search terms:** macro pad, lcd keys, macro keyboard, volume mixer, shortcuts, hotkeys, usb controller
+
+### Scheda in italiano
+
+**Descrizione breve:** Imposta tasti e manopole del tuo Ajazz AKP03E: app, scorciatoie, volume per app, flussi e
+profili. Gratis, open source, senza account.
+
+**Descrizione:**
+
+> Richiede un controller USB Ajazz AKP03E rev. 2 (6 tasti LCD, 3 pulsanti tondi, 3 manopole; ID USB 0300:3002). OpenDocky è un progetto
+> indipendente e open source, non affiliato ad Ajazz. Prima di usarlo chiudi il software del produttore: il dispositivo
+> parla con un programma alla volta.
+>
+> OpenDocky è una piccola app per decidere cosa fa ogni tasto e ogni manopola del controller. La finestra mostra il
+> dispositivo in tempo reale: trascini un'azione su un tasto ed è già lì.
+>
+> TASTI
+> Apri app, file, cartelle e siti. Premi scorciatoie, scrivi testi, inserisci password cifrate da Windows. Comanda
+> musica, microfono, uscita audio e finestre. Mostra l'orologio, un timer, lo stato del PC o il brano in ascolto. Ogni
+> tasto può fare cose diverse con un tocco, un doppio tocco o una pressione lunga.
+>
+> MANOPOLE
+> Volume generale, volume di una singola app, luminosità dei display, scorrimento delle pagine o l'azione che vuoi.
+>
+> FLUSSI E INTERRUTTORI
+> Più azioni una dopo l'altra con un tasto solo, oppure due azioni che si alternano.
+>
+> IL TUO ASPETTO
+> Titoli, colori, icone integrate, immagini tue e un'unica immagine su tutti e sei i tasti.
+>
+> PROFILI, PAGINE E CARTELLE
+> Quanti ne vuoi. Un profilo può attivarsi da solo quando apri un'app.
+>
+> PLUGIN FACOLTATIVI
+> Tasti in più per Spotify, Discord, prese smart TP-Link Tapo, Orbital e Claude Code, se già li usi.
+>
+> PRIVATO
+> Niente account, pubblicità o telemetria. Le impostazioni restano sul tuo PC.
+>
+> In italiano e in inglese. Il codice è su GitHub con licenza MIT. I nomi dei prodotti sono dei rispettivi proprietari.
+
+**Funzioni:** Il dispositivo dal vivo nella finestra · Tocco, doppio tocco e pressione lunga · Volume per app sulle
+manopole · Flussi con pause · Profili automatici · Pagine e cartelle · Immagini e icone tue · Copia protetta dei profili
+
+**Termini di ricerca:** macro pad, tasti lcd, tastiera macro, mixer volume, scorciatoie, controller usb

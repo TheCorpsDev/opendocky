@@ -17,7 +17,7 @@ letture delle prese sono valori di esempio.*
 Il dispositivo è bello, il software che lo accompagna è pesante e limitato. OpenDocky è una piccola app
 nativa che fa le stesse cose (e qualcuna in più), tiene le impostazioni in file leggibili sul tuo PC e non
 chiede account. Nessuna telemetria: l'unica cosa che fa da sé in rete è chiedere a GitHub se c'è una
-versione nuova, e si può spegnere.
+versione nuova, e si può spegnere. I dettagli sono nell'[informativa sulla privacy](PRIVACY.md#italiano).
 
 ## Cosa fa
 
@@ -159,7 +159,8 @@ OpenDocky, con **solo lo stato**: niente messaggi né percorsi, e non manda nien
 
 1. Scarica il file e mettilo dove vuoi.
 2. Aggiungi queste righe a `~/.claude/settings.json`, al posto di `$SCRIPT` il percorso del file e di `$FOLDER`
-   la cartella: `C:/Users/TU/AppData/Roaming/OpenDocky/claude` (da WSL, `/mnt/c/Users/TU/AppData/Roaming/OpenDocky/claude`).
+   la cartella scritta in Plugin › Claude Code, di solito `C:/Users/TU/AppData/Roaming/OpenDocky/claude` (da WSL,
+   `/mnt/c/Users/TU/AppData/Roaming/OpenDocky/claude`).
    Se hai già degli hook, aggiungili ai tuoi.
 
 ```json

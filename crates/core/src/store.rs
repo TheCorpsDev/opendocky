@@ -80,6 +80,35 @@ impl Store {
         self.profile_files().is_empty()
     }
 
+    /// Il primo avvio della copia dello Store parte dai profili di quella dell'installer, che restano dove
+    /// sono. Non fa niente se qui c'è già qualcosa o se di là non c'è niente. Vero se li ha copiati.
+    pub fn adopt(&self, other: &Path) -> Result<bool, String> {
+        if self.dir.exists() || Store::new(other).is_empty() {
+            return Ok(false);
+        }
+        // si copia accanto e si rinomina alla fine: un'interruzione non lascia dati a metà
+        let partial = self.dir.with_extension("tmp");
+        let _ = fs::remove_dir_all(&partial);
+        let copy = || -> std::io::Result<()> {
+            fs::create_dir_all(&partial)?;
+            if other.join("settings.json").is_file() {
+                fs::copy(other.join("settings.json"), partial.join("settings.json"))?;
+            }
+            for folder in ["profiles", "images"] {
+                fs::create_dir_all(partial.join(folder))?;
+                let Ok(files) = fs::read_dir(other.join(folder)) else { continue };
+                for file in files {
+                    let file = file?;
+                    if file.file_type()?.is_file() {
+                        fs::copy(file.path(), partial.join(folder).join(file.file_name()))?;
+                    }
+                }
+            }
+            fs::rename(&partial, &self.dir)
+        };
+        copy().map(|()| true).map_err(|e| format!("{}: {e}", other.display()))
+    }
+
     /// Vero al primo avvio di questa versione su profili che c'erano già: l'app è appena stata
     /// aggiornata. Va chiesto una volta sola, prima che il motore crei i profili di esempio.
     pub fn just_updated(&self, version: &str) -> bool {
@@ -257,6 +286,31 @@ mod tests {
         assert!(store.just_updated("1.1.0"));
         assert!(!store.just_updated("1.1.0"));
         let _ = fs::remove_dir_all(&store.dir);
+    }
+
+    #[test]
+    fn la_copia_dello_store_parte_dai_profili_di_quella_installata() {
+        let (installed, packaged) = (temp_store("installata"), temp_store("pacchetto"));
+        let _ = fs::remove_dir_all(&packaged.dir);
+        assert!(!packaged.adopt(&installed.dir).unwrap(), "di là non c'è ancora niente");
+        assert!(!packaged.dir.exists());
+
+        let library = crate::example::library();
+        installed.save(&library).unwrap();
+        fs::create_dir_all(installed.images_dir()).unwrap();
+        fs::write(installed.images_dir().join("a.png"), b"immagine").unwrap();
+        assert!(packaged.adopt(&installed.dir).unwrap());
+        assert_eq!(packaged.load().unwrap(), installed.load().unwrap());
+        assert_eq!(fs::read(packaged.images_dir().join("a.png")).unwrap(), b"immagine");
+
+        // la seconda volta valgono quelli di qui
+        fs::remove_dir_all(installed.profiles_dir()).unwrap();
+        installed.save_profile(&library.profiles[0]).unwrap();
+        assert!(!packaged.adopt(&installed.dir).unwrap());
+        assert_eq!(packaged.load().unwrap().profiles.len(), library.profiles.len());
+        for store in [installed, packaged] {
+            let _ = fs::remove_dir_all(&store.dir);
+        }
     }
 
     #[test]

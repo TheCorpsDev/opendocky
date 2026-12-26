@@ -1,16 +1,35 @@
 // Rifà gli screenshot del README (docs/img) dall'app vera, compilata, con i profili di esempio e
 // senza dispositivo. Solo Windows. Non preme mai un tasto del dispositivo.
 //
-// node app/e2e/screenshots.mjs <opendocky-app.exe> <cartella dove scrivere i png>
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+// node app/e2e/screenshots.mjs <opendocky-app.exe> <cartella dove scrivere i png> [it|en]
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { rmSync } from "node:fs";
-import { folder, sleep, until, withApp } from "./harness.mjs";
+import { data, folder, sleep, until, withApp } from "./harness.mjs";
 
 const out = resolve(process.argv[3] ?? "docs/img");
 mkdirSync(out, { recursive: true });
+const lang = process.argv[4] ?? "it";
+const words = {
+  it: { close: "Chiudi", look: "Aspetto", device: "Dispositivo", info: "Informazioni", meeting: "Riunione" },
+  en: { close: "Close", look: "Appearance", device: "Device", info: "Information", meeting: "Meeting" },
+}[lang];
+
+/** I profili di esempio nascono nella lingua di Windows: su un PC in italiano i loro nomi si traducono qui,
+ *  con le stesse parole che l'app usa su un PC in inglese. */
+async function englishExamples() {
+  await withApp(async () => sleep(500));
+  const source = readFileSync(join(import.meta.dirname, "../../crates/core/src/example.rs"), "utf8");
+  const table = new Map([...source.split("const ENGLISH")[1].split("];")[0].matchAll(/\("(.+?)", "(.+?)"\)/g)].map((m) => [m[1], m[2]]));
+  for (const file of readdirSync(join(data, "profiles"))) {
+    const path = join(data, "profiles", file);
+    const text = readFileSync(path, "utf8").replace(/"(title|name)":(\s*)"([^"]+)"/g, (all, field, space, name) => (table.has(name) ? `"${field}":${space}"${table.get(name)}"` : all));
+    writeFileSync(path, text);
+  }
+}
 
 try {
+  if (lang === "en") await englishExamples();
   await withApp(async ({ run, screen, command, see, call }) => {
     // 1280×820 a 1,25: png da 1600×1025, come quelli già nel README
     await call("Emulation.setDeviceMetricsOverride", { width: 1280, height: 820, deviceScaleFactor: 1.25, mobile: false });
@@ -26,15 +45,18 @@ try {
     const there = (what, selector) => until(what, () => run(`document.querySelector(${JSON.stringify(selector)}) !== null`));
     const gone = (what, selector) => until(what, () => run(`document.querySelector(${JSON.stringify(selector)}) === null`));
     const closePopover = async () => {
-      await js(`document.querySelector('.pop .x, .pop button[aria-label=Chiudi]')?.click();`);
+      await js(`document.querySelector('.pop .x, .pop button[aria-label=${words.close}]')?.click();`);
       await sleep(300);
     };
 
     let now = await screen();
-    await command({ type: "set_language", language: "it" });
+    await command({ type: "set_language", language: lang });
     await command({ type: "set_tour_seen", on: true });
     await gone("la guida chiusa", ".tour");
     await command({ type: "set_wall", at: now.location, wall: null });
+
+    // «Prova senza dispositivo», nella scheda dello Store, sembrerebbe una versione di prova
+    await js(`document.querySelector('[role=status].status').style.visibility = 'hidden';`);
 
     // le azioni: il catalogo aperto, fatto scorrere fino ai plugin
     await press(".side-handle");
@@ -49,7 +71,7 @@ try {
     await press(".ctl.key", 3);
     await there("il menu del tasto", ".pop .slots");
     await shot("configure");
-    await text(".pop button, .pop [role=tab]", "Aspetto");
+    await text(".pop button, .pop [role=tab]", words.look);
     await sleep(500);
     await shot("appearance");
     await closePopover();
@@ -71,7 +93,7 @@ try {
       { type: "hotkey", keys: ["Ctrl", "Shift", "V"] },
     ];
     await command({ type: "edit", at: now.location, target: { kind: "key", index: 1 }, change: { field: "dressed", value: { trigger: "tap", action: { type: "flow", steps: flow }, icon: "flow", color: "#6B3FA0" } } });
-    await command({ type: "edit", at: now.location, target: { kind: "key", index: 1 }, change: { field: "title", value: "Riunione" } });
+    await command({ type: "edit", at: now.location, target: { kind: "key", index: 1 }, change: { field: "title", value: words.meeting } });
     await sleep(500);
     await press(".ctl.key", 1);
     await there("il menu del tasto", ".pop .slots");
@@ -103,9 +125,9 @@ try {
     await shot("wallpaper");
 
     // la pagina Dispositivo
-    await press(".rail button[aria-label=Dispositivo]");
+    await press(`.rail button[aria-label=${words.device}]`);
     await there("la vista Dispositivo", ".device-view");
-    await text(".device-view .menu button", "Informazioni");
+    await text(".device-view .menu button", words.info);
     await sleep(500);
     await shot("device");
   });

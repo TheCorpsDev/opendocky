@@ -234,12 +234,33 @@ export function DeviceView({ screen, preview, updates, onTour, at, onAt }: Props
   );
 }
 
+/** La copia del Microsoft Store: le versioni nuove le installa lui. */
+function StoreCard({ version }: { version: string }) {
+  return (
+    <div className="status-card ok" role="status">
+      <span className="sc-ic">
+        <Icon name="check" />
+      </span>
+      <div className="sc-tx">
+        <b>{t("The Microsoft Store keeps it up to date")}</b>
+        <small>{t("You have {0}. New versions arrive on their own; your profiles stay.", version)}</small>
+      </div>
+      <div className="sc-go">
+        <button type="button" className="btn" onClick={() => void invoke("update_page")}>
+          {t("Open the Store")}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /** Come stai: ultima versione, nuova versione da installare, oppure ancora niente di controllato. */
 function UpdateCard({ updates, automatic, version }: { updates: UpdateState; automatic: boolean; version: string }) {
-  const { found, busy, checked, check, install, error } = updates;
+  const { store, found, busy, checked, check, install, error } = updates;
   const next = found?.available;
   const current = found?.current ?? version;
   const when = checked ? t(", checked at {0}", checked.slice(0, 5)) : "";
+  if (store) return <StoreCard version={version} />;
   const checkNow = (
     <button type="button" className="btn" disabled={busy !== null} onClick={check}>
       <Icon name="refresh" />

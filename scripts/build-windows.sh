@@ -13,9 +13,10 @@ win_home=$(cd /mnt/c && cmd.exe /c 'echo %USERPROFILE%' 2>/dev/null | tr -d '\r'
 dest="$(wslpath "$win_home")/opendocky-build"
 
 mkdir -p "$dest" dist/windows
-# --delete non tocca le cartelle escluse: node_modules e target restano e velocizzano
+# --delete non tocca le cartelle escluse: node_modules e target restano e velocizzano, msix può essere
+# il pacchetto in prova (build-msix.sh)
 rsync -a --delete --exclude .git --exclude target --exclude node_modules --exclude dist \
-  --exclude probe --exclude 'app/src-tauri/gen' ./ "$dest/"
+  --exclude probe --exclude 'app/src-tauri/gen' --exclude /msix --exclude /priconfig.xml ./ "$dest/"
 
 rm -f "$dest"/target/release/bundle/nsis/*.sig dist/windows/latest.json
 

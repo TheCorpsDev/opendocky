@@ -34,6 +34,11 @@ export function keepChecking(look: () => Promise<boolean>) {
 /** Controlla se c'è una versione nuova: da sé all'avvio e una volta all'ora (se l'utente lo lascia
  *  acceso), o quando lo chiede. La annuncia una volta sola e installa solo su richiesta. */
 export function useUpdate(automatic: boolean) {
+  // la copia del Microsoft Store si aggiorna da lì: qui non si controlla niente. `null` finché non si sa
+  const [store, setStore] = useState<boolean | null>(null);
+  useEffect(() => {
+    invoke<boolean>("update_from_store").then(setStore, () => setStore(false));
+  }, []);
   const [found, setFound] = useState<Found | null>(null);
   const [busy, setBusy] = useState<"check" | "install" | null>(null);
   const [error, setError] = useState("");
@@ -58,7 +63,7 @@ export function useUpdate(automatic: boolean) {
   }, [look]);
 
   useEffect(() => {
-    if (!automatic) return;
+    if (!automatic || store !== false) return;
     // non chiesto: se non riesce resta in silenzio, e non tocca `busy`, che è dei pulsanti
     return keepChecking(async () => {
       try {
@@ -75,7 +80,7 @@ export function useUpdate(automatic: boolean) {
         return false;
       }
     });
-  }, [automatic, look]);
+  }, [automatic, look, store]);
 
   const install = useCallback(() => {
     setBusy("install");
@@ -85,5 +90,5 @@ export function useUpdate(automatic: boolean) {
       .finally(() => setBusy(null));
   }, []);
 
-  return { found, busy, error, checked, check, install };
+  return { store, found, busy, error, checked, check, install };
 }
