@@ -1,5 +1,7 @@
 # Microsoft Store
 
+Pubblicato dalla 1.4.0: <https://apps.microsoft.com/detail/9NC0S27Z2CBF>.
+
 OpenDocky va nello Store come pacchetto MSIX. Lo firma Microsoft, quindi non serve un certificato e l'avviso
 SmartScreen non compare. Il programma è lo stesso dell'installer: all'avvio si accorge di essere nel pacchetto
 (`crates/actions/src/package.rs`) e cambia queste cose.
@@ -12,19 +14,22 @@ SmartScreen non compare. Il programma è lo stesso dell'installer: all'avvio si 
 | Aggiornamenti | dall'app, con `latest.json` | dallo Store; l'app non controlla niente |
 | Windows | 10 e 11 | 11 (WebView2 c'è sempre) |
 
-Al primo avvio la copia dello Store parte dai profili di quella installata da GitHub, se ci sono, e li lascia dove
-sono. Poi le due copie vanno ognuna per conto suo. Disinstallando quella dello Store Windows cancella anche i suoi dati.
+Al primo avvio la copia dello Store parte da profili, immagini e impostazioni di quella installata da GitHub, se ci
+sono, e li lascia dove sono. I backup dei profili non li copia. Poi le due copie vanno ognuna per conto suo.
+Disinstallando quella dello Store Windows cancella anche i suoi dati.
 
 Chi passa allo Store dovrebbe disinstallare la copia di GitHub (`%APPDATA%\OpenDocky` resta): ne gira una alla volta, e
-se partono tutte e due con Windows la seconda apre la finestra della prima.
+se partono tutte e due con Windows la seconda apre la finestra della prima. Chi usa il tasto **Sessioni di Claude** deve
+anche cambiare la cartella negli hook di Claude Code, perché è dentro i dati: quella giusta è scritta in
+Plugin › Claude Code.
 
-## Una volta sola
+## Una volta sola (già fatto)
 
 1. Account sviluppatore **individuale**, gratuito: <https://storedeveloper.microsoft.com>. Chiede un account Microsoft
    personale, un documento e un selfie. Il nome dell'editore è pubblico e non deve sembrare quello di un'azienda,
    altrimenti serve un account aziendale (regola 10.14).
 2. Su Partner Center: nuovo prodotto, **app MSIX**, riserva il nome `OpenDocky`.
-3. In *Gestione del prodotto › Identità del prodotto* ci sono tre valori. Copiali, uguali anche nelle maiuscole, in
+3. In *Product management › Product identity* ci sono tre valori. Copiali, uguali anche nelle maiuscole, in
    `packaging/msix/identity.env`. Non sono segreti: finiscono in ogni pacchetto.
 
    ```sh
@@ -39,7 +44,11 @@ se partono tutte e due con Windows la seconda apre la finestra della prima.
 1. Alza il numero di versione come in [RILASCIO.md](RILASCIO.md) e unisci in `main`: l'informativa sulla privacy che lo
    Store controlla è quella lì. La quarta cifra la mette lo script ed è sempre 0.
 2. `./scripts/build-windows.sh`, poi `./scripts/build-msix.sh`.
-3. Su Partner Center: nuovo invio, carica `dist/windows/OpenDocky.msix`, scrivi le novità e invia.
+3. Su [Partner Center](https://partner.microsoft.com/en-us/dashboard/products/9NC0S27Z2CBF/overview): *Start update*,
+   carica `dist/windows/OpenDocky.msix`, scrivi le novità nelle due lingue (*What's new in this version*) e invia con
+   *Submit for certification*.
+
+L'esito arriva di solito in poche ore, al massimo in tre giorni lavorativi. Se passa, la versione si pubblica da sola.
 
 ## Provare il pacchetto
 
@@ -67,13 +76,21 @@ altri programmi, che è il mestiere di OpenDocky, e conta solo per Windows in mo
 
 ## Cosa scrivere nell'invio
 
-- **Prezzo e disponibilità:** gratis, tutti i mercati.
-- **Proprietà:** categoria *Utilità e strumenti*. Informativa sulla privacy:
-  <https://github.com/TheCorpsDev/opendocky/blob/main/PRIVACY.md>. Sito: <https://github.com/TheCorpsDev/opendocky>.
-  Supporto: <https://github.com/TheCorpsDev/opendocky/issues>.
-- **Requisiti di sistema aggiuntivi:** `Ajazz AKP03E rev. 2 USB controller (USB ID 0300:3002)` /
-  `Controller USB Ajazz AKP03E rev. 2 (ID USB 0300:3002)`. È l'unico modello che l'app riconosce (`crates/device`).
-- **Classificazione per età:** questionario IARC, tipo *utilità*. L'app non ha contenuti, acquisti, chat né posizione.
+Partner Center è in inglese: tra parentesi il nome della pagina.
+
+- **Prezzo e disponibilità** (*Pricing and availability*): gratis, tutti i mercati, pubblicazione appena certificata.
+- **Proprietà** (*Properties*):
+  - categoria *Utilities & tools*;
+  - alla domanda sui dati personali rispondi *Yes*, con l'informativa
+    <https://github.com/TheCorpsDev/opendocky/blob/main/PRIVACY.md>;
+  - sito <https://github.com/TheCorpsDev/opendocky>, supporto <https://github.com/TheCorpsDev/opendocky/issues>;
+  - togli la spunta al backup automatico dei dati su OneDrive.
+- **Classificazione per età** (*Age ratings*): questionario IARC, tipo *utilità*. L'app non ha contenuti, acquisti, chat
+  né posizione. Va rifatto solo se una versione nuova cambia le risposte.
+- **Pacchetto** (*Packages*): l'avviso su `runFullTrust` è previsto. La motivazione va in *Submission options*.
+- **Scheda** (*Store listings*): una per lingua, coi testi qui sotto. Il controller richiesto sta nella prima riga della
+  descrizione, perché nella scheda non c'è un campo per i requisiti aggiuntivi. È l'unico modello che l'app riconosce
+  (`crates/device`).
 - **Schermate** (almeno una, meglio quattro o più, per lingua) e **logo** 300×300. Da Windows, con l'app compilata:
 
   ```powershell
@@ -82,15 +99,23 @@ altri programmi, che è il mestiere di OpenDocky, e conta solo per Windows in mo
   npx --prefix app tauri icon app/app-icon.svg -o dist/store -p 300
   ```
 
+Prima di salvare una scheda aspetta che tutte le schermate siano caricate e contale: se un caricamento non riesce,
+l'immagine manca senza nessun avviso. Dopo aver salvato riapri la scheda e controlla anche i termini di ricerca: nel
+primo invio quelli inglesi non erano rimasti.
+
 ### Perché `runFullTrust`
 
-> OpenDocky is a classic Win32 desktop app (Rust and WebView2) that configures a USB controller with LCD keys. It
-> needs full trust to talk to the controller over HID, and to do what the user assigns to its keys and knobs: open
-> programs and files, send keyboard shortcuts and mouse clicks, change the volume of single apps, switch the audio
-> output, manage windows, and switch profile according to the app in the foreground. None of this is available to an
-> app container. It runs as the current user, never asks for administrator rights and installs no drivers or services.
+In *Submission options*, al massimo 500 caratteri:
+
+> OpenDocky is a Win32 desktop app (Rust and WebView2) that configures a USB controller with LCD keys. It needs full
+> trust to talk to the controller over HID and to do what the user assigns to keys and knobs: open programs and files,
+> send shortcuts and clicks, change the volume of single apps, switch audio output, manage windows and follow the
+> foreground app. None of this is available to an app container. It never asks for administrator rights and installs no
+> drivers or services.
 
 ### Note per la certificazione
+
+In *Additional Testing Information*, nel menu a sinistra del prodotto, fuori dall'invio:
 
 > OpenDocky configures the Ajazz AKP03E, a USB controller with 6 LCD keys, 3 buttons and 3 knobs. YOU CAN TEST IT
 > WITHOUT THE DEVICE: the window shows a full on-screen copy of the controller. Without the hardware the status at the
@@ -152,7 +177,8 @@ profiles. Free, open source, no account.
 **Features:** A live view of the device · Tap, double tap and long press · Per-app volume on the knobs · Flows with
 pauses · Automatic profiles · Pages and folders · Your own images and icons · Protected backup of your profiles
 
-**Search terms:** macro pad, lcd keys, macro keyboard, volume mixer, shortcuts, hotkeys, usb controller
+**Search terms** (al massimo 7, di 40 caratteri; Invio dopo ognuno): macro pad, lcd keys, macro keyboard, volume mixer,
+shortcuts, hotkeys, usb controller
 
 ### Scheda in italiano
 
