@@ -5,6 +5,10 @@
 An open-source configurator for the **Ajazz AKP03E** (6 LCD keys, 3 round buttons, 3 knobs), built to
 replace the vendor software. Windows only.
 
+**[Get it from the Microsoft Store](https://apps.microsoft.com/detail/9NC0S27Z2CBF)** or
+[download the installer](https://github.com/TheCorpsDev/opendocky/releases/latest). It is free either way: see
+[Installation](#installation).
+
 The interface is available in **English** and **Italian**: it follows the Windows language, and you can
 change it in Device › Language.
 
@@ -18,7 +22,8 @@ example values.*
 The device is nice, the software that comes with it is heavy and limited. OpenDocky is a small native
 app that does the same things (and some more), keeps your settings in readable files on your PC and
 needs no account. No telemetry: the only thing it does online by itself is ask GitHub whether there is a new
-version, and you can turn that off. Details are in the [privacy policy](PRIVACY.md).
+version, and you can turn that off (the Microsoft Store version never does it). Details
+are in the [privacy policy](PRIVACY.md).
 
 ## What it does
 
@@ -122,20 +127,38 @@ across the six keys, an image, or dark displays. The first touch only closes it.
 
 You need a 64-bit (x64) PC with **Windows 11** or **Windows 10** (version 22H2 recommended). OpenDocky has not
 been tested on Windows 10 yet: if something does not work there, please
-[open an issue](https://github.com/TheCorpsDev/opendocky/issues). The window relies on Microsoft's WebView2,
-already part of Windows 11; if it is missing, the installer downloads it, so stay connected to the internet.
+[open an issue](https://github.com/TheCorpsDev/opendocky/issues).
+
+Before starting OpenDocky close the Ajazz software (and OpenDeck, if you use it): only one program at a
+time can talk to the device.
+
+The program is the same in both versions: pick one, because only one copy can run at a time.
+
+### Microsoft Store (Windows 11)
+
+Install it from the [Microsoft Store](https://apps.microsoft.com/detail/9NC0S27Z2CBF). There is no SmartScreen warning,
+and the Store keeps it up to date.
+
+If you already use the installer version, quit it from its icon near the clock before opening the Store one. At its
+first launch the Store version copies your profiles, images and settings; then you can uninstall the other. Profile
+backups are not copied: they stay in `%APPDATA%\OpenDocky`.
+
+Your settings live in `%LOCALAPPDATA%\Packages\TheCorpsDev.OpenDocky_h0tmv61796kgw\LocalState\OpenDocky`. Windows
+deletes them if you uninstall the app, so export your profiles first if you want to keep them.
+
+### Installer (Windows 10 and 11)
 
 Download the installer (the `.exe` file) from the
 [latest release](https://github.com/TheCorpsDev/opendocky/releases/latest) and run it. It installs for your user
 only, no administrator rights needed. The installer is not signed by a certificate authority, so Windows may show
-a SmartScreen warning.
+a SmartScreen warning. The window relies on Microsoft's WebView2, already part of Windows 11; if it is missing, the
+installer downloads it, so stay connected to the internet.
 
 The installed app looks for a new version when it starts and once an hour, tells you with a Windows
 notification, and installs it when you press "Install". You can turn this off in the Updates page.
 Updates are verified against the project's signing key before they run.
 
-Before starting OpenDocky close the Ajazz software (and OpenDeck, if you use it): only one program at a
-time can talk to the device. Your settings live in `%APPDATA%\OpenDocky`.
+Your settings live in `%APPDATA%\OpenDocky`.
 
 ### Build it yourself
 
@@ -161,7 +184,8 @@ containing **only the state**: no messages or paths, and nothing is sent over th
 1. Download the script and keep it wherever you like.
 2. Add these lines to `~/.claude/settings.json`, replacing `$SCRIPT` with the script's path and `$FOLDER` with
    the folder shown in Plugin › Claude Code, usually `C:/Users/YOU/AppData/Roaming/OpenDocky/claude` (from WSL,
-   `/mnt/c/Users/YOU/AppData/Roaming/OpenDocky/claude`).
+   `/mnt/c/Users/YOU/AppData/Roaming/OpenDocky/claude`). The Microsoft Store version uses a different folder, so
+   copy the one it shows.
    If you already have hooks, merge them with yours.
 
 ```json

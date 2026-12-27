@@ -5,6 +5,10 @@
 Un configuratore open source per l'**Ajazz AKP03E** (6 tasti LCD, 3 tasti tondi, 3 manopole), pensato per
 sostituire il software del produttore. Solo Windows.
 
+**[Installalo dal Microsoft Store](https://apps.microsoft.com/detail/9NC0S27Z2CBF)** oppure
+[scarica l'installer](https://github.com/TheCorpsDev/opendocky/releases/latest). È gratis in tutti e due i casi: vedi
+[Installazione](#installazione).
+
 L'interfaccia è in **italiano** e in **inglese**: segue la lingua di Windows e si cambia in Dispositivo › Lingua.
 
 ![La finestra principale: il dispositivo al centro, il catalogo delle azioni a destra e un menu che si apre sul tasto](docs/img/configure.png)
@@ -17,7 +21,8 @@ letture delle prese sono valori di esempio.*
 Il dispositivo è bello, il software che lo accompagna è pesante e limitato. OpenDocky è una piccola app
 nativa che fa le stesse cose (e qualcuna in più), tiene le impostazioni in file leggibili sul tuo PC e non
 chiede account. Nessuna telemetria: l'unica cosa che fa da sé in rete è chiedere a GitHub se c'è una
-versione nuova, e si può spegnere. I dettagli sono nell'[informativa sulla privacy](PRIVACY.md#italiano).
+versione nuova, e si può spegnere (la versione del Microsoft Store non lo fa mai). I dettagli sono
+nell'[informativa sulla privacy](PRIVACY.md#italiano).
 
 ## Cosa fa
 
@@ -122,19 +127,37 @@ un orologio sui sei tasti, un'immagine, oppure display spenti. Il primo tocco lo
 
 Serve un PC a 64 bit (x64) con **Windows 11** o **Windows 10** (consigliata la versione 22H2). Su Windows 10
 OpenDocky non è ancora stato provato: se qualcosa non funziona,
-[apri una segnalazione](https://github.com/TheCorpsDev/opendocky/issues). La finestra usa WebView2 di Microsoft,
-già presente in Windows 11; se manca lo scarica l'installer, quindi resta collegato a internet.
+[apri una segnalazione](https://github.com/TheCorpsDev/opendocky/issues).
+
+Prima di avviare OpenDocky chiudi il software Ajazz (e OpenDeck, se lo usi): il dispositivo parla con un
+programma alla volta.
+
+Il programma è lo stesso in tutte e due le versioni: scegline una, perché ne gira una copia alla volta.
+
+### Microsoft Store (Windows 11)
+
+Installalo dal [Microsoft Store](https://apps.microsoft.com/detail/9NC0S27Z2CBF). Non c'è l'avviso SmartScreen e agli
+aggiornamenti pensa lo Store.
+
+Se usi già la versione dell'installer, chiudila dall'icona vicino all'orologio prima di aprire quella dello Store. Al
+primo avvio la versione dello Store copia profili, immagini e impostazioni; poi puoi disinstallare l'altra. I backup dei
+profili non vengono copiati: restano in `%APPDATA%\OpenDocky`.
+
+Le impostazioni stanno in `%LOCALAPPDATA%\Packages\TheCorpsDev.OpenDocky_h0tmv61796kgw\LocalState\OpenDocky`. Se
+disinstalli l'app Windows le cancella: per tenere i profili, esportali prima.
+
+### Installer (Windows 10 e 11)
 
 Scarica l'installer (il file `.exe`) dall'[ultima versione](https://github.com/TheCorpsDev/opendocky/releases/latest)
 e avvialo. Installa solo per il tuo utente, senza permessi di amministratore. L'installer non è firmato con un
-certificato, quindi Windows può mostrare l'avviso SmartScreen.
+certificato, quindi Windows può mostrare l'avviso SmartScreen. La finestra usa WebView2 di Microsoft, già presente in
+Windows 11; se manca lo scarica l'installer, quindi resta collegato a internet.
 
 L'app installata cerca una versione nuova all'avvio e una volta all'ora, ti avvisa con una notifica di Windows
 e la installa quando premi «Installa». Puoi spegnere il controllo nella pagina Aggiornamenti. Prima di partire,
 l'aggiornamento viene controllato con la chiave di firma del progetto.
 
-Prima di avviare OpenDocky chiudi il software Ajazz (e OpenDeck, se lo usi): il dispositivo parla con un
-programma alla volta. Le impostazioni stanno in `%APPDATA%\OpenDocky`.
+Le impostazioni stanno in `%APPDATA%\OpenDocky`.
 
 ### Compilarlo da sé
 
@@ -160,7 +183,8 @@ OpenDocky, con **solo lo stato**: niente messaggi né percorsi, e non manda nien
 1. Scarica il file e mettilo dove vuoi.
 2. Aggiungi queste righe a `~/.claude/settings.json`, al posto di `$SCRIPT` il percorso del file e di `$FOLDER`
    la cartella scritta in Plugin › Claude Code, di solito `C:/Users/TU/AppData/Roaming/OpenDocky/claude` (da WSL,
-   `/mnt/c/Users/TU/AppData/Roaming/OpenDocky/claude`).
+   `/mnt/c/Users/TU/AppData/Roaming/OpenDocky/claude`). La versione del Microsoft Store usa un'altra cartella: copia
+   quella che ti mostra.
    Se hai già degli hook, aggiungili ai tuoi.
 
 ```json
