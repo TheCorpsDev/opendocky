@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type DragEvent, type PointerEvent } from "react";
 
-import type { Control, KeyView, Level, Location, Screen, Target } from "../types";
+import type { Control, FolderAt, KeyView, Level, Location, Screen, Target } from "../types";
 import type { Host } from "../dragRules";
 import { placeOf, sheetOf } from "../place";
 import { useDrag } from "../useDrag";
@@ -231,8 +231,10 @@ interface Props {
   onMoveKey?: (at: Location, key: number, page: number | null, slot: number | null) => void;
   /** Un tasto lasciato sopra una cartella: ci entra, al primo posto libero o in una pagina nuova. */
   onPutInFolder?: (at: Location, key: number, folder: string) => void;
-  /** Apre una pagina mentre si trascina un tasto. */
-  onOpenPage?: (page: number) => void;
+  /** Un tasto portato fuori dalla sua cartella, in una pagina del profilo o della cartella `folder`; `null` = una nuova. */
+  onTakeOut?: (at: Location, key: number, folder: string | null, page: number | null, slot: number | null) => void;
+  /** Apre una pagina, o esce da una cartella, mentre si trascina un tasto. */
+  onGo?: (page: number, folders: FolderAt[]) => void;
 }
 
 /** Un tasto con qualcosa dentro: un tasto vuoto non ha niente da portare. */
@@ -241,10 +243,13 @@ const filled = (k: KeyView) => !!(k.title || k.icon || k.color || k.has_image ||
 /** Quello che c'è sui controlli, senza i disegni: un timer che avanza o l'ora non lo cambiano. */
 const contents = (where: string, items: { image: string | null }[]) => where + JSON.stringify(items, (name, value) => (name === "image" ? undefined : value));
 
+/** «Esci dalla cartella», su cui si può portare un tasto. */
+const leaves = (place: HTMLElement) => place.dataset.leave !== undefined;
+
 /** La pagina di una miniatura; `null` = il «+». */
 const pageOf = (place: HTMLElement) => (place.dataset.pageDrop === "new" ? null : Number(place.dataset.pageDrop));
 
-export function Device({ screen, motion, selected, onSelect, onPick, onRun, onTurn, level, dials, onDropImage, onSwap, onMoveKey, onPutInFolder, onOpenPage }: Props) {
+export function Device({ screen, motion, selected, onSelect, onPick, onRun, onTurn, level, dials, onDropImage, onSwap, onMoveKey, onPutInFolder, onTakeOut, onGo }: Props) {
   const pressed = (id: string) => (motion.pressed.has(id) ? " down" : "");
   const lcd = screen.dark && !screen.picture ? 0 : 0.25 + (screen.brightness / 100) * 0.85;
   // cambiando pagina, cartella o profilo i tasti si ribaltano: la faccia è un elemento nuovo
@@ -253,10 +258,8 @@ export function Device({ screen, motion, selected, onSelect, onPick, onRun, onTu
   const signs = useMemo(() => ({ keys: contents(where, screen.keys), buttons: contents(where, screen.buttons), knobs: contents(where, screen.knobs) }), [screen, where]);
   // le manopole si spostano prendendole dal centro: dalla ghiera girano
   const knobs = useDrag({ mode: "swap", within: ".device", value: screen.knobs, signature: signs.knobs, onDrop: (a, b) => onSwap({ kind: "knob", index: a }, { kind: "knob", index: b }) });
-  /** Da dove viene il tasto portato su un'altra pagina. */
-  const carried = useRef<Location | null>(null);
-  /** Il tasto portato su un'altra pagina può entrare in una cartella (non lo è una cartella stessa). */
-  const carriedEnters = useRef(false);
+  /** Il tasto portato su un'altra pagina: da dove viene, le cartelle aperte per arrivarci, e cosa può fare. */
+  const carried = useRef<{ at: Location; folders: FolderAt[]; enters: boolean; back: boolean } | null>(null);
   /** Un tasto che può entrare in una cartella: ha qualcosa dentro e non è una cartella né «Indietro». */
   const enters = (i: number) => {
     const k = screen.keys[i];
@@ -267,6 +270,27 @@ export function Device({ screen, motion, selected, onSelect, onPick, onRun, onTu
     const k = screen.keys[to];
     return !can || !k?.folder ? "no" : k.folder_room === "full" ? "full" : "yes";
   };
+  const isBack = (i: number) => screen.keys[i]?.press.type === "back";
+  /** Portando un tasto si è usciti dalla cartella in cui stava. */
+  const isOut = () => !!carried.current && screen.folders.length < carried.current.folders.length;
+  /** Dove si arriva uscendo dalla cartella aperta: quella da cui era stata aperta, o la pagina del profilo. */
+  const outer = screen.folders.at(-2);
+  /** «Esci dalla cartella» porta fuori il tasto, se di là c'è posto; «Indietro» resta dentro. */
+  const leaveHost = (i: number): Host => {
+    const back = carried.current ? carried.current.back : isBack(i);
+    const full = isOut() ? screen.full_pages.includes(sheet) : screen.outside_full;
+    return back || full ? "full" : "yes";
+  };
+  /** Un posto della schermata su cui si è portato il tasto. */
+  const slotHost = (to: number): Host => {
+    const k = screen.keys[to];
+    // sulla cartella da cui è uscito ci ritorna
+    if (isOut() && k?.folder && k.folder === carried.current?.at.folder?.id) return "yes";
+    const kind = host(to, !!carried.current?.enters);
+    // uscendo ci si scambia, ma una cartella non può entrare in quella
+    return kind === "no" && isOut() && (k?.folder || isBack(to)) ? "full" : kind;
+  };
+  const takeOut = (from: Location, i: number) => (isOut() ? onTakeOut?.(from, i, screen.location.folder?.id ?? null, sheet, null) : onTakeOut?.(from, i, outer?.id ?? null, outer?.page ?? screen.page, null));
   /** Una pagina piena non ne prende altri: fermandosi sulla miniatura si apre, e si sceglie con chi scambiare. */
   const pageHost = (place: HTMLElement): Host => (screen.full_pages.includes(pageOf(place) ?? -1) ? "full" : "yes");
   const keys = useDrag({
@@ -280,45 +304,57 @@ export function Device({ screen, motion, selected, onSelect, onPick, onRun, onTu
       host: (from, to) => host(to, enters(from)),
       onDrop: (from, to) => onPutInFolder(screen.location, from, screen.keys[to].folder!),
     },
-    // un tasto si può lasciare anche sulla miniatura di un'altra pagina, o sul «+»
+    // un tasto si può lasciare anche sulla miniatura di un'altra pagina, sul «+» o su «Esci dalla cartella»
     outside: onMoveKey && {
-      selector: "[data-page-drop]:not(:disabled):not([aria-current])",
+      selector: "[data-page-drop]:not(:disabled):not([aria-current]), [data-leave]",
       // un tasto vuoto non ha niente da portare
       can: (i) => !!screen.keys[i] && filled(screen.keys[i]),
-      host: (place) => pageHost(place),
-      onDrop: (i, place) => onMoveKey(screen.location, i, pageOf(place), null),
-      carry: onOpenPage && {
-        opens: (place) => {
+      host: (place, i) => (leaves(place) ? leaveHost(i) : pageHost(place)),
+      onDrop: (i, place) => (leaves(place) ? takeOut(screen.location, i) : onMoveKey(screen.location, i, pageOf(place), null)),
+      carry: onGo && {
+        opens: (place, i) => {
+          if (leaves(place)) return !(carried.current ? carried.current.back : isBack(i));
           const page = place.dataset.pageDrop;
           return page !== undefined && page !== "new" && Number(page) !== sheet;
         },
-        open: (place, from) => {
-          if (!carried.current) carriedEnters.current = enters(from);
-          carried.current ??= screen.location;
-          onOpenPage(Number(place.dataset.pageDrop));
+        open: (place, i) => {
+          carried.current ??= { at: screen.location, folders: screen.folders, enters: enters(i), back: isBack(i) };
+          const { folder } = screen.location;
+          if (leaves(place)) return onGo(screen.page, screen.folders.slice(0, -1));
+          const page = Number(place.dataset.pageDrop);
+          if (folder) onGo(screen.page, [...screen.folders.slice(0, -1), { id: folder.id, page }]);
+          else onGo(page, []);
         },
-        selector: "[data-page-drop]:not(:disabled), [data-control^='key:']",
-        host: (place) => (place.dataset.control ? host(Number(place.dataset.control.split(":")[1]), carriedEnters.current) : pageHost(place)),
+        selector: "[data-page-drop]:not(:disabled), [data-leave], [data-control^='key:']",
+        host: (place) => (place.dataset.control ? slotHost(Number(place.dataset.control.split(":")[1])) : leaves(place) ? leaveHost(-1) : pageHost(place)),
         onDrop: (i, place) => {
+          const out = isOut();
           const from = carried.current;
-          carried.current = null;
           // nel frattempo, dal dispositivo, può essere cambiato il profilo o la cartella
-          if (!from || from.profile !== screen.profile || from.folder?.id !== screen.location.folder?.id) return;
-          const start = sheetOf(from);
-          if (!place) return onOpenPage(start);
-          const slot = place.dataset.control ? Number(place.dataset.control.split(":")[1]) : null;
-          // lasciato su una cartella di quella pagina, ci entra
-          const folder = slot !== null ? screen.keys[slot]?.folder : null;
-          if (folder && carriedEnters.current) return onPutInFolder?.(from, i, folder);
-          const page = slot !== null ? sheet : pageOf(place);
-          if (page !== start) return onMoveKey(from, i, page, slot);
-          // di nuovo sulla pagina di partenza: è uno scambio come gli altri
-          if (slot === null) return onOpenPage(start);
-          if (slot !== i) onSwap({ kind: "key", index: i }, { kind: "key", index: slot });
+          const lost = !from || from.at.profile !== screen.profile || screen.folders.some((f, n) => f.id !== from.folders[n]?.id);
+          if (!lost) drop(from, i, place, out);
+          carried.current = null;
         },
       },
     },
   });
+  /** Lascia il tasto portato su un'altra schermata; nel vuoto torna da dove veniva. */
+  const drop = ({ at, folders, enters }: NonNullable<typeof carried.current>, i: number, place: HTMLElement | null, out: boolean) => {
+    const home = () => onGo?.(at.page, folders);
+    if (!place) return home();
+    if (leaves(place)) return takeOut(at, i);
+    const slot = place.dataset.control ? Number(place.dataset.control.split(":")[1]) : null;
+    // lasciato su una cartella di quella pagina, ci entra; su quella da cui è uscito, ci ritorna
+    const folder = slot !== null ? screen.keys[slot]?.folder : null;
+    if (folder && out && folder === at.folder?.id) return home();
+    if (folder && enters) return onPutInFolder?.(at, i, folder);
+    const page = slot !== null ? sheet : pageOf(place);
+    if (out) return onTakeOut?.(at, i, screen.location.folder?.id ?? null, page, slot);
+    if (page !== sheetOf(at)) return onMoveKey?.(at, i, page, slot);
+    // di nuovo sulla pagina di partenza: è uno scambio come gli altri
+    if (slot === null) return home();
+    if (slot !== i) onSwap({ kind: "key", index: i }, { kind: "key", index: slot });
+  };
   const buttons = useDrag({ mode: "swap", within: ".device", value: screen.buttons, signature: signs.buttons, onDrop: (a, b) => onSwap({ kind: "button", index: a }, { kind: "button", index: b }) });
 
   /** Quello che hanno in comune tutti i controlli: si scelgono, si eseguono con un doppio clic e
@@ -368,7 +404,7 @@ export function Device({ screen, motion, selected, onSelect, onPick, onRun, onTu
             </span>
             {full && <span className="hint refusal">{t("Full")}</span>}
             {/* la mostra il CSS, mentre un tasto sta per entrarci */}
-            {screen.keys[i]?.folder_room === "new_page" && <span className="hint newpage" aria-hidden="true">{t("On a new page")}</span>}
+            {screen.keys[i]?.folder_room === "new_page" && screen.keys[i].folder !== carried.current?.at.folder?.id && <span className="hint newpage" aria-hidden="true">{t("On a new page")}</span>}
           </button>
         );
       })}

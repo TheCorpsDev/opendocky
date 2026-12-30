@@ -52,6 +52,8 @@ export interface Screen {
   page_colors: string[][];
   /** Tra le stesse, quelle senza più posti liberi. */
   full_pages: number[];
+  /** Dentro una cartella: la pagina a cui si torna uscendo non ha più posti liberi. */
+  outside_full: boolean;
   wall: string | null;
   /** Le cartelle aperte, dalla più esterna. */
   folders: (FolderAt & { name: string })[];
@@ -221,6 +223,7 @@ export type Command =
   | { type: "swap"; at: Location; a: Target; b: Target }
   /** Un tasto in un'altra pagina (da 0) del profilo o della stessa cartella; `to: null` = in una nuova; con `slot` i due si scambiano. */
   | { type: "move_key"; at: Location; key: number; to: number | null; slot: number | null }
+  | { type: "take_out"; at: Location; key: number; folder: string | null; to: number | null; slot: number | null }
   | { type: "put_in_folder"; at: Location; key: number; folder: string }
   | { type: "set_wall"; at: Location; wall: string | null }
   | { type: "set_popup_over_games"; on: boolean }

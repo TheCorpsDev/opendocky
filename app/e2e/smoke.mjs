@@ -155,18 +155,20 @@ try {
     const centre = (selector, [gx, gy] = [0.5, 0.5]) => run(`(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: r.left + r.width * ${gx}, y: r.top + r.height * ${gy} }; })()`);
     // `grip`: il punto da cui si prende il tasto, che arriva con quel punto nello stesso posto della destinazione
     const carry = async (from, to, wait = 0, grip, thumb = pages) => {
+      const rest = thumb === "fuori" ? "[data-leave]" : `[data-page-drop='${thumb}']`;
+      let t = null;
       const a = await centre(from, grip);
       await dragging("mousePressed", a.x, a.y);
       await dragging("mouseMoved", a.x + 6, a.y + 6);
       if (wait) {
         // ferma su una miniatura: si apre quella pagina e il tasto la segue
-        const t = await centre(`[data-page-drop='${thumb}']`);
+        t = await centre(rest);
         for (let i = 1; i <= 8; i++) await dragging("mouseMoved", a.x + ((t.x - a.x) * i) / 8, a.y + ((t.y - a.y) * i) / 8);
         await sleep(wait);
         await until("la pagina nuova", () => run("document.querySelector('.carried') !== null"));
       }
       const b = await centre(to, grip);
-      const from2 = wait ? await centre(`[data-page-drop='${thumb}']`) : a;
+      const from2 = t ?? a;
       for (let i = 1; i <= 10; i++) await dragging("mouseMoved", from2.x + ((b.x - from2.x) * i) / 10, from2.y + ((b.y - from2.y) * i) / 10);
       return { b, release: () => dragging("mouseReleased", b.x, b.y) };
     };
@@ -405,6 +407,68 @@ try {
     await sleep(300);
     now = await screen();
     step("le cartelle hanno le loro pagine");
+
+    // un tasto esce dalla cartella: lasciato su «Esci dalla cartella» va nel primo posto libero della pagina
+    const free = now.keys.findIndex((k) => k.press.type === "none" && !k.title && !k.folder);
+    const title = (index, text) => (s) => s.keys[index].title === text;
+    const outside = (index, text) => (s) => s.folders.length === 0 && s.page === 0 && title(index, text)(s);
+    assert.ok(free >= 0, "serve un posto libero in pagina");
+    await openFolder(0);
+    assert.ok(title(3, "Dentro 3")(await screen()), "serve un tasto da portare fuori");
+    const onLeave = await carry("[data-control='key:3']", "[data-leave]");
+    await until("«Esci dalla cartella» che si accende", () => run("document.querySelector('[data-leave]').dataset.over === 'yes'"));
+    await onLeave.release();
+    await see("il tasto uscito, restando nella cartella", (s) => inFolder(0)(s) && title(3, "")(s));
+    await command({ type: "goto", profile: now.profile, page: 0, folders: [] });
+    await see("il tasto in pagina", (s) => s.folders.length === 0 && s.keys.some((k) => k.title === "Dentro 3"));
+    await command({ type: "undo" });
+    await see("il tasto di nuovo nella cartella", (s) => inFolder(0)(s) && title(3, "Dentro 3")(s));
+    await sleep(400);
+
+    // fermandosi si esce col tasto in mano e si sceglie dove
+    const chosen = await carry("[data-control='key:3']", `[data-control='key:${free}']`, 1000, undefined, "fuori");
+    await see("la pagina, col tasto in mano", (s) => s.folders.length === 0 && s.page === 0);
+    await chosen.release();
+    await see("il tasto nel posto scelto", outside(free, "Dentro 3"));
+    await command({ type: "undo" });
+    await see("il posto di nuovo libero", outside(free, ""));
+    await openFolder(0);
+    assert.ok(title(3, "Dentro 3")(await screen()), "annullando torna nella cartella");
+
+    // lasciato lì dov'è, senza spostarsi, va nel primo posto libero e non sulla miniatura comparsa sotto
+    const here = await carry("[data-control='key:3']", "[data-control='key:3']", 1000, undefined, "fuori").then(async () => {
+      await call("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+      await see("Esc riporta nella cartella", (s) => inFolder(0)(s) && title(3, "Dentro 3")(s));
+      await dragging("mouseReleased", 5, 5);
+      await sleep(400);
+      const [a, b] = [await centre("[data-control='key:3']"), await centre("[data-leave]")];
+      await dragging("mousePressed", a.x, a.y);
+      for (let i = 1; i <= 8; i++) await dragging("mouseMoved", a.x + ((b.x - a.x) * i) / 8, a.y + ((b.y - a.y) * i) / 8);
+      return b;
+    });
+    await see("uscito fermandosi", (s) => s.folders.length === 0);
+    await sleep(900);
+    await dragging("mouseMoved", here.x + 2, here.y + 1);
+    await sleep(900);
+    assert.equal((await screen()).page, 0, "la miniatura sotto il puntatore non si apre da sola");
+    await dragging("mouseReleased", here.x + 2, here.y + 1);
+    await see("il tasto nella pagina in cui si è usciti", (s) => s.folders.length === 0 && s.page === 0 && s.keys.some((k) => k.title === "Dentro 3"));
+    await command({ type: "undo" });
+    await openFolder(0);
+    assert.ok(title(3, "Dentro 3")(await screen()));
+
+    // «Indietro» non esce
+    const back = await carry("[data-control='key:0']", "[data-leave]");
+    await until("il rifiuto", () => run("document.querySelector('[data-leave]').dataset.over === 'full'"));
+    await sleep(900);
+    await back.release();
+    await sleep(600);
+    assert.ok(inFolder(0)(await screen()) && title(0, "Dentro 0")(await screen()), "«Indietro» resta nella cartella");
+    assert.equal(await run("document.querySelectorAll('.carried, [data-lifted], [data-into], [data-over], [data-wait]').length"), 0, "finito il trascinamento non resta niente di acceso");
+    await command({ type: "goto", profile: now.profile, page: 0, folders: [] });
+    await see("la pagina", (s) => s.folders.length === 0);
+    now = await screen();
+    step("un tasto esce dalla sua cartella");
 
     // sfondo a tinta unita: il colore si salva e i tasti liberi lo prendono
     await command({ type: "set_wall", at: now.location, wall: "color:#1E5BD8" });

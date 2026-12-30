@@ -98,6 +98,7 @@ const COMMANDS: { [K in Command["type"]]: Command & { type: K } } = {
   move_profile: { type: "move_profile", profile: "a", to: 1 },
   swap: { type: "swap", at, a: target, b: { kind: "key", index: 1 } },
   move_key: { type: "move_key", at, key: 0, to: 1, slot: 2 },
+  take_out: { type: "take_out", at, key: 0, folder: null, to: 1, slot: 2 },
   put_in_folder: { type: "put_in_folder", at, key: 0, folder: "cartella-1" },
   set_wall: { type: "set_wall", at, wall: "w.png" },
   set_popup_over_games: { type: "set_popup_over_games", on: true },
@@ -130,7 +131,7 @@ const COMMANDS: { [K in Command["type"]]: Command & { type: K } } = {
 };
 
 // I campi che l'interfaccia legge da quello che manda il motore.
-const SCREEN: Record<keyof Screen, true> = { lang: true, language: true, tour_seen: true, profile: true, profiles: true, default_profile: true, sleep_when_locked: true, popup_over_games: true, actions_open: true, check_updates: true, page: true, pages: true, page_colors: true, full_pages: true, wall: true, folders: true, location: true, can_undo: true, can_redo: true, keys: true, buttons: true, knobs: true, folder_list: true, brightness: true, dark: true, picture: true, screen_off_image: true, off_preview: true, screensaver: true, screensaver_minutes: true, orbital_url: true, orbital_connected: true, tapo_email: true, tapo_connected: true, tapo_plugs: true, plugins_off: true, discord_mute: true, discord_deafen: true, discord_camera: true };
+const SCREEN: Record<keyof Screen, true> = { lang: true, language: true, tour_seen: true, profile: true, profiles: true, default_profile: true, sleep_when_locked: true, popup_over_games: true, actions_open: true, check_updates: true, page: true, pages: true, page_colors: true, full_pages: true, outside_full: true, wall: true, folders: true, location: true, can_undo: true, can_redo: true, keys: true, buttons: true, knobs: true, folder_list: true, brightness: true, dark: true, picture: true, screen_off_image: true, off_preview: true, screensaver: true, screensaver_minutes: true, orbital_url: true, orbital_connected: true, tapo_email: true, tapo_connected: true, tapo_plugs: true, plugins_off: true, discord_mute: true, discord_deafen: true, discord_camera: true };
 const KEY_VIEW: Record<keyof KeyView, true> = { title: true, image: true, title_position: true, hide_badge: true, icon: true, color: true, has_image: true, image_name: true, image_fit: true, image_size: true, press: true, double: true, hold: true, folder: true, folder_room: true, action: true, texts: true };
 const CONTROL: Record<keyof Control, true> = { title: true, icon: true, color: true, color_name: true, image: true, image_tile: true, image_name: true, icon_name: true, press: true, double: true, hold: true, rotate: true, step: true, acceleration: true, popup: true, local: true, action: true, texts: true };
 const PROFILE: Record<keyof ProfileEntry, true> = { id: true, name: true, app: true, app_name: true, auto: true, pages: true, icon: true, image: true };

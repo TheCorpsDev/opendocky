@@ -67,11 +67,11 @@ interface Options<T> {
     selector: string;
     /** `true` se quell'elemento si può portare fuori. */
     can: (from: number) => boolean;
-    host: (place: HTMLElement) => Host;
+    host: (place: HTMLElement, from: number) => Host;
     onDrop: (from: number, place: HTMLElement) => void;
     /** Fermandosi su certi posti si apre un'altra schermata: da lì si porta una copia. */
     carry?: {
-      opens: (place: HTMLElement) => boolean;
+      opens: (place: HTMLElement, from: number) => boolean;
       open: (place: HTMLElement, from: number) => void;
       /** Dove si può lasciare la copia. */
       selector: string;
@@ -147,6 +147,8 @@ export function useDrag<T>({ mode, onDrop, value, signature, disabled, within, o
     let copy: HTMLImageElement | null = null;
     let dwelling: HTMLElement | null = null;
     let dwell = 0;
+    /** Il posto su cui ci si è fermati: la schermata aperta può non averlo più. */
+    let opened: { place: HTMLElement; box: DOMRect } | null = null;
 
     /** Dov'è il riquadro che contiene gli elementi: può spostarsi o scorrere mentre si trascina. */
     const corner = () => {
@@ -199,12 +201,12 @@ export function useDrag<T>({ mode, onDrop, value, signature, disabled, within, o
       window.clearTimeout(dwell);
       dwelling?.removeAttribute("data-wait");
       dwelling = next;
-      if (!next || !latest.current.outside?.carry?.opens(next)) return;
+      if (!next || !latest.current.outside?.carry?.opens(next, index)) return;
       next.setAttribute("data-wait", "");
       dwell = window.setTimeout(() => {
         next.removeAttribute("data-wait");
         const carry = latest.current.outside?.carry;
-        if (!carry?.opens(next)) return;
+        if (!carry?.opens(next, index)) return;
         if (!copy) {
           // l'elemento vero torna al suo posto e mostra la schermata nuova
           copy = document.createElement("img");
@@ -217,6 +219,7 @@ export function useDrag<T>({ mode, onDrop, value, signature, disabled, within, o
           follow(x, y);
           setDrag(null);
         }
+        opened = { place: next, box: next.getBoundingClientRect() };
         carry.open(next, index);
       }, DWELL_MS);
     };
@@ -234,7 +237,11 @@ export function useDrag<T>({ mode, onDrop, value, signature, disabled, within, o
       if (copy) {
         const carry = latest.current.outside?.carry;
         const selector = carry?.selector ?? "";
-        const zone = find(px, py, selector) ?? nearby(px, py, selector);
+        // finché non ci si sposta vale ancora il posto di prima, non quello comparso sotto il puntatore
+        const { place: last, box } = opened ?? {};
+        const still = !!last && !last.isConnected && !!box && px >= box.left && px <= box.right && py >= box.top && py <= box.bottom;
+        if (last && !last.isConnected && !still) opened = null;
+        const zone = still ? last : (find(px, py, selector) ?? nearby(px, py, selector));
         follow(px, py);
         over(zone, zone ? carry?.host(zone) : undefined);
         wait(zone, px, py);
@@ -254,7 +261,7 @@ export function useDrag<T>({ mode, onDrop, value, signature, disabled, within, o
       const node = nodes.current[index];
       node?.style.setProperty("--tx", `${x / unit.current}`);
       node?.style.setProperty("--ty", `${y / unit.current}`);
-      over(zone, zone ? outside?.host(zone) : undefined);
+      over(zone, zone ? outside?.host(zone, index) : undefined);
       wait(zone, px, py);
       if (!current) document.body.style.cursor = "grabbing";
       if (current && current.to === next.to && current.into === next.into && current.full === next.full) return;
@@ -347,7 +354,7 @@ export function useDrag<T>({ mode, onDrop, value, signature, disabled, within, o
       over(null);
       if (copy) {
         const inside = !!zone && outside?.carry?.host(zone) === "yes";
-        leave(refused ? null : (zone?.getBoundingClientRect() ?? null), inside);
+        leave(refused || !zone?.isConnected ? null : zone.getBoundingClientRect(), inside);
         return outside?.carry?.onDrop(index, refused ? null : zone);
       }
       if (!current) return;

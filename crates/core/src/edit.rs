@@ -155,6 +155,17 @@ pub enum Command {
         #[serde(default)]
         slot: Option<usize>,
     },
+    /// Porta un tasto fuori dalla cartella in cui sta: in una pagina (contata da 0) del profilo, o
+    /// della cartella `folder` da cui era stata aperta; `to: None` = in una pagina nuova.
+    TakeOut {
+        at: Location,
+        key: usize,
+        folder: Option<String>,
+        to: Option<usize>,
+        /// Il posto scelto nella pagina di arrivo: quello che c'è si scambia.
+        #[serde(default)]
+        slot: Option<usize>,
+    },
     /// Mette un tasto (di una pagina o di un'altra cartella) nella cartella `folder`, al primo posto libero.
     PutInFolder { at: Location, key: usize, folder: String },
     /// Il profilo che si usa quando davanti non c'è un'app con un suo profilo.
@@ -364,11 +375,40 @@ pub fn swap(profile: &mut Profile, at: &Location, a: Target, b: Target) -> Resul
 /// in una pagina che c'è già va nello stesso posto se è libero, altrimenti nel primo libero: un tasto
 /// che non si è visto non viene mai toccato. Restituisce la pagina.
 pub fn move_key(profile: &mut Profile, at: &Location, key: usize, to: Option<usize>, slot: Option<usize>) -> Result<usize, String> {
+    let (folder, from) = at.sheet();
+    if to == Some(from) {
+        return Err(tr("il tasto è già in quella pagina", "the key is already on that page").into());
+    }
+    carry_key(profile, at, key, folder, to, slot)
+}
+
+/// Porta un tasto fuori dalla cartella in cui sta, in una pagina del profilo o della cartella `out`;
+/// `to` e `slot` come in [`move_key`]. «Indietro» fuori non servirebbe, e una cartella non può prendere
+/// il posto del tasto che esce: niente giri. Restituisce la pagina.
+pub fn take_out(profile: &mut Profile, at: &Location, key: usize, out: Option<&str>, to: Option<usize>, slot: Option<usize>) -> Result<usize, String> {
+    let (source, from) = at.sheet();
+    if source.is_none() || source == out {
+        return Err(tr("il tasto è già fuori dalla cartella", "the key is already out of the folder").into());
+    }
+    if keys_at(profile, source, from)?.get(key).and_then(Option::as_ref).is_some_and(|k| k.action == Action::Back) {
+        return Err(tr("il tasto «Indietro» resta nella sua cartella", "the «Back» key stays in its folder").into());
+    }
+    if let (Some(to), Some(slot)) = (to, slot) {
+        let there = keys_at(profile, out, to)?.get(slot).and_then(Option::as_ref);
+        if there.is_some_and(|k| matches!(k.action, Action::OpenFolder { .. } | Action::Back)) {
+            return Err(tr("una cartella o il tasto «Indietro» non si mettono in una cartella", "a folder or the «Back» key cannot be put in a folder").into());
+        }
+    }
+    carry_key(profile, at, key, out, to, slot)
+}
+
+/// Quello che hanno in comune [`move_key`] e [`take_out`]: `folder` è la cartella d'arrivo.
+fn carry_key(profile: &mut Profile, at: &Location, key: usize, folder: Option<&str>, to: Option<usize>, slot: Option<usize>) -> Result<usize, String> {
     if slot.is_some_and(|slot| slot >= LCD_KEYS || to.is_none()) {
         return Err(tr("quel posto non esiste", "that place does not exist").into());
     }
-    let (folder, from) = at.sheet();
-    if keys_at(profile, folder, from)?.get(key).is_none_or(Option::is_none) {
+    let (source, from) = at.sheet();
+    if keys_at(profile, source, from)?.get(key).is_none_or(Option::is_none) {
         return Err(tr("non c'è nessun tasto da spostare", "there is no key to move").into());
     }
     let (page, slot) = match to {
@@ -377,7 +417,6 @@ pub fn move_key(profile: &mut Profile, at: &Location, key: usize, to: Option<usi
             let free = keys_at(profile, folder, page)?.iter().position(Option::is_none);
             (page, free.unwrap_or(0))
         }
-        Some(to) if to == from => return Err(tr("il tasto è già in quella pagina", "the key is already on that page").into()),
         Some(to) => {
             let keys = keys_at(profile, folder, to)?;
             let free = || if keys[key].is_none() { Some(key) } else { keys.iter().position(Option::is_none) };
@@ -385,9 +424,9 @@ pub fn move_key(profile: &mut Profile, at: &Location, key: usize, to: Option<usi
             (to, slot.or_else(free).ok_or_else(full)?)
         }
     };
-    let moved = keys_at(profile, folder, from)?[key].take();
+    let moved = keys_at(profile, source, from)?[key].take();
     let there = std::mem::replace(&mut keys_at(profile, folder, page)?[slot], moved);
-    keys_at(profile, folder, from)?[key] = there;
+    keys_at(profile, source, from)?[key] = there;
     Ok(page)
 }
 
@@ -1879,6 +1918,55 @@ mod tests {
         assert_eq!((title(&p, 0, 0), p.folders["f"].pages[1].keys[2].clone()), ("1".into(), Some(back_key())));
         assert!(move_key(&mut p, &inside(1), 1, Some(1), None).is_err() && move_key(&mut p, &inside(1), 1, Some(2), None).is_err());
         assert!(p.pages.iter().all(|page| *page == Page::default()), "le pagine del profilo non si toccano");
+    }
+
+    #[test]
+    fn a_key_leaves_its_folder_for_a_page_of_the_profile_or_of_the_outer_folder() {
+        let named = |title: &str| Some(Key { title: title.into(), ..Default::default() });
+        let titles = |keys: &[Option<Key>; LCD_KEYS]| keys.iter().map(|k| k.as_ref().map_or(String::new(), |k| k.title.clone())).collect::<Vec<_>>();
+        let opens = |id: &str| Some(Key { action: Action::OpenFolder { folder: id.into() }, ..Default::default() });
+        let mut p = with_folder(2);
+        p.pages[0].keys[0] = opens("f");
+        p.pages[0].keys[1] = named("a");
+
+        // senza scegliere il posto: il suo è occupato, va nel primo libero
+        assert_eq!(take_out(&mut p, &inside(0), 1, None, Some(0), None), Ok(0));
+        assert_eq!(titles(&p.pages[0].keys), ["", "a", "1", "", "", ""]);
+        assert!(p.folders["f"].pages[0].keys[1].is_none());
+        // scegliendolo si scambia con quello che c'è, ma non con una cartella
+        assert!(take_out(&mut p, &inside(1), 1, None, Some(0), Some(0)).is_err());
+        assert_eq!(take_out(&mut p, &inside(1), 1, None, Some(0), Some(1)), Ok(0));
+        assert_eq!(titles(&p.pages[0].keys), ["", "2", "1", "", "", ""]);
+        assert_eq!(numbers(&p), ["", "a"]);
+        // in una pagina nuova del profilo
+        let pages = p.pages.len();
+        assert_eq!(take_out(&mut p, &inside(1), 1, None, None, None), Ok(pages));
+        assert_eq!(titles(&p.pages[pages].keys)[0], "a");
+
+        // quello che non può uscire resta dov'è
+        let before = p.clone();
+        assert!(take_out(&mut p, &inside(0), 0, None, Some(0), None).is_err(), "«Indietro» resta nella cartella");
+        assert!(take_out(&mut p, &inside(0), 3, None, Some(0), None).is_err(), "un posto vuoto non ha niente da portare");
+        assert!(take_out(&mut p, &inside(0), 0, Some("f"), Some(1), None).is_err());
+        let outside = Location { profile: "x".into(), page: 0, folder: None };
+        assert!(take_out(&mut p, &outside, 1, None, Some(1), None).is_err());
+        assert!(take_out(&mut p, &inside(0), 1, None, Some(99), None).is_err());
+        assert_eq!(p, before);
+
+        // una pagina piena non ne prende altri, se non scambiandoli
+        p.folders.get_mut("f").unwrap().pages[0].keys[1] = named("esce");
+        p.pages[0].keys = std::array::from_fn(|_| named("pieno"));
+        assert!(take_out(&mut p, &inside(0), 1, None, Some(0), None).is_err());
+        assert_eq!(numbers(&p)[0], "esce");
+        assert_eq!(take_out(&mut p, &inside(0), 1, None, Some(0), Some(5)), Ok(0));
+        assert_eq!((numbers(&p)[0].as_str(), titles(&p.pages[0].keys)[5].as_str()), ("pieno", "esce"));
+
+        // da una cartella dentro un'altra si torna in quella
+        p.folders.insert("dentro".into(), Folder { name: "Dentro".into(), pages: vec![folder_page(back_key())], ..Default::default() });
+        p.folders.get_mut("dentro").unwrap().pages[0].keys[3] = named("profondo");
+        let deep = Location { profile: "x".into(), page: 0, folder: Some(FolderAt { id: "dentro".into(), page: 0 }) };
+        assert_eq!(take_out(&mut p, &deep, 3, Some("f"), Some(1), None), Ok(1));
+        assert_eq!(titles(&p.folders["f"].pages[1].keys)[3], "profondo");
     }
 
     #[test]

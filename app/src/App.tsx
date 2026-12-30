@@ -439,9 +439,14 @@ export function App() {
                     setSelected((s) => (s?.kind === "key" ? null : s));
                     send({ type: "put_in_folder", at, key, folder }).catch((e) => setError(String(e)));
                   }}
-                  onOpenPage={(page) => {
+                  onTakeOut={(at, key, folder, to, slot) => {
+                    // lì non c'è più quello che si stava modificando
                     setSelected((s) => (s?.kind === "key" ? null : s));
-                    openPage(page);
+                    send({ type: "take_out", at, key, folder, to, slot }).catch((e) => setError(String(e)));
+                  }}
+                  onGo={(page, folders) => {
+                    setSelected((s) => (s?.kind === "key" ? null : s));
+                    go(page, folders);
                   }}
                   onDropImage={(target, file) => {
                     setSelected(target);
@@ -455,7 +460,7 @@ export function App() {
             </div>
             <div className="pages">
               {inside && (
-                <button type="button" className="btn leave" onClick={() => go(screen.page, screen.folders.slice(0, -1))}>
+                <button type="button" className="btn leave" data-leave title={t("Bring a key here to take it out of the folder, or rest to leave with it and choose where")} onClick={() => go(screen.page, screen.folders.slice(0, -1))}>
                   <Icon name="undo" />
                   {t("Leave the folder")}
                 </button>

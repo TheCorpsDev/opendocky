@@ -89,14 +89,16 @@ main { display: flex; flex-direction: column; align-items: stretch; min-height: 
 .pages .thumb[aria-current] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .pages .add { place-content: center; grid-template-columns: none; align-self: stretch; width: 44px; padding: 0; color: var(--muted); }
 .pages .page { position: relative; display: flex; }
-.pages .leave { animation: pane-in 0.18s ease; }
+.pages .leave { position: relative; animation: pane-in 0.18s ease; }
 /* un tasto trascinato ci sta passando sopra */
-.pages .thumb { transition: scale 0.16s ease, border-color 0.16s ease; }
+.pages :is(.thumb, .leave) { transition: scale 0.16s ease, border-color 0.16s ease; }
 .pages .thumb[data-over="yes"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); scale: 1.2; }
+.pages .leave[data-over="yes"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); scale: 1.06; }
 /* piena: non ne prende altri, ma fermandosi si apre lo stesso */
-.pages .thumb[data-over="full"] { border-color: #ff5d5d; box-shadow: 0 0 0 1px #ff5d5d; }
+.pages :is(.thumb, .leave)[data-over="full"] { border-color: #ff5d5d; box-shadow: 0 0 0 1px #ff5d5d; }
 /* fermandosi, una barretta si riempie e poi la pagina si apre (la durata è in useDrag.ts) */
-.pages .thumb[data-wait]::after { content: ""; position: absolute; left: 4px; right: 4px; bottom: 2px; height: 3px; border-radius: 2px; background: var(--accent); transform-origin: left; animation: dwell 700ms linear forwards; }
+.pages :is(.thumb, .leave)[data-wait]::after { content: ""; position: absolute; left: 4px; right: 4px; bottom: 2px; height: 3px; border-radius: 2px; background: var(--accent); transform-origin: left; animation: dwell 700ms linear forwards; }
+.pages .leave[data-wait]::after { left: 16px; right: 16px; bottom: 3px; }
 @keyframes dwell { from { scale: 0 1; } to { scale: 1 1; } }
 .carried { position: fixed; left: 0; top: 0; z-index: 100; pointer-events: none; border-radius: 10px; object-fit: cover; box-shadow: 0 12px 28px rgba(0,0,0,0.65), 0 0 0 2px var(--accent); opacity: 0.92; }
 /* una cartella che sta per accogliere un tasto: si ingrandisce e si accende; se è piena resta com'è e lo dice */

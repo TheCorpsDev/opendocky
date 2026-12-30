@@ -150,6 +150,8 @@ da Dispositivo › Informazioni. Chi aggiorna da una versione precedente non la 
   accanto a "Esci dalla cartella": una pagina nuova nasce col tasto "Pagina precedente", la cartella si apre
   sempre dalla prima e "Indietro" ne esce da qualsiasi pagina. Un tasto lasciato su una cartella va
   nel primo posto libero; se è piena nasce una pagina, e mentre lo si porta lì sopra c'è scritto.
+  Per toglierlo lo si porta su "Esci dalla cartella": lasciato lì va nel primo posto libero della
+  pagina, fermandosi si esce col tasto e si sceglie dove.
 - **Log** (cassetto dalla barra in alto): ultimi eventi in stile protocollo (`dialRotate enc 0 +1 → …`,
   `keyDown 0,1 → …`, `willAppear …`).
 

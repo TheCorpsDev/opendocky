@@ -328,6 +328,7 @@ impl Controller {
             Command::AddPage { profile, folder } => self.add_page(profile, folder, &mut out),
             Command::Swap { at, a, b } => self.swap(at, a, b, &mut out),
             Command::MoveKey { at, key, to, slot } => self.move_key(at, key, to, slot, &mut out),
+            Command::TakeOut { at, key, folder, to, slot } => self.take_out(at, key, folder, to, slot, &mut out),
             Command::PutInFolder { at, key, folder } => self.put_in_folder(at, key, folder, &mut out),
             Command::MovePage { profile, folder, from, to } => self.move_page(profile, folder, from, to, &mut out),
             Command::RemovePage { profile, folder, page } => self.remove_page(profile, folder, page, &mut out),
@@ -768,6 +769,18 @@ impl Controller {
         let place = |page: &usize| if slot.is_some() { at.clone().on_page(*page) } else { at.clone() };
         let Some(page) = self.change_profile(&at.profile, |p| edit::move_key(p, &at, key, to, slot), place, out) else { return };
         out.push(Out::Log(tf!("«Tasto {}» spostato nella pagina «{}»\tCtrl+Z per annullare", "«Key {}» moved to page «{}»\tCtrl+Z to undo", key + 1, page + 1)));
+        self.wake_for_window(out);
+        out.push(Out::Redraw);
+    }
+
+    fn take_out(&mut self, at: Location, key: usize, folder: Option<String>, to: Option<usize>, slot: Option<usize>, out: &mut Vec<Out>) {
+        // scegliendo il posto si è già fuori: annullando si resta lì
+        let place = |page: &usize| match slot {
+            Some(_) => Location { folder: folder.clone().map(|id| FolderAt { id, page: 0 }), ..at.clone() }.on_page(*page),
+            None => at.clone(),
+        };
+        let Some(page) = self.change_profile(&at.profile, |p| edit::take_out(p, &at, key, folder.as_deref(), to, slot), place, out) else { return };
+        out.push(Out::Log(tf!("«Tasto {}» portato fuori dalla cartella, pagina «{}»\tCtrl+Z per annullare", "«Key {}» taken out of the folder, page «{}»\tCtrl+Z to undo", key + 1, page + 1)));
         self.wake_for_window(out);
         out.push(Out::Redraw);
     }
@@ -2491,6 +2504,34 @@ mod tests {
         assert_eq!(profile(&c).folders[&folder].pages[1].keys[1], before.pages[0].keys[key]);
         c.command(Command::Undo, 0);
         assert_eq!(profile(&c), before);
+    }
+
+    #[test]
+    fn a_key_taken_out_of_a_folder_goes_back_with_one_undo() {
+        let mut c = Controller::new(crate::example::library());
+        let id = c.nav.profile.clone();
+        let profile = |c: &Controller| c.library.profiles.iter().find(|p| p.id == id).unwrap().clone();
+        c.command(Command::AddPage { profile: id.clone(), folder: None }, 0);
+        let empty = c.nav.page;
+        c.command(Command::Goto { profile: id.clone(), page: empty, folders: dev(0) }, 100);
+        let before = profile(&c);
+        let at = c.looking_at(&id);
+        let key = before.folders["dev"].pages[0].keys[2].clone();
+
+        // lasciato su «Esci dalla cartella»: si resta dentro
+        let out = c.command(Command::TakeOut { at: at.clone(), key: 2, folder: None, to: Some(empty), slot: None }, 1000);
+        assert!(out.contains(&Out::Redraw) && out.contains(&Out::SaveProfile(id.clone())));
+        assert_eq!((profile(&c).pages[empty].keys[2].clone(), c.nav.folders.len()), (key.clone(), 1));
+        c.command(Command::Undo, 2000);
+        assert_eq!((profile(&c), &c.nav.folders), (before.clone(), &dev(0)));
+
+        // uscendo e scegliendo il posto: annullando si vede quella pagina
+        c.command(Command::Goto { profile: id.clone(), page: empty, folders: Vec::new() }, 3000);
+        c.command(Command::TakeOut { at, key: 2, folder: None, to: Some(empty), slot: Some(5) }, 4000);
+        assert_eq!(profile(&c).pages[empty].keys[5], key);
+        c.command(Command::Goto { profile: id.clone(), page: 0, folders: Vec::new() }, 5000);
+        c.command(Command::Undo, 6000);
+        assert_eq!((profile(&c), c.nav.page, c.nav.folders.len()), (before, empty, 0));
     }
 
     #[test]

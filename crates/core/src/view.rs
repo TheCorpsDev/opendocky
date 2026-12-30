@@ -62,6 +62,8 @@ pub struct Screen {
     pub page_colors: Vec<Vec<String>>,
     /// Tra le stesse, quelle senza più posti liberi: un tasto non ci si può aggiungere, solo scambiare.
     pub full_pages: Vec<usize>,
+    /// Dentro una cartella: la pagina a cui si torna uscendo non ha più posti liberi.
+    pub outside_full: bool,
     /// Lo sfondo unico di quello che si vede.
     pub wall: Option<String>,
     /// Le cartelle aperte, dalla più esterna.
@@ -319,6 +321,11 @@ pub fn screen(library: &Library, nav: &Nav, renderer: &Renderer, dark: bool, lit
             .collect(),
         page: nav.page,
         pages: profile.pages.len(),
+        outside_full: match nav.folders.as_slice() {
+            [] => false,
+            [_] => profile.pages.get(nav.page).is_some_and(|p| p.keys.iter().all(Option::is_some)),
+            [.., outer, _] => profile.folders.get(&outer.id).and_then(|f| f.pages.get(outer.page)).is_some_and(|p| p.keys.iter().all(Option::is_some)),
+        },
         full_pages: (0..sheets.len()).filter(|&i| sheets[i].0.iter().all(Option::is_some)).collect(),
         page_colors: sheets
             .iter()
@@ -626,6 +633,29 @@ mod tests {
         assert!(full(&lib).is_empty());
         lib.profiles[0].pages[1].keys = std::array::from_fn(|_| Some(Key::default()));
         assert_eq!(full(&lib), vec![1]);
+    }
+
+    #[test]
+    fn inside_a_folder_the_page_behind_it_says_when_it_has_no_room_left() {
+        let mut lib = crate::example::library();
+        let mut nav = Nav::new(&lib);
+        let renderer = Renderer::new("images");
+        let full = |lib: &Library, nav: &Nav| screen(lib, nav, &renderer, false, Default::default(), &Default::default()).outside_full;
+        let id = nav.profile.clone();
+        let profile = lib.profiles.iter_mut().find(|p| p.id == id).unwrap();
+        profile.pages[0].keys = std::array::from_fn(|_| Some(Key::default()));
+        profile.pages[1].keys[3] = None;
+        profile.folders.get_mut("dev").unwrap().pages[0].keys[5] = None;
+        assert!(!full(&lib, &nav), "fuori dalle cartelle non c'è da dove uscire");
+        let open = |id: &str| crate::nav::FolderAt { id: id.into(), page: 0 };
+        nav.folders = vec![open("dev")];
+        assert!(full(&lib, &nav));
+        nav.page = 1;
+        assert!(!full(&lib, &nav));
+        // da una cartella dentro un'altra si torna in quella
+        nav.page = 0;
+        nav.folders.push(open("discord"));
+        assert!(!full(&lib, &nav));
     }
 
     #[test]
