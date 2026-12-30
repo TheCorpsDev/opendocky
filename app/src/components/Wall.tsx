@@ -5,6 +5,7 @@ import { send } from "../commands";
 import type { Location } from "../types";
 import { ColorPicker } from "./ColorPicker";
 import { t, type Msg } from "../i18n";
+import { placeOf } from "../place";
 
 /** I colori di tutti i giorni per uno sfondo a tinta unita. */
 const CLASSIC: [string, Msg][] = [
@@ -25,7 +26,7 @@ export function Wall({ at, wall, onError, inline }: { at: Location; wall: string
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const file = useRef<HTMLInputElement>(null);
-  const where = `${at.profile}/${at.page}/${at.folder}`;
+  const where = placeOf(at);
   const color = wall?.startsWith("color:") ? wall.slice(6) : null;
   // si chiude cambiando schermata, cliccando fuori o con Esc
   useEffect(() => setOpen(false), [where]);

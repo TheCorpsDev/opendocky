@@ -11,7 +11,7 @@ use crate::{
     gesture::{Gesture, Press, Turn},
     input::Input,
     model::{Action, AppRef, MouseOp, Profile, Rotate, Screensaver, BUTTONS, KNOBS, LCD_KEYS},
-    nav::{Effect, Nav},
+    nav::{Effect, FolderAt, Nav},
     orbital::{self, Count},
     store::Library,
     timer,
@@ -325,12 +325,13 @@ impl Controller {
                     out.push(Out::Redraw);
                 }
             }
-            Command::AddPage { profile } => self.add_page(profile, &mut out),
+            Command::AddPage { profile, folder } => self.add_page(profile, folder, &mut out),
             Command::Swap { at, a, b } => self.swap(at, a, b, &mut out),
             Command::MoveKey { at, key, to, slot } => self.move_key(at, key, to, slot, &mut out),
+            Command::TakeOut { at, key, folder, to, slot } => self.take_out(at, key, folder, to, slot, &mut out),
             Command::PutInFolder { at, key, folder } => self.put_in_folder(at, key, folder, &mut out),
-            Command::MovePage { profile, from, to } => self.move_page(profile, from, to, &mut out),
-            Command::RemovePage { profile, page } => self.remove_page(profile, page, &mut out),
+            Command::MovePage { profile, folder, from, to } => self.move_page(profile, folder, from, to, &mut out),
+            Command::RemovePage { profile, folder, page } => self.remove_page(profile, folder, page, &mut out),
             Command::NewFolder { at, target, trigger } => self.new_folder(at, target, trigger, &mut out),
             Command::RenameFolder { profile, folder, name } => self.rename_folder(profile, folder, name, now, &mut out),
             Command::RemoveFolder { profile, folder } => self.remove_folder(profile, folder, &mut out),
@@ -735,12 +736,18 @@ impl Controller {
         }
     }
 
+    /// Una pagina del profilo, o della sua cartella `folder`.
+    fn sheet(&self, profile: &str, folder: Option<String>, page: usize) -> Location {
+        Location { folder: folder.map(|id| FolderAt { id, page }), ..self.looking_at(profile) }.on_page(page)
+    }
+
     /// Aggiunge una pagina e ci va: il dispositivo segue.
-    fn add_page(&mut self, id: String, out: &mut Vec<Out>) {
-        let place = |page: &usize| Location { profile: id.clone(), page: *page, folder: None };
-        let Some(page) = self.change_profile(&id, edit::add_page, place, out) else { return };
+    fn add_page(&mut self, id: String, folder: Option<String>, out: &mut Vec<Out>) {
+        let at = self.sheet(&id, folder.clone(), 0);
+        let place = |page: &usize| at.clone().on_page(*page);
+        let Some(page) = self.change_profile(&id, |p| edit::add_page(p, folder.as_deref()), place, out) else { return };
         out.push(Out::Log(tf!("«Pagina {}» aggiunta", "«Page {}» added", page + 1)));
-        self.go(Nav { profile: id, page, folders: Vec::new() }, out);
+        self.look_at(at.on_page(page), out);
     }
 
     fn swap(&mut self, at: Location, a: Target, b: Target, out: &mut Vec<Out>) {
@@ -759,17 +766,29 @@ impl Controller {
     /// Non cambia pagina: ci pensa la finestra. Annullando si torna dove si stava guardando: con un
     /// posto scelto è la pagina di arrivo, altrimenti quella di partenza.
     fn move_key(&mut self, at: Location, key: usize, to: Option<usize>, slot: Option<usize>, out: &mut Vec<Out>) {
-        let place = |page: &usize| Location { page: if slot.is_some() { *page } else { at.page }, ..at.clone() };
+        let place = |page: &usize| if slot.is_some() { at.clone().on_page(*page) } else { at.clone() };
         let Some(page) = self.change_profile(&at.profile, |p| edit::move_key(p, &at, key, to, slot), place, out) else { return };
         out.push(Out::Log(tf!("«Tasto {}» spostato nella pagina «{}»\tCtrl+Z per annullare", "«Key {}» moved to page «{}»\tCtrl+Z to undo", key + 1, page + 1)));
         self.wake_for_window(out);
         out.push(Out::Redraw);
     }
 
+    fn take_out(&mut self, at: Location, key: usize, folder: Option<String>, to: Option<usize>, slot: Option<usize>, out: &mut Vec<Out>) {
+        // scegliendo il posto si è già fuori: annullando si resta lì
+        let place = |page: &usize| match slot {
+            Some(_) => Location { folder: folder.clone().map(|id| FolderAt { id, page: 0 }), ..at.clone() }.on_page(*page),
+            None => at.clone(),
+        };
+        let Some(page) = self.change_profile(&at.profile, |p| edit::take_out(p, &at, key, folder.as_deref(), to, slot), place, out) else { return };
+        out.push(Out::Log(tf!("«Tasto {}» portato fuori dalla cartella, pagina «{}»\tCtrl+Z per annullare", "«Key {}» taken out of the folder, page «{}»\tCtrl+Z to undo", key + 1, page + 1)));
+        self.wake_for_window(out);
+        out.push(Out::Redraw);
+    }
+
     fn put_in_folder(&mut self, at: Location, key: usize, folder: String, out: &mut Vec<Out>) {
-        let place = |_: &usize| at.clone();
-        let Some(_) = self.change_profile(&at.profile, |p| edit::put_in_folder(p, &at, key, &folder), place, out) else { return };
-        out.push(Out::Log(tf!("«Tasto {}» messo nella cartella\tCtrl+Z per annullare", "«Key {}» put in the folder\tCtrl+Z to undo", key + 1)));
+        let place = |_: &(usize, usize)| at.clone();
+        let Some((page, _)) = self.change_profile(&at.profile, |p| edit::put_in_folder(p, &at, key, &folder), place, out) else { return };
+        out.push(Out::Log(tf!("«Tasto {}» messo nella cartella, pagina «{}»\tCtrl+Z per annullare", "«Key {}» put in the folder, page «{}»\tCtrl+Z to undo", key + 1, page + 1)));
         self.wake_for_window(out);
         out.push(Out::Redraw);
     }
@@ -783,40 +802,35 @@ impl Controller {
         out.push(Out::Redraw);
     }
 
-    fn move_page(&mut self, id: String, from: usize, to: usize, out: &mut Vec<Out>) {
-        let place = |_: &bool| Location { profile: id.clone(), page: to, folder: None };
-        let Some(true) = self.change_profile(&id, |p| edit::move_page(p, from, to), place, out) else { return };
+    fn move_page(&mut self, id: String, folder: Option<String>, from: usize, to: usize, out: &mut Vec<Out>) {
+        let at = self.sheet(&id, folder.clone(), to);
+        let Some(true) = self.change_profile(&id, |p| edit::move_page(p, folder.as_deref(), from, to), |_| at, out) else { return };
         out.push(Out::Log(tf!("«Pagina {}» spostata al posto «{}»\tCtrl+Z per annullare", "«Page {}» moved to position «{}»\tCtrl+Z to undo", from + 1, to + 1)));
-        if self.nav.profile == id {
-            // si resta su quello che si guardava: la pagina spostata o quella che ha cambiato posto
-            let shown = match self.nav.page {
-                p if p == from => to,
-                p if from < to && p > from && p <= to => p - 1,
-                p if to < from && p >= to && p < from => p + 1,
-                p => p,
-            };
-            self.go(Nav { profile: id, page: shown, folders: self.nav.folders.clone() }, out);
-        } else {
-            self.wake_for_window(out);
-            out.push(Out::Redraw);
-        }
+        // si resta su quello che si guardava: la pagina spostata o quella che ha cambiato posto
+        self.keep_looking(&id, folder.as_deref(), |page| edit::after_move(page, from, to), out);
     }
 
-    fn remove_page(&mut self, id: String, page: usize, out: &mut Vec<Out>) {
-        let remove = |p: &mut Profile| edit::remove_page(p, page);
-        let place = |_: &()| Location { profile: id.clone(), page, folder: None };
-        if self.change_profile(&id, remove, place, out).is_none() {
+    fn remove_page(&mut self, id: String, folder: Option<String>, page: usize, out: &mut Vec<Out>) {
+        let at = self.sheet(&id, folder.clone(), page);
+        if self.change_profile(&id, |p| edit::remove_page(p, folder.as_deref(), page), |_| at, out).is_none() {
             return;
         }
         out.push(Out::Log(tf!("«Pagina {}» eliminata\tCtrl+Z per annullare", "«Page {}» deleted\tCtrl+Z to undo", page + 1)));
-        if self.nav.profile == id {
-            // si resta sulla stessa pagina; se era quella tolta, su quella che ne prende il posto
-            let shown = self.nav.page - usize::from(self.nav.page > page);
-            self.go(Nav { profile: id, page: shown, folders: Vec::new() }, out);
-        } else {
-            self.wake_for_window(out);
-            out.push(Out::Redraw);
+        // si resta sulla stessa pagina; se era quella tolta, su quella che ne prende il posto
+        self.keep_looking(&id, folder.as_deref(), |shown| shown - usize::from(shown > page), out);
+    }
+
+    /// Le pagine del profilo `id`, o della sua cartella `folder`, hanno cambiato posto: `now` dice dove
+    /// sta quella che si guardava.
+    fn keep_looking(&mut self, id: &str, folder: Option<&str>, now: impl Fn(usize) -> usize, out: &mut Vec<Out>) {
+        let mut nav = self.nav.clone();
+        if nav.profile == id {
+            match folder {
+                Some(folder) => nav.folders.iter_mut().filter(|open| open.id == folder).for_each(|open| open.page = now(open.page)),
+                None => nav.page = now(nav.page),
+            }
         }
+        self.go(nav, out);
     }
 
     /// Mette un profilo nuovo al posto `at` dell'elenco (oltre la fine: in fondo), segnando
@@ -1065,7 +1079,7 @@ impl Controller {
         let mut at = self.looking_at(&id);
         if self.nav.profile == id {
             // annullando si torna dove si era, fuori dalla cartella tolta
-            at.folder = self.nav.folders.iter().take_while(|f| **f != folder).last().cloned();
+            at.folder = self.nav.folders.iter().take_while(|open| open.id != folder).last().cloned();
         }
         let remove = |p: &mut Profile| edit::remove_folder(p, &folder);
         let Some(name) = self.change_profile(&id, remove, |_| at, out) else { return };
@@ -1115,11 +1129,19 @@ impl Controller {
         out.push(Out::SaveProfile(at.profile.clone()));
         out.push(Out::Log(if redo { tr("Ripristinato", "Redone") } else { tr("Annullato", "Undone") }.into()));
         // porta davanti agli occhi quello che è cambiato
-        let folders = if at.profile == self.nav.profile && self.nav.folders.last() == at.folder.as_ref() {
-            self.nav.folders.clone()
-        } else {
-            at.folder.into_iter().collect()
-        };
+        self.look_at(at, out);
+    }
+
+    /// Va in un posto; se è nella cartella già aperta, resta anche la strada fatta per arrivarci.
+    fn look_at(&mut self, at: Location, out: &mut Vec<Out>) {
+        let mut folders = Vec::new();
+        if let Some(open) = at.folder {
+            if at.profile == self.nav.profile && self.nav.folders.last().is_some_and(|last| last.id == open.id) {
+                folders.clone_from(&self.nav.folders);
+                folders.pop();
+            }
+            folders.push(open);
+        }
         self.go(Nav { profile: at.profile, page: at.page, folders }, out);
     }
 
@@ -1199,11 +1221,13 @@ impl Controller {
     /// più o non è più un timer.
     fn timer_at(&self, place: &str) -> Option<(timer::Spec, String)> {
         let (rest, key) = place.rsplit_once('/')?;
-        let (profile, at) = rest.rsplit_once('/')?;
+        let (rest, page) = rest.rsplit_once('/')?;
+        let (profile, folder) = rest.split_once('/')?;
         let profile = self.library.profile(profile)?;
-        let keys = match profile.folders.get(at) {
-            Some(folder) => &folder.keys,
-            None => &profile.pages.get(at.parse::<usize>().ok()?)?.keys,
+        let page = page.parse::<usize>().ok()?;
+        let keys = match folder {
+            "" => &profile.pages.get(page)?.keys,
+            id => &profile.folders.get(id)?.pages.get(page)?.keys,
         };
         let action = &keys.get(key.parse::<usize>().ok()?)?.as_ref()?.action;
         let (spec, _) = timer::of(action)?;
@@ -1394,11 +1418,11 @@ impl Controller {
         out.push(Out::Log(tf!("Luminosità «{value}%»", "Brightness «{value}%»")));
     }
 
-    /// Il nome di un tasto nella schermata di adesso: gli interruttori accesi si ricordano così, finché
-    /// il programma resta aperto.
+    /// Il nome di un tasto nella schermata di adesso (profilo/cartella/pagina/tasto, senza cartella nelle
+    /// pagine del profilo): gli interruttori accesi si ricordano così, finché il programma resta aperto.
     fn place_of(&self, key: usize) -> String {
-        let at = self.nav.folders.last().cloned().unwrap_or_else(|| self.nav.page.to_string());
-        format!("{}/{at}/{key}", self.nav.profile)
+        let (folder, page) = self.nav.folders.last().map_or(("", self.nav.page), |open| (open.id.as_str(), open.page));
+        format!("{}/{folder}/{page}/{key}", self.nav.profile)
     }
 
     /// Quali tasti della schermata sono interruttori accesi.
@@ -1668,7 +1692,7 @@ mod tests {
         c.command(Command::Undo, 500);
         assert_eq!(name(&c), "Cartella 1");
 
-        c.command(Command::Goto { profile: id.clone(), page: 0, folders: vec!["cartella-1".into()] }, 600);
+        c.command(Command::Goto { profile: id.clone(), page: 0, folders: vec![FolderAt { id: "cartella-1".into(), page: 0 }] }, 600);
         let remove = Command::RemoveFolder { profile: id.clone(), folder: "cartella-1".into() };
         c.command(remove, 700);
         assert!(c.nav.folders.is_empty());
@@ -1686,7 +1710,7 @@ mod tests {
         let total = c.nav.current_profile(&c.library).unwrap().pages.len();
         let pages = |c: &Controller| c.library.profile(&c.nav.profile).unwrap().pages.len();
 
-        let out = c.command(Command::AddPage { profile: id.clone() }, 0);
+        let out = c.command(Command::AddPage { profile: id.clone(), folder: None }, 0);
         assert!(out.contains(&Out::SaveProfile(id.clone())) && out.contains(&Out::Redraw));
         assert_eq!((pages(&c), c.nav.page), (total + 1, total));
         c.command(Command::Undo, 10);
@@ -1695,12 +1719,12 @@ mod tests {
         assert_eq!((pages(&c), c.nav.page), (total + 1, total));
 
         // togliendo una pagina prima di quella che si guarda, si resta su quella che si guarda
-        c.command(Command::RemovePage { profile: id.clone(), page: 0 }, 30);
+        c.command(Command::RemovePage { profile: id.clone(), folder: None, page: 0 }, 30);
         assert_eq!((pages(&c), c.nav.page), (total, total - 1));
         c.command(Command::Undo, 40);
         assert_eq!((pages(&c), c.nav.page), (total + 1, 0));
 
-        let out = c.command(Command::RemovePage { profile: id, page: 99 }, 50);
+        let out = c.command(Command::RemovePage { profile: id, folder: None, page: 99 }, 50);
         assert!(matches!(out.as_slice(), [Out::Log(_)]));
     }
 
@@ -1711,7 +1735,7 @@ mod tests {
         let total = c.nav.current_profile(&c.library).unwrap().pages.len();
         let at = Location { profile: id.clone(), page: total, folder: None };
         let title = |text: &str| Command::Edit { at: at.clone(), target: Target::Key(0), change: Change::Title(text.into()) };
-        c.command(Command::AddPage { profile: id }, 0);
+        c.command(Command::AddPage { profile: id, folder: None }, 0);
         c.command(title("Uno"), 100);
         c.command(Command::Undo, 200);
         assert_eq!(c.nav.current_profile(&c.library).unwrap().pages.len(), total + 1);
@@ -1739,7 +1763,7 @@ mod tests {
     #[test]
     fn spostarsi_dalla_finestra_ricorda_il_profilo() {
         let mut c = Controller::new(crate::example::library());
-        let out = c.command(Command::Goto { profile: "musica".into(), page: 99, folders: vec!["no".into()] }, 0);
+        let out = c.command(Command::Goto { profile: "musica".into(), page: 99, folders: vec![FolderAt { id: "no".into(), page: 0 }] }, 0);
         assert_eq!(out, vec![Out::SaveSettings, Out::Redraw]);
         assert_eq!(c.library.settings.active_profile, "musica");
         assert!(c.nav.folders.is_empty());
@@ -2058,14 +2082,14 @@ mod tests {
         let count = c.library.profile(&id).unwrap().pages.len();
         assert!(count >= 3);
         c.command(Command::Goto { profile: id.clone(), page: 0, folders: vec![] }, 0);
-        c.command(Command::MovePage { profile: id.clone(), from: 0, to: 2 }, 10);
+        c.command(Command::MovePage { profile: id.clone(), folder: None, from: 0, to: 2 }, 10);
         assert_eq!(c.nav.page, 2, "chi guardava la pagina spostata la segue");
-        c.command(Command::MovePage { profile: id.clone(), from: 1, to: 0 }, 20);
+        c.command(Command::MovePage { profile: id.clone(), folder: None, from: 1, to: 0 }, 20);
         assert_eq!(c.nav.page, 2, "una pagina che non c'entra non cambia");
         c.command(Command::Undo, 30);
         c.command(Command::Undo, 40);
         assert_eq!(c.library.profile(&id).unwrap().pages, crate::example::library().profile(&id).unwrap().pages);
-        let out = c.command(Command::MovePage { profile: id, from: 0, to: 99 }, 50);
+        let out = c.command(Command::MovePage { profile: id, folder: None, from: 0, to: 99 }, 50);
         assert!(out.iter().any(|o| matches!(o, Out::Log(l) if l.contains("ignorata"))), "{out:?}");
     }
 
@@ -2457,16 +2481,57 @@ mod tests {
         let id = c.nav.profile.clone();
         let profile = |c: &Controller| c.library.profiles.iter().find(|p| p.id == id).unwrap().clone();
         let before = profile(&c);
-        let free = |f: &crate::model::Folder| f.keys.iter().any(Option::is_none);
+        let free = |f: &crate::model::Folder| f.pages[0].keys.iter().any(Option::is_none);
         let folder = before.folders.iter().find(|(_, f)| free(f)).map(|(id, _)| id.clone()).expect("una cartella con un posto libero");
         let at = Location { profile: id.clone(), page: 0, folder: None };
         let key = before.pages[0].keys.iter().position(|k| k.as_ref().is_some_and(|k| !matches!(k.action, Action::OpenFolder { .. }))).expect("un tasto semplice");
         let out = c.command(Command::PutInFolder { at, key, folder: folder.clone() }, 0);
         assert!(out.contains(&Out::Redraw) && out.contains(&Out::SaveProfile(id.clone())));
         assert!(profile(&c).pages[0].keys[key].is_none());
-        assert_eq!(profile(&c).folders[&folder].keys.iter().flatten().count(), before.folders[&folder].keys.iter().flatten().count() + 1);
+        assert_eq!(profile(&c).folders[&folder].pages[0].keys.iter().flatten().count(), before.folders[&folder].pages[0].keys.iter().flatten().count() + 1);
         c.command(Command::Undo, 0);
         assert_eq!(profile(&c), before);
+
+        // piena: la pagina nuova e il tasto se ne vanno insieme, con un solo Ctrl+Z
+        let i = c.library.profiles.iter().position(|p| p.id == id).unwrap();
+        for key in &mut c.library.profiles[i].folders.get_mut(&folder).unwrap().pages[0].keys {
+            key.get_or_insert_with(Default::default);
+        }
+        let before = profile(&c);
+        let at = Location { profile: id.clone(), page: 0, folder: None };
+        c.command(Command::PutInFolder { at, key, folder: folder.clone() }, 0);
+        assert_eq!(profile(&c).folders[&folder].pages.len(), 2);
+        assert_eq!(profile(&c).folders[&folder].pages[1].keys[1], before.pages[0].keys[key]);
+        c.command(Command::Undo, 0);
+        assert_eq!(profile(&c), before);
+    }
+
+    #[test]
+    fn a_key_taken_out_of_a_folder_goes_back_with_one_undo() {
+        let mut c = Controller::new(crate::example::library());
+        let id = c.nav.profile.clone();
+        let profile = |c: &Controller| c.library.profiles.iter().find(|p| p.id == id).unwrap().clone();
+        c.command(Command::AddPage { profile: id.clone(), folder: None }, 0);
+        let empty = c.nav.page;
+        c.command(Command::Goto { profile: id.clone(), page: empty, folders: dev(0) }, 100);
+        let before = profile(&c);
+        let at = c.looking_at(&id);
+        let key = before.folders["dev"].pages[0].keys[2].clone();
+
+        // lasciato su «Esci dalla cartella»: si resta dentro
+        let out = c.command(Command::TakeOut { at: at.clone(), key: 2, folder: None, to: Some(empty), slot: None }, 1000);
+        assert!(out.contains(&Out::Redraw) && out.contains(&Out::SaveProfile(id.clone())));
+        assert_eq!((profile(&c).pages[empty].keys[2].clone(), c.nav.folders.len()), (key.clone(), 1));
+        c.command(Command::Undo, 2000);
+        assert_eq!((profile(&c), &c.nav.folders), (before.clone(), &dev(0)));
+
+        // uscendo e scegliendo il posto: annullando si vede quella pagina
+        c.command(Command::Goto { profile: id.clone(), page: empty, folders: Vec::new() }, 3000);
+        c.command(Command::TakeOut { at, key: 2, folder: None, to: Some(empty), slot: Some(5) }, 4000);
+        assert_eq!(profile(&c).pages[empty].keys[5], key);
+        c.command(Command::Goto { profile: id.clone(), page: 0, folders: Vec::new() }, 5000);
+        c.command(Command::Undo, 6000);
+        assert_eq!((profile(&c), c.nav.page, c.nav.folders.len()), (before, empty, 0));
     }
 
     #[test]
@@ -2706,5 +2771,96 @@ mod tests {
         let zero = Action::Timer { op: timer::Op::Toggle, mode: timer::Mode::Countdown, minutes: 0, pause: 5, sound: String::new() };
         let out = c.command(Command::Edit { at, target: Target::Key(1), change: Change::Action { trigger: Gesture::Tap, action: zero } }, 0);
         assert!(out.iter().any(|o| matches!(o, Out::Log(line) if line.contains("non valido"))), "{out:?}");
+    }
+
+    /// La cartella «dev» del profilo di esempio, aperta alla pagina `page`.
+    fn dev(page: usize) -> Vec<FolderAt> {
+        vec![FolderAt { id: "dev".into(), page }]
+    }
+
+    #[test]
+    fn folder_pages_are_added_moved_and_removed_with_undo() {
+        let mut c = Controller::new(crate::example::library());
+        let id = c.nav.profile.clone();
+        let folder = Some("dev".to_string());
+        let start = c.library.profile(&id).unwrap().clone();
+        let count = |c: &Controller| c.library.profile(&id).unwrap().folders["dev"].pages.len();
+        c.command(Command::Goto { profile: id.clone(), page: 1, folders: dev(0) }, 0);
+
+        c.command(Command::AddPage { profile: id.clone(), folder: folder.clone() }, 10);
+        assert_eq!((count(&c), c.nav.page, &c.nav.folders), (2, 1, &dev(1)), "ci va, restando nella cartella");
+        assert_eq!(c.library.profile(&id).unwrap().pages, start.pages);
+        c.command(Command::Undo, 20);
+        assert_eq!((count(&c), &c.nav.folders), (1, &dev(0)));
+        c.command(Command::Redo, 30);
+        assert_eq!((count(&c), &c.nav.folders), (2, &dev(1)));
+
+        // chi guarda la pagina spostata la segue
+        c.command(Command::MovePage { profile: id.clone(), folder: folder.clone(), from: 1, to: 0 }, 40);
+        assert_eq!((c.nav.page, &c.nav.folders), (1, &dev(0)));
+        assert_eq!(c.library.profile(&id).unwrap().folders["dev"].pages[1], start.folders["dev"].pages[0]);
+        // tolta una pagina prima, si resta su quella che si guarda; annullando si vede quella tornata
+        c.command(Command::Goto { profile: id.clone(), page: 1, folders: dev(1) }, 50);
+        c.command(Command::RemovePage { profile: id.clone(), folder, page: 0 }, 60);
+        assert_eq!((count(&c), c.nav.page, &c.nav.folders), (1, 1, &dev(0)));
+        assert_eq!(c.library.profile(&id), Some(&start));
+        c.command(Command::Undo, 70);
+        assert_eq!((count(&c), &c.nav.folders), (2, &dev(0)));
+
+        // spostando una pagina del profilo non si esce dalla cartella
+        c.command(Command::MovePage { profile: id.clone(), folder: None, from: 1, to: 0 }, 80);
+        assert_eq!((c.nav.page, &c.nav.folders), (0, &dev(0)));
+    }
+
+    #[test]
+    fn undo_brings_back_to_the_folder_page_that_changed() {
+        let mut c = Controller::new(crate::example::library());
+        let id = c.nav.profile.clone();
+        // una cartella dentro la seconda pagina di un'altra
+        c.command(Command::Goto { profile: id.clone(), page: 0, folders: dev(0) }, 0);
+        c.command(Command::AddPage { profile: id.clone(), folder: Some("dev".into()) }, 10);
+        let at = c.looking_at(&id);
+        assert_eq!(at.folder, Some(FolderAt { id: "dev".into(), page: 1 }));
+        c.command(Command::NewFolder { at: at.clone(), target: Target::Key(2), trigger: Gesture::Tap }, 20);
+        press(&mut c, 2, 1000);
+        let deep = [dev(1), vec![FolderAt { id: "cartella-1".into(), page: 0 }]].concat();
+        assert_eq!(c.nav.folders, deep);
+
+        // la strada per arrivarci resta, annullando nella cartella aperta
+        let inside = c.looking_at(&id);
+        c.command(Command::Edit { at: inside, target: Target::Key(4), change: Change::Title("X".into()) }, 2000);
+        c.command(Command::Undo, 3000);
+        assert_eq!(c.nav.folders, deep);
+        // «Indietro» torna alla pagina da cui si era entrati
+        press(&mut c, 0, 4000);
+        assert_eq!(c.nav.folders, dev(1));
+        c.command(Command::Goto { profile: id.clone(), page: 0, folders: dev(0) }, 5000);
+        c.command(Command::Undo, 6000);
+        assert_eq!(c.nav.folders, dev(1), "si vede dove è cambiato");
+        assert!(c.nav.keys(&c.library)[2].is_none());
+    }
+
+    #[test]
+    fn timers_on_two_pages_of_a_folder_are_independent() {
+        let mut c = with_timer("");
+        let id = c.nav.profile.clone();
+        let timer = c.nav.keys(&c.library)[1].cloned();
+        let profile = c.library.profiles.iter_mut().find(|p| p.id == id).unwrap();
+        let page = crate::model::FolderPage { keys: std::array::from_fn(|i| if i == 1 { timer.clone() } else { None }), wall: None };
+        profile.folders.get_mut("dev").unwrap().pages = vec![page.clone(), page];
+        let running = |c: &Controller| c.timers()[1].clone();
+        let still = {
+            c.command(Command::Goto { profile: id.clone(), page: 0, folders: dev(0) }, 0);
+            running(&c)
+        };
+        press(&mut c, 1, 1000);
+        c.tick(5000);
+        assert_ne!(running(&c), still, "quello premuto va");
+        c.command(Command::Goto { profile: id.clone(), page: 0, folders: dev(1) }, 6000);
+        assert_eq!(running(&c), still, "quello dell'altra pagina è fermo");
+        // continua anche mentre si guarda altrove, e un cambio di pagina non lo ferma
+        c.tick(7000);
+        c.command(Command::Goto { profile: id, page: 0, folders: dev(0) }, 8000);
+        assert_ne!(running(&c), still);
     }
 }

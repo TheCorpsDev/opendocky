@@ -82,7 +82,9 @@ looks.
 
 ### Folders, pages and profiles
 
-Folders hold six more keys. Profiles can switch automatically when an app comes to the foreground.
+Folders hold more keys, on one or more pages: inside a folder the thumbnails at the bottom are its own pages, and the
+"Previous page" and "Next page" keys turn them. Drag a key onto a folder to put it in, and onto "Leave the folder" to
+take it out. Profiles can switch automatically when an app comes to the foreground.
 
 ![Inside a folder](docs/img/folder.png)
 

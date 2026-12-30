@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     edit::for_each_action,
-    model::{Overrides, Profile, WALL_EMBLEM},
+    model::{Key, Overrides, Profile, LCD_KEYS, WALL_EMBLEM},
     vault::{self, Sealed},
 };
 
@@ -83,14 +83,24 @@ fn for_each_image(profile: &mut Profile, mut visit: impl FnMut(&mut Option<Strin
     visit(&mut profile.image);
     profile.buttons.iter_mut().for_each(|b| visit(&mut b.image));
     profile.knobs.iter_mut().for_each(|k| visit(&mut k.image));
-    let pages = profile.pages.iter_mut().map(|p| (&mut p.keys, &mut p.overrides, &mut p.wall));
-    let folders = profile.folders.values_mut().map(|f| (&mut f.keys, &mut f.overrides, &mut f.wall));
-    for (keys, Overrides { buttons, knobs }, wall) in pages.chain(folders) {
+    let mut sheets: Vec<(&mut [Option<Key>; LCD_KEYS], &mut Option<String>)> = Vec::new();
+    let mut own: Vec<&mut Overrides> = Vec::new();
+    for page in &mut profile.pages {
+        sheets.push((&mut page.keys, &mut page.wall));
+        own.push(&mut page.overrides);
+    }
+    for folder in profile.folders.values_mut() {
+        sheets.extend(folder.pages.iter_mut().map(|p| (&mut p.keys, &mut p.wall)));
+        own.push(&mut folder.overrides);
+    }
+    for (keys, wall) in sheets {
         // lo sfondo incluso non è un file
         if wall.as_deref() != Some(WALL_EMBLEM) {
             visit(wall);
         }
         keys.iter_mut().flatten().for_each(|k| visit(&mut k.image));
+    }
+    for Overrides { buttons, knobs } in own {
         buttons.iter_mut().flatten().for_each(|b| visit(&mut b.image));
         knobs.iter_mut().flatten().for_each(|k| visit(&mut k.image));
     }
@@ -310,6 +320,21 @@ mod tests {
         let parsed = parse(&export(std::slice::from_ref(&walled), "", &from).unwrap(), None).unwrap();
         assert!(parsed.profiles[0].pages[0].wall.is_some());
         assert_eq!(parsed.profiles[0].pages[1].wall.as_deref(), Some(WALL_EMBLEM));
+        // le pagine di una cartella viaggiano tutte, con le immagini e senza le password
+        let mut deep = profile.clone();
+        deep.image = None;
+        deep.pages.iter_mut().for_each(|p| p.keys = Default::default());
+        let folder = deep.folders.values_mut().next().unwrap();
+        folder.pages.push(Default::default());
+        folder.pages[1].keys[2] = Some(Key { image: profile.image.clone(), action: Action::Password { secret: "AQID".into(), enter: false }, ..Default::default() });
+        let text_deep = export(std::slice::from_ref(&deep), "", &from).unwrap();
+        assert!(!text_deep.contains("AQID"));
+        let parsed = parse(&text_deep, None).unwrap();
+        let key = parsed.profiles[0].folders.values().next().unwrap().pages[1].keys[2].clone().unwrap();
+        assert_eq!(key.action, Action::Password { secret: String::new(), enter: false });
+        let kept = dir.join("c");
+        parsed.save_images(&kept).unwrap();
+        assert!(kept.join(key.image.unwrap()).exists());
         // leggere non scrive niente
         assert_eq!(parse(&text, None).unwrap().default, profile.id);
         assert!(!to.exists());

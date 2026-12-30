@@ -48,13 +48,15 @@ export interface Screen {
   language: "" | "it" | "en";
   page: number;
   pages: number;
-  /** Per ogni pagina i colori dei suoi 6 tasti. */
+  /** Per ogni pagina della cartella aperta, o del profilo, i colori dei suoi 6 tasti. */
   page_colors: string[][];
-  /** Le pagine senza più posti liberi. */
+  /** Tra le stesse, quelle senza più posti liberi. */
   full_pages: number[];
+  /** Dentro una cartella: la pagina a cui si torna uscendo non ha più posti liberi. */
+  outside_full: boolean;
   wall: string | null;
-  folders: string[];
-  folder_ids: string[];
+  /** Le cartelle aperte, dalla più esterna. */
+  folders: (FolderAt & { name: string })[];
   location: Location;
   can_undo: boolean;
   can_redo: boolean;
@@ -96,7 +98,7 @@ export interface KeyView {
   hold: Action | null;
   folder: string | null;
   /** Quella cartella non ha più posti liberi. */
-  folder_full: boolean;
+  folder_room: "free" | "new_page" | "full";
   action: string;
   /** In parole, cosa fa ogni gesto: tocco, doppio tocco, pressione lunga. */
   texts: [string, string, string];
@@ -105,10 +107,16 @@ export interface KeyView {
 export type TitlePosition = "top" | "bottom" | "hidden";
 export type ImageFit = "contain" | "fill";
 
+/** Una cartella aperta e la sua pagina in vista, contata da 0. */
+export interface FolderAt {
+  id: string;
+  page: number;
+}
+
 export interface Location {
   profile: string;
   page: number;
-  folder: string | null;
+  folder: FolderAt | null;
 }
 
 export type MouseOp = "click" | "right_click" | "middle_click" | "double_click" | "wheel_up" | "wheel_down" | "move";
@@ -203,7 +211,8 @@ export type Change =
 export type Command =
   | { type: "edit"; at: Location; target: Target; change: Change }
   | { type: "undo" }
-  | { type: "add_page"; profile: string }
+  /** Con `folder`, qui e sotto, le pagine sono quelle della cartella. */
+  | { type: "add_page"; profile: string; folder: string | null }
   | { type: "new_profile"; name: string }
   | { type: "duplicate_profile"; profile: string }
   | { type: "rename_profile"; profile: string; name: string }
@@ -212,8 +221,9 @@ export type Command =
   | { type: "set_default_profile"; profile: string }
   | { type: "move_profile"; profile: string; to: number }
   | { type: "swap"; at: Location; a: Target; b: Target }
-  /** Un tasto in un'altra pagina (da 0); `to: null` = in una nuova; con `slot` i due si scambiano. */
+  /** Un tasto in un'altra pagina (da 0) del profilo o della stessa cartella; `to: null` = in una nuova; con `slot` i due si scambiano. */
   | { type: "move_key"; at: Location; key: number; to: number | null; slot: number | null }
+  | { type: "take_out"; at: Location; key: number; folder: string | null; to: number | null; slot: number | null }
   | { type: "put_in_folder"; at: Location; key: number; folder: string }
   | { type: "set_wall"; at: Location; wall: string | null }
   | { type: "set_popup_over_games"; on: boolean }
@@ -230,8 +240,8 @@ export type Command =
   | { type: "set_plugin"; plugin: PluginId; on: boolean }
   | { type: "set_discord"; op: DiscordOp; keys: string[] }
   | { type: "remove_profile"; profile: string }
-  | { type: "move_page"; profile: string; from: number; to: number }
-  | { type: "remove_page"; profile: string; page: number }
+  | { type: "move_page"; profile: string; folder: string | null; from: number; to: number }
+  | { type: "remove_page"; profile: string; folder: string | null; page: number }
   | { type: "set_profile_auto"; profile: string; on: boolean }
   | { type: "try_flow"; steps: Action[] }
   | { type: "set_sleep_when_locked"; on: boolean }
@@ -240,7 +250,7 @@ export type Command =
   | { type: "remove_folder"; profile: string; folder: string }
   | { type: "redo" }
   | { type: "brightness"; value: number }
-  | { type: "goto"; profile: string; page: number; folders: string[] }
+  | { type: "goto"; profile: string; page: number; folders: FolderAt[] }
   | { type: "press"; target: Target }
   | { type: "dial"; knob: number; percent: number }
   | { type: "turn"; knob: number; direction: number };

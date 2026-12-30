@@ -102,9 +102,10 @@ try {
     await shot("flow");
     await closePopover();
 
-    // dentro una cartella
-    await command({ type: "goto", profile: now.profile, page: 0, folders: ["discord"] });
-    await see("la cartella", (s) => s.folders.length === 1);
+    // dentro una cartella con due pagine, sulla prima
+    await command({ type: "add_page", profile: now.profile, folder: "discord" });
+    await command({ type: "goto", profile: now.profile, page: 0, folders: [{ id: "discord", page: 0 }] });
+    await see("la cartella", (s) => s.folders.length === 1 && s.folders[0].page === 0 && s.page_colors.length === 2);
     // muto, audio e webcam come arrivano trascinandoli dal plugin Discord: con la loro immagine
     now = await screen();
     for (const [index, op, file] of [[2, "camera", "camera"], [3, "mute", "mute"], [4, "deafen", "deafen"]]) {

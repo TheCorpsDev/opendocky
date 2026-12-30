@@ -12,7 +12,7 @@ libreria del software Ajazz "Stream Dock AJAZZ" 3.10 installato sul PC dell'auto
 | Software Ajazz | OpenDocky | Cosa fa | Impostazioni | Su |
 |---|---|---|---|---|
 | **Stream Dock AJAZZ** | | | | |
-| Creare una cartella | Cartella | Altri 6 tasti dentro un tasto; il primo torna indietro | nome, icona, simbolo cartella | tasto |
+| Creare una cartella | Cartella | Altri tasti dentro un tasto, su una o più pagine; il primo torna indietro | nome, icona, simbolo cartella | tasto |
 | Cambio di scena | Cambia profilo | Passa a un altro profilo | profilo di destinazione | tasto, tondo |
 | Precedente / Prossimo | Pagina precedente / successiva | Cambia pagina, ricomincia dall'inizio dopo l'ultima | — | tasto, tondo |
 | Vai alla pagina | Vai alla pagina | Salta a una pagina precisa | numero di pagina | tasto, tondo |
@@ -65,7 +65,8 @@ Profilo
   pagine[]       ciascuna: { tasti[6], sfondo: null | "emblema" }
   tastiTondi[3]  { titolo, icona, img?, azione }
   manopole[3]    vedi sotto
-  cartelle{}     del profilo: { nome, tasti[6] }; il primo tasto è "Indietro"
+  cartelle{}     del profilo: { nome, pagine[] } con { tasti[6], sfondo } per pagina; il primo tasto
+                 è "Indietro" nella prima pagina, "Pagina precedente" nelle altre
 (tasti tondi e manopole valgono per il profilo; pagine e cartelle possono sostituirne alcuni.
  Il formato salvato su disco è in MODELLO.md)
 
@@ -78,7 +79,8 @@ Tasto LCD (kind):
   password   scrive una password cifrata (DPAPI), mai esportata
   multi      flusso di passaggi: app | site | hotkey | text | wait | media | profile
   openfile   apre un file o una cartella con il programma predefinito
-  nav        pagina precedente | successiva | vai alla pagina N | spegni i display
+  nav        pagina precedente | successiva (della cartella aperta, se ne ha più d'una) |
+             vai alla pagina N (del profilo) | spegni i display
   sound      suona un file audio (volume, uscita, ripeti); soundstop li ferma
   media      tasto multimediale di Windows
   toggle     due stati (titolo, icona, colore per ciascuno) legati a un flag
@@ -144,7 +146,12 @@ da Dispositivo › Informazioni. Chi aggiorna da una versione precedente non la 
   libero), oppure toglie lo sfondo. Il menu non si chiude da solo scegliendo un colore.
 - Sotto: **miniature delle pagine** (colori dei tasti), "+" (pagina vuota in fondo, al massimo 99) ed
   **Elimina pagina** (quella che si vede; resta sempre almeno una pagina, i "Vai alla pagina" scalano
-  e Ctrl+Z la riporta); dentro una cartella, "Esci dalla cartella".
+  e Ctrl+Z la riporta). Dentro una cartella sono le **pagine della cartella**, con gli stessi comandi,
+  accanto a "Esci dalla cartella": una pagina nuova nasce col tasto "Pagina precedente", la cartella si apre
+  sempre dalla prima e "Indietro" ne esce da qualsiasi pagina. Un tasto lasciato su una cartella va
+  nel primo posto libero; se è piena nasce una pagina, e mentre lo si porta lì sopra c'è scritto.
+  Per toglierlo lo si porta su "Esci dalla cartella": lasciato lì va nel primo posto libero della
+  pagina, fermandosi si esce col tasto e si sceglie dove.
 - **Log** (cassetto dalla barra in alto): ultimi eventi in stile protocollo (`dialRotate enc 0 +1 → …`,
   `keyDown 0,1 → …`, `willAppear …`).
 

@@ -2,7 +2,7 @@
 //! "WINDOWS Controllo" in uso nel software Ajazz.
 
 use crate::{
-    model::{Action, Button, Folder, Key, Knob, Page, Profile, Rotate, Settings, SCHEMA},
+    model::{Action, Button, Folder, FolderPage, Key, Knob, Page, Profile, Rotate, Settings, SCHEMA},
     store::Library,
 };
 
@@ -50,7 +50,7 @@ fn knob(title: &str, rotate: Rotate) -> Knob {
 }
 
 fn folder_of(name: &str, keys: [Option<Key>; 6]) -> Folder {
-    Folder { name: name.into(), keys, ..Default::default() }
+    Folder { name: name.into(), pages: vec![FolderPage { keys, wall: None }], ..Default::default() }
 }
 
 fn page(keys: [Option<Key>; 6]) -> Page {
@@ -244,7 +244,7 @@ fn to_english(profile: &mut Profile) {
     keys.flatten().for_each(|k| rename(&mut k.title));
     for folder in profile.folders.values_mut() {
         rename(&mut folder.name);
-        folder.keys.iter_mut().flatten().for_each(|k| rename(&mut k.title));
+        folder.pages.iter_mut().flat_map(|p| p.keys.iter_mut()).flatten().for_each(|k| rename(&mut k.title));
     }
     profile.buttons.iter_mut().for_each(|b| rename(&mut b.title));
 }

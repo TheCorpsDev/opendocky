@@ -11,6 +11,7 @@ import { Icons } from "./drop";
 import { BUTTON_NAMES, KNOB_NAMES, Rotation, RoundPreview, type Tab } from "./Editor";
 import { zonesFor, type Slot } from "./Library";
 import { t, type Msg } from "../i18n";
+import { placeOf } from "../place";
 
 const LABELS: Record<Slot, Msg> = { rotate: "Rotate", tap: "Tap", double: "Double tap", hold: "Long press" };
 const GESTURE_ICONS: Record<Slot, string> = { rotate: "rotate", tap: "press", double: "double", hold: "hold" };
@@ -50,7 +51,7 @@ export function Popover({ screen, target, lit, onLit, tab, onTab, icons, onClose
   const [place, setPlace] = useState({ left: -999, top: 0, side: "below", arrow: 0, room: 0 });
   const at = screen.location;
   // cambiando controllo il menu resta aperto e cambia solo quello che c'è dentro
-  const which = `${at.profile}/${at.page}/${at.folder ?? ""}/${target.kind}/${target.index}`;
+  const which = `${placeOf(at)}/${target.kind}/${target.index}`;
 
   // di fianco al dispositivo, che per fargli posto si sposta; con la finestra stretta, di fianco al controllo
   const measure = useCallback(() => {
@@ -106,7 +107,7 @@ export function Popover({ screen, target, lit, onLit, tab, onTab, icons, onClose
   };
   const folders = (trigger: Gesture): FolderControls => ({
     create: () => run({ type: "new_folder", at, target, trigger }),
-    open: (folder) => run({ type: "goto", profile: at.profile, page: at.page, folders: [...screen.folder_ids, folder] }),
+    open: (folder) => run({ type: "goto", profile: at.profile, page: at.page, folders: [...screen.folders, { id: folder, page: 0 }] }),
     rename: (folder, name) => run({ type: "rename_folder", profile: at.profile, folder, name }),
     remove: (folder) => run({ type: "remove_folder", profile: at.profile, folder }),
   });

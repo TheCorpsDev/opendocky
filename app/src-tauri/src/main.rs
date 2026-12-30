@@ -407,7 +407,7 @@ fn preview_profiles(path: PathBuf, password: Option<String>) -> Result<Preview, 
         .map(|p| Incoming {
             name: p.name.clone(),
             pages: p.pages.len(),
-            keys: p.pages.iter().map(|page| &page.keys).chain(p.folders.values().map(|f| &f.keys)).map(|keys| keys.iter().flatten().count()).sum(),
+            keys: p.pages.iter().map(|page| &page.keys).chain(p.folders.values().flat_map(|f| &f.pages).map(|page| &page.keys)).map(|keys| keys.iter().flatten().count()).sum(),
             passwords: bundle::count_secrets(std::slice::from_ref(p)),
             status: bundle::status(&here, p),
         })

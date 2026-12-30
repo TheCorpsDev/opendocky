@@ -11,14 +11,15 @@ use crate::{
     plugins::{DiscordOp, Plugin},
     gesture::Gesture,
     icons,
-    model::{wall_color, WALL_EMBLEM, Action, AppRef, Button, Folder, ImageFit, Key, Knob, WindowOp, Overrides, Page, Profile, Rotate, Screensaver, TitlePosition, BUTTONS, KNOBS, LCD_KEYS},
+    nav::FolderAt,
+    model::{wall_color, WALL_EMBLEM, Action, AppRef, Button, Folder, FolderPage, ImageFit, Key, Knob, WindowOp, Overrides, Page, Profile, Rotate, Screensaver, TitlePosition, BUTTONS, KNOBS, LCD_KEYS},
 };
 
 const MAX_TITLE: usize = 40;
 const HISTORY: usize = 100;
 pub const MIN_IMAGE_SIZE: u8 = 40;
 pub const MAX_STEP: u8 = 20;
-/// Pagine di un profilo: quante ne raggiunge "Vai alla pagina".
+/// Pagine di un profilo (quante ne raggiunge "Vai alla pagina") o di una cartella.
 pub const MAX_PAGES: usize = 99;
 pub const MAX_FOLDERS: usize = 100;
 pub const MEDIA_KEYS: [&str; 7] = ["play_pause", "next", "previous", "stop", "volume_up", "volume_down", "mute"];
@@ -28,9 +29,28 @@ const MERGE_MS: u64 = 1500;
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Location {
     pub profile: String,
-    /// Pagina contata da 0. Dentro una cartella è la pagina da cui si è entrati.
+    /// Pagina contata da 0. Dentro una cartella è la pagina del profilo da cui si è entrati.
     pub page: usize,
-    pub folder: Option<String>,
+    pub folder: Option<FolderAt>,
+}
+
+impl Location {
+    /// La cartella, se si è dentro una, e la pagina: sua o del profilo.
+    fn sheet(&self) -> (Option<&str>, usize) {
+        match &self.folder {
+            Some(open) => (Some(&open.id), open.page),
+            None => (None, self.page),
+        }
+    }
+
+    /// Un'altra pagina dello stesso posto: della cartella, se si è dentro una, o del profilo.
+    pub fn on_page(mut self, page: usize) -> Self {
+        match &mut self.folder {
+            Some(open) => open.page = page,
+            None => self.page = page,
+        }
+        self
+    }
 }
 
 /// Il controllo da modificare.
@@ -117,14 +137,30 @@ pub enum Command {
     SetScreenOffImage { image: Option<String> },
     /// Mette o toglie lo sfondo unico alla pagina (o cartella) in vista.
     SetWall { at: Location, wall: Option<String> },
-    /// Una pagina vuota in fondo al profilo.
-    AddPage { profile: String },
+    /// Una pagina in fondo al profilo, vuota, o in fondo alla cartella `folder`, col tasto «Pagina precedente».
+    AddPage {
+        profile: String,
+        #[serde(default)]
+        folder: Option<String>,
+    },
     /// Scambia di posto due tasti della pagina (o cartella) in vista, o due tasti tondi.
     Swap { at: Location, a: Target, b: Target },
-    /// Sposta un tasto in un'altra pagina (contate da 0); `to: None` = in una pagina nuova.
+    /// Sposta un tasto in un'altra pagina (contate da 0) del profilo o della stessa cartella;
+    /// `to: None` = in una pagina nuova.
     MoveKey {
         at: Location,
         key: usize,
+        to: Option<usize>,
+        /// Il posto scelto nella pagina di arrivo: quello che c'è si scambia.
+        #[serde(default)]
+        slot: Option<usize>,
+    },
+    /// Porta un tasto fuori dalla cartella in cui sta: in una pagina (contata da 0) del profilo, o
+    /// della cartella `folder` da cui era stata aperta; `to: None` = in una pagina nuova.
+    TakeOut {
+        at: Location,
+        key: usize,
+        folder: Option<String>,
         to: Option<usize>,
         /// Il posto scelto nella pagina di arrivo: quello che c'è si scambia.
         #[serde(default)]
@@ -136,10 +172,23 @@ pub enum Command {
     SetDefaultProfile { profile: String },
     /// Sposta un profilo nella posizione `to` dell'elenco (contata da 0).
     MoveProfile { profile: String, to: usize },
-    /// Sposta una pagina (contate da 0) in un altro posto; i "Vai alla pagina" la seguono.
-    MovePage { profile: String, from: usize, to: usize },
-    /// Toglie una pagina (contata da 0) con tutti i suoi tasti.
-    RemovePage { profile: String, page: usize },
+    /// Sposta una pagina (contate da 0) in un altro posto; i "Vai alla pagina" la seguono. Con
+    /// `folder` è una pagina di quella cartella.
+    MovePage {
+        profile: String,
+        #[serde(default)]
+        folder: Option<String>,
+        from: usize,
+        to: usize,
+    },
+    /// Toglie una pagina (contata da 0) con tutti i suoi tasti. Con `folder` è una pagina di quella
+    /// cartella.
+    RemovePage {
+        profile: String,
+        #[serde(default)]
+        folder: Option<String>,
+        page: usize,
+    },
     /// Una cartella nuova, aperta da questo controllo con questo gesto.
     NewFolder { at: Location, target: Target, trigger: Gesture },
     RenameFolder { profile: String, folder: String, name: String },
@@ -173,7 +222,7 @@ pub enum Command {
     /// Luminosità dei display scelta nella finestra.
     Brightness { value: u8 },
     /// Spostarsi dalla finestra: il dispositivo segue.
-    Goto { profile: String, page: usize, folders: Vec<String> },
+    Goto { profile: String, page: usize, folders: Vec<FolderAt> },
     /// Premere un controllo dalla finestra: fa quello che farebbe un tocco sul dispositivo.
     Press { target: Target },
     /// Ghiera girata dalla finestra: porta quello che regola a questo valore (0-100).
@@ -221,11 +270,8 @@ pub fn apply(profile: &mut Profile, at: &Location, target: Target, change: &Chan
         return Ok(changed);
     }
     check(profile, change)?;
-    match &at.folder {
-        Some(id) if !profile.folders.contains_key(id) => return Err(tr("la cartella non esiste più", "the folder no longer exists").into()),
-        None if at.page >= profile.pages.len() => return Err(tr("la pagina non esiste più", "the page no longer exists").into()),
-        _ => {}
-    }
+    let (folder, page) = at.sheet();
+    keys_at(profile, folder, page)?;
     let before = profile.clone();
     match target {
         Target::Key(i) => key(profile, at, i, change)?,
@@ -235,13 +281,65 @@ pub fn apply(profile: &mut Profile, at: &Location, target: Target, change: &Chan
     Ok(*profile != before)
 }
 
-/// Aggiunge una pagina vuota in fondo e restituisce il suo indice.
-pub fn add_page(profile: &mut Profile) -> Result<usize, String> {
-    if profile.pages.len() >= MAX_PAGES {
-        return Err(tf!("un profilo ha al massimo {MAX_PAGES} pagine", "a profile has at most {MAX_PAGES} pages"));
+fn no_folder() -> String {
+    tr("la cartella non esiste più", "the folder no longer exists").into()
+}
+
+fn no_page() -> String {
+    tr("la pagina non esiste più", "the page no longer exists").into()
+}
+
+fn folder_mut<'a>(profile: &'a mut Profile, id: &str) -> Result<&'a mut Folder, String> {
+    profile.folders.get_mut(id).ok_or_else(no_folder)
+}
+
+/// I tasti di una pagina del profilo, o della cartella `folder`.
+fn keys_at<'a>(profile: &'a mut Profile, folder: Option<&str>, page: usize) -> Result<&'a mut [Option<Key>; LCD_KEYS], String> {
+    match folder {
+        Some(id) => folder_mut(profile, id)?.pages.get_mut(page).map(|p| &mut p.keys),
+        None => profile.pages.get_mut(page).map(|p| &mut p.keys),
     }
-    profile.pages.push(Page::default());
-    Ok(profile.pages.len() - 1)
+    .ok_or_else(no_page)
+}
+
+fn back_key() -> Key {
+    Key {
+        title: tr("Indietro", "Back").into(),
+        icon: Some("back".into()),
+        color: Some("#2A2D36".into()),
+        action: Action::Back,
+        ..Default::default()
+    }
+}
+
+/// «Pagina precedente», come nasce trascinandola dal catalogo.
+fn previous_page_key() -> Key {
+    Key { icon: Some("pageprev".into()), color: Some("#2B3140".into()), action: Action::PagePrevious, ..Default::default() }
+}
+
+/// Una pagina di cartella appena nata, col primo tasto già al suo posto.
+fn folder_page(first: Key) -> FolderPage {
+    let mut page = FolderPage::default();
+    page.keys[0] = Some(first);
+    page
+}
+
+/// Aggiunge una pagina in fondo al profilo, vuota, o alla cartella `folder`, col tasto «Pagina
+/// precedente»: «Indietro», che esce, sta nella prima. Restituisce il suo indice.
+pub fn add_page(profile: &mut Profile, folder: Option<&str>) -> Result<usize, String> {
+    let Some(id) = folder else {
+        if profile.pages.len() >= MAX_PAGES {
+            return Err(tf!("un profilo ha al massimo {MAX_PAGES} pagine", "a profile has at most {MAX_PAGES} pages"));
+        }
+        profile.pages.push(Page::default());
+        return Ok(profile.pages.len() - 1);
+    };
+    let pages = &mut folder_mut(profile, id)?.pages;
+    if pages.len() >= MAX_PAGES {
+        return Err(tf!("una cartella ha al massimo {MAX_PAGES} pagine", "a folder has at most {MAX_PAGES} pages"));
+    }
+    pages.push(folder_page(previous_page_key()));
+    Ok(pages.len() - 1)
 }
 
 /// Scambia due controlli dello stesso genere. I tasti si scambiano nella pagina o cartella di `at`;
@@ -254,11 +352,8 @@ pub fn swap(profile: &mut Profile, at: &Location, a: Target, b: Target) -> Resul
     let before = profile.clone();
     match (a, b) {
         (Target::Key(a), Target::Key(b)) if a < LCD_KEYS && b < LCD_KEYS => {
-            let keys = match &at.folder {
-                Some(id) => &mut profile.folders.get_mut(id).ok_or(tr("la cartella non esiste più", "the folder no longer exists"))?.keys,
-                None => &mut profile.pages.get_mut(at.page).ok_or(tr("la pagina non esiste più", "the page no longer exists"))?.keys,
-            };
-            keys.swap(a, b);
+            let (folder, page) = at.sheet();
+            keys_at(profile, folder, page)?.swap(a, b);
         }
         (Target::Button(a), Target::Button(b)) if a < BUTTONS && b < BUTTONS => {
             profile.buttons.swap(a, b);
@@ -275,61 +370,113 @@ pub fn swap(profile: &mut Profile, at: &Location, a: Target, b: Target) -> Resul
     Ok(*profile != before)
 }
 
-/// Sposta un tasto in un'altra pagina, `None` = una nuova in fondo, dove va al primo posto. Con `slot`
-/// (il posto scelto) i due tasti si scambiano; senza, in una pagina che c'è già va nello stesso posto
-/// se è libero, altrimenti nel primo libero: un tasto che non si è visto non viene mai toccato.
-/// Restituisce la pagina.
+/// Sposta un tasto in un'altra pagina del profilo, o della cartella in cui sta; `None` = una nuova in
+/// fondo, dove va al primo posto libero. Con `slot` (il posto scelto) i due tasti si scambiano; senza,
+/// in una pagina che c'è già va nello stesso posto se è libero, altrimenti nel primo libero: un tasto
+/// che non si è visto non viene mai toccato. Restituisce la pagina.
 pub fn move_key(profile: &mut Profile, at: &Location, key: usize, to: Option<usize>, slot: Option<usize>) -> Result<usize, String> {
-    if at.folder.is_some() {
-        return Err(tr("dalle cartelle i tasti non si spostano tra le pagine", "keys cannot be moved from folders to other pages").into());
+    let (folder, from) = at.sheet();
+    if to == Some(from) {
+        return Err(tr("il tasto è già in quella pagina", "the key is already on that page").into());
     }
+    carry_key(profile, at, key, folder, to, slot)
+}
+
+/// Porta un tasto fuori dalla cartella in cui sta, in una pagina del profilo o della cartella `out`;
+/// `to` e `slot` come in [`move_key`]. «Indietro» fuori non servirebbe, e una cartella non può prendere
+/// il posto del tasto che esce: niente giri. Restituisce la pagina.
+pub fn take_out(profile: &mut Profile, at: &Location, key: usize, out: Option<&str>, to: Option<usize>, slot: Option<usize>) -> Result<usize, String> {
+    let (source, from) = at.sheet();
+    if source.is_none() || source == out {
+        return Err(tr("il tasto è già fuori dalla cartella", "the key is already out of the folder").into());
+    }
+    if keys_at(profile, source, from)?.get(key).and_then(Option::as_ref).is_some_and(|k| k.action == Action::Back) {
+        return Err(tr("il tasto «Indietro» resta nella sua cartella", "the «Back» key stays in its folder").into());
+    }
+    if let (Some(to), Some(slot)) = (to, slot) {
+        let there = keys_at(profile, out, to)?.get(slot).and_then(Option::as_ref);
+        if there.is_some_and(|k| matches!(k.action, Action::OpenFolder { .. } | Action::Back)) {
+            return Err(tr("una cartella o il tasto «Indietro» non si mettono in una cartella", "a folder or the «Back» key cannot be put in a folder").into());
+        }
+    }
+    carry_key(profile, at, key, out, to, slot)
+}
+
+/// Quello che hanno in comune [`move_key`] e [`take_out`]: `folder` è la cartella d'arrivo.
+fn carry_key(profile: &mut Profile, at: &Location, key: usize, folder: Option<&str>, to: Option<usize>, slot: Option<usize>) -> Result<usize, String> {
     if slot.is_some_and(|slot| slot >= LCD_KEYS || to.is_none()) {
         return Err(tr("quel posto non esiste", "that place does not exist").into());
     }
-    let free = |keys: &[Option<Key>; LCD_KEYS]| if keys.get(key)?.is_none() { Some(key) } else { keys.iter().position(Option::is_none) };
-    if profile.pages.get(at.page).and_then(|p| p.keys.get(key)?.as_ref()).is_none() {
+    let (source, from) = at.sheet();
+    if keys_at(profile, source, from)?.get(key).is_none_or(Option::is_none) {
         return Err(tr("non c'è nessun tasto da spostare", "there is no key to move").into());
     }
     let (page, slot) = match to {
-        None => (add_page(profile)?, 0),
-        Some(to) if to == at.page => return Err(tr("il tasto è già in quella pagina", "the key is already on that page").into()),
+        None => {
+            let page = add_page(profile, folder)?;
+            let free = keys_at(profile, folder, page)?.iter().position(Option::is_none);
+            (page, free.unwrap_or(0))
+        }
         Some(to) => {
-            let keys = &profile.pages.get(to).ok_or(tr("la pagina non esiste più", "the page no longer exists"))?.keys;
+            let keys = keys_at(profile, folder, to)?;
+            let free = || if keys[key].is_none() { Some(key) } else { keys.iter().position(Option::is_none) };
             let full = || tf!("la pagina {} è piena: fermati sulla miniatura per aprirla e scegli il tasto da scambiare", "page {} is full: rest on its thumbnail to open it and pick the key to swap", to + 1);
-            (to, slot.or_else(|| free(keys)).ok_or_else(full)?)
+            (to, slot.or_else(free).ok_or_else(full)?)
         }
     };
-    let moved = profile.pages[at.page].keys[key].take();
-    profile.pages[at.page].keys[key] = std::mem::replace(&mut profile.pages[page].keys[slot], moved);
+    let moved = keys_at(profile, source, from)?[key].take();
+    let there = std::mem::replace(&mut keys_at(profile, folder, page)?[slot], moved);
+    keys_at(profile, source, from)?[key] = there;
     Ok(page)
 }
 
-/// Mette il tasto `key` del posto `at` (pagina o cartella) nel primo posto libero della cartella
-/// `folder`; dove stava resta un posto vuoto. Restituisce il posto d'arrivo dentro la cartella.
-/// Le cartelle e il tasto «Indietro» non si mettono dentro una cartella: niente giri.
-pub fn put_in_folder(profile: &mut Profile, at: &Location, key: usize, folder: &str) -> Result<usize, String> {
-    if !profile.folders.contains_key(folder) {
-        return Err(tr("la cartella non esiste più", "the folder no longer exists").into());
+/// Dove finirebbe un tasto lasciato su una cartella.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Room {
+    /// In un posto libero di una delle sue pagine.
+    #[default]
+    Free,
+    /// In una pagina nuova: quelle che ha sono piene.
+    NewPage,
+    /// Da nessuna parte: ha già tutte le pagine che può avere.
+    Full,
+}
+
+pub fn room(folder: &Folder) -> Room {
+    match free_place(folder) {
+        Some(_) => Room::Free,
+        None if folder.pages.len() < MAX_PAGES => Room::NewPage,
+        None => Room::Full,
     }
-    if at.folder.as_deref() == Some(folder) {
+}
+
+/// Pagina e posto del primo tasto vuoto di una cartella.
+fn free_place(folder: &Folder) -> Option<(usize, usize)> {
+    folder.pages.iter().enumerate().find_map(|(page, p)| Some((page, p.keys.iter().position(Option::is_none)?)))
+}
+
+/// Mette il tasto `key` del posto `at` (pagina o cartella) nella cartella `folder`, al primo posto
+/// libero delle sue pagine o in una pagina nuova; dove stava resta un posto vuoto. Restituisce la pagina e il posto d'arrivo.
+/// Le cartelle e il tasto «Indietro» non si mettono dentro una cartella: niente giri.
+pub fn put_in_folder(profile: &mut Profile, at: &Location, key: usize, folder: &str) -> Result<(usize, usize), String> {
+    let place = free_place(profile.folders.get(folder).ok_or_else(no_folder)?);
+    let (source, from) = at.sheet();
+    if source == Some(folder) {
         return Err(tr("il tasto è già in quella cartella", "the key is already in that folder").into());
     }
-    let source = match &at.folder {
-        Some(id) => &profile.folders.get(id).ok_or(tr("la cartella non esiste più", "the folder no longer exists"))?.keys,
-        None => &profile.pages.get(at.page).ok_or(tr("la pagina non esiste più", "the page no longer exists"))?.keys,
-    };
-    let moved = source.get(key).and_then(|k| k.as_ref()).ok_or(tr("non c'è nessun tasto da spostare", "there is no key to move"))?;
+    let moved = keys_at(profile, source, from)?.get(key).and_then(Option::as_ref).ok_or(tr("non c'è nessun tasto da spostare", "there is no key to move"))?;
     if matches!(moved.action, Action::OpenFolder { .. } | Action::Back) {
         return Err(tr("una cartella o il tasto «Indietro» non si mettono in una cartella", "a folder or the «Back» key cannot be put in a folder").into());
     }
-    let slot = profile.folders[folder].keys.iter().position(Option::is_none).ok_or(tr("la cartella è piena", "the folder is full"))?;
-    let keys = match &at.folder {
-        Some(id) => &mut profile.folders.get_mut(id).expect("controllata sopra").keys,
-        None => &mut profile.pages[at.page].keys,
+    let (page, slot) = match place {
+        Some(place) => place,
+        // piena: gliene nasce una, e il primo posto è già di «Pagina precedente»
+        None => (add_page(profile, Some(folder))?, 1),
     };
-    let moved = keys[key].take();
-    profile.folders.get_mut(folder).expect("controllata sopra").keys[slot] = moved;
-    Ok(slot)
+    let moved = keys_at(profile, source, from)?[key].take();
+    keys_at(profile, Some(folder), page)?[slot] = moved;
+    Ok((page, slot))
 }
 
 /// Un'immagine da dividere sui 6 tasti: quella inclusa o un file di `images`.
@@ -342,55 +489,74 @@ pub fn set_wall(profile: &mut Profile, at: &Location, wall: Option<&str>) -> Res
     if wall.is_some_and(|name| !is_wall(name)) {
         return Err(tr("immagine dello sfondo non valida", "invalid wallpaper picture").into());
     }
-    let current = match &at.folder {
-        Some(id) => &mut profile.folders.get_mut(id).ok_or(tr("la cartella non esiste più", "the folder no longer exists"))?.wall,
-        None => &mut profile.pages.get_mut(at.page).ok_or(tr("la pagina non esiste più", "the page no longer exists"))?.wall,
+    let current = match at.sheet() {
+        (Some(id), page) => &mut folder_mut(profile, id)?.pages.get_mut(page).ok_or_else(no_page)?.wall,
+        (None, page) => &mut profile.pages.get_mut(page).ok_or_else(no_page)?.wall,
     };
     let changed = current.as_deref() != wall;
     *current = wall.map(Into::into);
     Ok(changed)
 }
 
-/// Sposta una pagina da `from` a `to`. I "Vai alla pagina" puntano alla stessa pagina di prima,
-/// anche se ora è in un altro posto. Restituisce `false` se non cambia niente.
-pub fn move_page(profile: &mut Profile, from: usize, to: usize) -> Result<bool, String> {
-    let count = profile.pages.len();
-    if from >= count || to >= count {
-        return Err(tr("la pagina non esiste più", "the page no longer exists").into());
+/// Dove sta la pagina che era in `old`, dopo aver spostato quella in `from` al posto `to`.
+pub fn after_move(old: usize, from: usize, to: usize) -> usize {
+    match old {
+        p if p == from => to,
+        p if from < to && p > from && p <= to => p - 1,
+        p if to < from && p >= to && p < from => p + 1,
+        p => p,
     }
-    if from == to {
+}
+
+/// `false` se la pagina è già lì.
+fn shift<T>(pages: &mut Vec<T>, from: usize, to: usize) -> Result<bool, String> {
+    if from >= pages.len() || to >= pages.len() {
+        return Err(no_page());
+    }
+    let page = pages.remove(from);
+    pages.insert(to, page);
+    Ok(from != to)
+}
+
+/// Sposta una pagina da `from` a `to`, nel profilo o nella cartella `folder`. I "Vai alla pagina"
+/// puntano alla stessa pagina di prima, anche se ora è in un altro posto; portano solo alle pagine del
+/// profilo, quindi quelle di una cartella non li toccano. Restituisce `false` se non cambia niente.
+pub fn move_page(profile: &mut Profile, folder: Option<&str>, from: usize, to: usize) -> Result<bool, String> {
+    if let Some(id) = folder {
+        return shift(&mut folder_mut(profile, id)?.pages, from, to);
+    }
+    let count = profile.pages.len();
+    if !shift(&mut profile.pages, from, to)? {
         return Ok(false);
     }
-    let page = profile.pages.remove(from);
-    profile.pages.insert(to, page);
-    // dove sta ora la pagina che prima era in `old`
-    let now = |old: usize| {
-        if old == from {
-            to
-        } else if from < to && old > from && old <= to {
-            old - 1
-        } else if to < from && old >= to && old < from {
-            old + 1
-        } else {
-            old
-        }
-    };
     for_each_action(profile, |action| {
         if let Action::PageGoto { page: number } = action {
             // `number` è contato da 1; i rimandi a pagine che non esistono restano come sono
             if (1..=count).contains(number) {
-                *number = now(*number - 1) + 1;
+                *number = after_move(*number - 1, from, to) + 1;
             }
         }
     });
     Ok(true)
 }
 
-/// Toglie una pagina. I "Vai alla pagina" che puntavano più avanti scalano di uno, così
-/// continuano a portare allo stesso posto. Le cartelle restano: sono del profilo.
-pub fn remove_page(profile: &mut Profile, page: usize) -> Result<(), String> {
+/// Toglie una pagina del profilo o della cartella `folder`. I "Vai alla pagina" che puntavano più
+/// avanti scalano di uno, così continuano a portare allo stesso posto (con le pagine di una cartella
+/// non c'entrano). Le cartelle restano: sono del profilo.
+pub fn remove_page(profile: &mut Profile, folder: Option<&str>, page: usize) -> Result<(), String> {
+    if let Some(id) = folder {
+        let pages = &mut folder_mut(profile, id)?.pages;
+        if page >= pages.len() {
+            return Err(no_page());
+        }
+        if pages.len() == 1 {
+            return Err(tr("è l'unica pagina della cartella", "it is the only page of the folder").into());
+        }
+        pages.remove(page);
+        return Ok(());
+    }
     if page >= profile.pages.len() {
-        return Err(tr("la pagina non esiste più", "the page no longer exists").into());
+        return Err(no_page());
     }
     if profile.pages.len() == 1 {
         return Err(tr("è l'unica pagina del profilo", "it is the only page of the profile").into());
@@ -483,6 +649,9 @@ pub fn import_profiles(existing: &[Profile], incoming: &[Profile]) -> Result<Vec
         if profile.pages.is_empty() || profile.pages.len() > MAX_PAGES {
             return Err(tf!("«{}» ha un numero di pagine non valido", "«{}» has an invalid number of pages", profile.name));
         }
+        if let Some(folder) = profile.folders.values().find(|f| f.pages.is_empty() || f.pages.len() > MAX_PAGES) {
+            return Err(tf!("«{}» ha un numero di pagine non valido", "«{}» has an invalid number of pages", folder.name));
+        }
         let mut actions = Vec::new();
         for_each_action(&mut profile, |action| actions.push(action.clone()));
         // la visita entra anche nei flussi: le loro attese, entro il limite, qui vanno saltate
@@ -536,29 +705,20 @@ pub fn new_folder(profile: &mut Profile, at: &Location, target: Target, trigger:
     }
     let number = (1..).find(|n| !profile.folders.contains_key(&format!("cartella-{n}"))).unwrap_or(1);
     let (id, name) = (format!("cartella-{number}"), tf!("Cartella {number}", "Folder {number}"));
-    let back = Key {
-        title: tr("Indietro", "Back").into(),
-        icon: Some("back".into()),
-        color: Some("#2A2D36".into()),
-        action: Action::Back,
-        ..Default::default()
-    };
     let mut next = profile.clone();
-    let mut folder = Folder { name: name.clone(), ..Default::default() };
-    folder.keys[0] = Some(back);
-    next.folders.insert(id.clone(), folder);
+    next.folders.insert(id.clone(), Folder { name: name.clone(), pages: vec![folder_page(back_key())], ..Default::default() });
 
-    let key = match (target, &at.folder) {
-        (Target::Key(i), Some(parent)) => next.folders.get(parent).and_then(|f| f.keys.get(i)),
-        (Target::Key(i), None) => next.pages.get(at.page).and_then(|p| p.keys.get(i)),
+    let (parent, page) = at.sheet();
+    let key = match target {
+        Target::Key(i) => keys_at(&mut next, parent, page)?.get(i).cloned(),
         _ => None,
     };
-    let blank = key.is_some_and(|k| {
+    let blank = key.as_ref().is_some_and(|k| {
         k.as_ref().is_none_or(|k| k.title.is_empty() && k.icon.is_none() && k.image.is_none() && k.color.is_none())
     });
     // il titolo era il nome della cartella che apriva prima: passa a quella nuova
     let follows = trigger == Gesture::Tap
-        && key.and_then(|k| k.as_ref()).is_some_and(|k| {
+        && key.flatten().is_some_and(|k| {
             matches!(&k.action, Action::OpenFolder { folder } if next.folders.get(folder).is_some_and(|f| f.name == k.title))
         });
     apply(&mut next, at, target, &Change::Action { trigger, action: Action::OpenFolder { folder: id } })?;
@@ -577,7 +737,7 @@ pub fn new_folder(profile: &mut Profile, at: &Location, target: Target, trigger:
 /// `Ok(false)` se non cambia niente (anche con un nome vuoto, mentre si riscrive).
 pub fn rename_folder(profile: &mut Profile, id: &str, name: &str) -> Result<bool, String> {
     let name = clean_title(name);
-    let folder = profile.folders.get_mut(id).ok_or(tr("la cartella non esiste più", "the folder no longer exists"))?;
+    let folder = folder_mut(profile, id)?;
     if name.trim().is_empty() || folder.name == name {
         return Ok(false);
     }
@@ -593,7 +753,7 @@ pub fn rename_folder(profile: &mut Profile, id: &str, name: &str) -> Result<bool
 /// Toglie una cartella e restituisce il suo nome. I tasti che la aprivano con un tocco tornano
 /// vuoti, aspetto compreso. Le cartelle che conteneva restano nel profilo.
 pub fn remove_folder(profile: &mut Profile, id: &str) -> Result<String, String> {
-    let removed = profile.folders.remove(id).ok_or(tr("la cartella non esiste più", "the folder no longer exists"))?;
+    let removed = profile.folders.remove(id).ok_or_else(no_folder)?;
     let opens = |action: &Action| matches!(action, Action::OpenFolder { folder } if folder == id);
     for key in all_keys(profile).filter_map(|k| k.as_mut()) {
         if opens(&key.action) {
@@ -626,7 +786,7 @@ pub fn remove_folder(profile: &mut Profile, id: &str) -> Result<String, String> 
 /// I posti di tutti i tasti con display, nelle pagine e nelle cartelle.
 fn all_keys(profile: &mut Profile) -> impl Iterator<Item = &mut Option<Key>> {
     let pages = profile.pages.iter_mut().flat_map(|p| p.keys.iter_mut());
-    pages.chain(profile.folders.values_mut().flat_map(|f| f.keys.iter_mut()))
+    pages.chain(profile.folders.values_mut().flat_map(|f| f.pages.iter_mut()).flat_map(|p| p.keys.iter_mut()))
 }
 
 /// Tutte le azioni di un profilo, ovunque siano.
@@ -634,10 +794,16 @@ pub(crate) fn for_each_action(profile: &mut Profile, mut visit: impl FnMut(&mut 
     let mut keys: Vec<&mut Key> = Vec::new();
     let mut buttons: Vec<&mut Button> = profile.buttons.iter_mut().collect();
     let mut knobs: Vec<&mut Knob> = profile.knobs.iter_mut().collect();
-    let pages = profile.pages.iter_mut().map(|p| (&mut p.keys, &mut p.overrides));
-    let folders = profile.folders.values_mut().map(|f| (&mut f.keys, &mut f.overrides));
-    for (own_keys, own) in pages.chain(folders) {
-        keys.extend(own_keys.iter_mut().flatten());
+    let mut own: Vec<&mut Overrides> = Vec::new();
+    for page in &mut profile.pages {
+        keys.extend(page.keys.iter_mut().flatten());
+        own.push(&mut page.overrides);
+    }
+    for folder in profile.folders.values_mut() {
+        keys.extend(folder.pages.iter_mut().flat_map(|p| p.keys.iter_mut()).flatten());
+        own.push(&mut folder.overrides);
+    }
+    for own in own {
         buttons.extend(own.buttons.iter_mut().flatten());
         knobs.extend(own.knobs.iter_mut().flatten());
     }
@@ -749,10 +915,8 @@ fn key(profile: &mut Profile, at: &Location, index: usize, change: &Change) -> R
     if index >= LCD_KEYS {
         return Err(tf!("il tasto {index} non esiste", "key {index} does not exist"));
     }
-    let keys = match &at.folder {
-        Some(id) => &mut profile.folders.get_mut(id).ok_or(tr("la cartella non esiste più", "the folder no longer exists"))?.keys,
-        None => &mut profile.pages[at.page].keys,
-    };
+    let (folder, page) = at.sheet();
+    let keys = keys_at(profile, folder, page)?;
     let mut new = keys[index].clone().unwrap_or_default();
     match change {
         Change::Title(title) => new.title = clean_title(title),
@@ -823,10 +987,10 @@ fn follow_icon(icon: &mut Option<String>, pictured: bool, old: &Action, new: &Ac
 }
 
 fn overrides<'a>(profile: &'a mut Profile, at: &Location) -> Result<&'a mut Overrides, String> {
-    Ok(match &at.folder {
-        Some(id) => &mut profile.folders.get_mut(id).ok_or(tr("la cartella non esiste più", "the folder no longer exists"))?.overrides,
-        None => &mut profile.pages[at.page].overrides,
-    })
+    match at.sheet() {
+        (Some(id), _) => Ok(&mut folder_mut(profile, id)?.overrides),
+        (None, page) => Ok(&mut profile.pages.get_mut(page).ok_or_else(no_page)?.overrides),
+    }
 }
 
 fn button(profile: &mut Profile, at: &Location, index: usize, change: &Change) -> Result<(), String> {
@@ -1209,10 +1373,10 @@ mod tests {
 
         // dentro una cartella si scambiano i suoi
         let folder = profile.folders.keys().next().unwrap().clone();
-        let inside = Location { folder: Some(folder.clone()), ..at };
-        let keys = profile.folders[&folder].keys.clone();
+        let inside = Location { folder: Some(FolderAt { id: folder.clone(), page: 0 }), ..at };
+        let keys = profile.folders[&folder].pages[0].keys.clone();
         assert_eq!(swap(&mut profile, &inside, Target::Key(0), Target::Key(5)), Ok(true));
-        assert_eq!(profile.folders[&folder].keys[5], keys[0]);
+        assert_eq!(profile.folders[&folder].pages[0].keys[5], keys[0]);
     }
 
     #[test]
@@ -1268,7 +1432,7 @@ mod tests {
         p.buttons[0].press = goto(1);
         p.pages[3].keys[1] = Some(Key { action: goto(9), ..Default::default() });
 
-        assert_eq!(move_page(&mut p, 0, 2), Ok(true)); // B C A D
+        assert_eq!(move_page(&mut p, None, 0, 2), Ok(true)); // B C A D
         let titles: Vec<_> = p.pages.iter().map(|g| g.keys[0].as_ref().unwrap().title.clone()).collect();
         assert_eq!(titles, ["B", "C", "A", "D"]);
         // ogni tasto porta ancora alla pagina che ha il suo nome: B ora è la 1, C la 2, A la 3
@@ -1277,10 +1441,10 @@ mod tests {
         assert_eq!(p.buttons[0].press, goto(3)); // A è la terza
         assert_eq!(p.pages[3].keys[1].as_ref().unwrap().action, goto(9));
 
-        assert_eq!(move_page(&mut p, 3, 0), Ok(true)); // D B C A
+        assert_eq!(move_page(&mut p, None, 3, 0), Ok(true)); // D B C A
         assert_eq!(p.buttons[0].press, goto(4));
-        assert_eq!(move_page(&mut p, 1, 1), Ok(false));
-        assert!(move_page(&mut p, 1, 9).is_err());
+        assert_eq!(move_page(&mut p, None, 1, 1), Ok(false));
+        assert!(move_page(&mut p, None, 1, 9).is_err());
     }
 
     #[test]
@@ -1290,20 +1454,20 @@ mod tests {
         p.pages[0].keys[0] = Some(Key { action: goto(3), hold: Some(goto(1)), double: Some(goto(2)), ..Default::default() });
         p.pages[2].overrides.knobs[0] = Some(Knob { press: goto(3), ..Default::default() });
         p.buttons[1].press = goto(3);
-        p.folders.entry("f".into()).or_default().keys[5] = Some(Key { action: goto(3), ..Default::default() });
+        p.folders.entry("f".into()).or_default().pages[0].keys[5] = Some(Key { action: goto(3), ..Default::default() });
 
-        remove_page(&mut p, 1).unwrap();
+        remove_page(&mut p, None, 1).unwrap();
         assert_eq!(p.pages.len(), 2);
         let key = p.pages[0].keys[0].as_ref().unwrap();
         assert_eq!((&key.action, key.hold.as_ref(), key.double.as_ref()), (&goto(2), Some(&goto(1)), Some(&goto(2))));
         assert_eq!(p.pages[1].overrides.knobs[0].as_ref().unwrap().press, goto(2));
         assert_eq!(p.buttons[1].press, goto(2));
-        assert_eq!(p.folders["f"].keys[5].as_ref().unwrap().action, goto(2));
+        assert_eq!(p.folders["f"].pages[0].keys[5].as_ref().unwrap().action, goto(2));
 
-        assert!(remove_page(&mut p, 7).is_err());
-        remove_page(&mut p, 0).unwrap();
-        assert!(remove_page(&mut p, 0).is_err(), "l'ultima pagina resta");
-        while add_page(&mut p).is_ok() {}
+        assert!(remove_page(&mut p, None, 7).is_err());
+        remove_page(&mut p, None, 0).unwrap();
+        assert!(remove_page(&mut p, None, 0).is_err(), "l'ultima pagina resta");
+        while add_page(&mut p, None).is_ok() {}
         assert_eq!(p.pages.len(), MAX_PAGES);
     }
 
@@ -1315,7 +1479,7 @@ mod tests {
         new_folder(&mut p, &at, Target::Key(0), Gesture::Tap).unwrap();
         new_folder(&mut p, &at, Target::Key(1), Gesture::Tap).unwrap();
         assert_eq!(p.folders.keys().collect::<Vec<_>>(), ["cartella-1", "cartella-2"]);
-        assert_eq!(p.folders["cartella-1"].keys[0].as_ref().unwrap().action, Action::Back);
+        assert_eq!(p.folders["cartella-1"].pages[0].keys[0].as_ref().unwrap().action, Action::Back);
         let key = |p: &Profile, i: usize| p.pages[0].keys[i].clone().unwrap();
         // il tasto libero prende nome e icona, quello già configurato resta com'era
         assert_eq!((key(&p, 0).title.as_str(), key(&p, 0).icon.as_deref()), ("Cartella 1", Some("folder")));
@@ -1334,7 +1498,7 @@ mod tests {
         p.pages[0].keys[3] = Some(Key { title: "Video".into(), action: open.clone(), hold: Some(other.clone()), ..Default::default() });
         p.pages[0].overrides.knobs[2] = Some(Knob { press: open.clone(), hold: Some(open.clone()), ..Default::default() });
         p.pages[0].keys[5] = Some(Key { action: open.clone(), ..Default::default() });
-        p.folders.get_mut("cartella-2").unwrap().keys[3] = Some(Key { action: open, ..Default::default() });
+        p.folders.get_mut("cartella-2").unwrap().pages[0].keys[3] = Some(Key { action: open, ..Default::default() });
         assert_eq!(remove_folder(&mut p, "cartella-1"), Ok("Video".into()));
         assert!(p.pages[0].keys[0].is_none(), "il tasto che la apriva torna vuoto");
         assert_eq!(p.pages[0].keys[3], Some(Key { hold: Some(other), ..Default::default() }));
@@ -1343,7 +1507,7 @@ mod tests {
         assert_eq!(p.buttons[1], Button::default());
         let knob = p.pages[0].overrides.knobs[2].as_ref().unwrap();
         assert_eq!((&knob.press, &knob.hold), (&Action::None, &None));
-        assert!(p.pages[0].keys[5].is_none() && p.folders["cartella-2"].keys[3].is_none());
+        assert!(p.pages[0].keys[5].is_none() && p.folders["cartella-2"].pages[0].keys[3].is_none());
         assert_eq!(key(&p, 1).title, "Giochi", "il tasto di un'altra cartella non si tocca");
         assert!(remove_folder(&mut p, "cartella-1").is_err());
         // il numero libero si riusa
@@ -1406,7 +1570,7 @@ mod tests {
         }
         assert!(apply(&mut p, &at, Target::Key(6), &Change::Clear).is_err());
         assert!(apply(&mut p, &Location { page: 9, ..at.clone() }, Target::Key(0), &Change::Clear).is_err());
-        assert!(apply(&mut p, &Location { folder: Some("no".into()), ..at }, Target::Key(0), &Change::Clear).is_err());
+        assert!(apply(&mut p, &Location { folder: Some(FolderAt { id: "no".into(), page: 0 }), ..at }, Target::Key(0), &Change::Clear).is_err());
     }
 
     #[test]
@@ -1589,8 +1753,8 @@ mod tests {
         let back = Some(Key { action: Action::Back, ..Default::default() });
         let mut p = Profile { id: "x".into(), pages: vec![Page::default(), Page::default()], ..Default::default() };
         let mut videos = Folder { name: "Video".into(), ..Default::default() };
-        videos.keys[0] = back.clone();
-        videos.keys[2] = key("gia");
+        videos.pages[0].keys[0] = back.clone();
+        videos.pages[0].keys[2] = key("gia");
         p.folders.insert("video".into(), videos);
         p.folders.insert("altra".into(), Folder { name: "Altra".into(), ..Default::default() });
         p.pages[0].keys[0] = Some(Key { action: Action::OpenFolder { folder: "video".into() }, ..Default::default() });
@@ -1599,14 +1763,14 @@ mod tests {
         let page = |n: usize| Location { profile: "x".into(), page: n, folder: None };
 
         // il primo posto libero: lo 0 è «Indietro», il 2 è occupato
-        assert_eq!(put_in_folder(&mut p, &page(0), 3, "video"), Ok(1));
+        assert_eq!(put_in_folder(&mut p, &page(0), 3, "video"), Ok((0, 1)));
         assert!(p.pages[0].keys[3].is_none(), "dove stava resta vuoto");
-        assert_eq!(p.folders["video"].keys[1], key("film"));
+        assert_eq!(p.folders["video"].pages[0].keys[1], key("film"));
         // da un'altra pagina, e tra cartelle
-        assert_eq!(put_in_folder(&mut p, &page(1), 5, "video"), Ok(3));
-        let inside = Location { profile: "x".into(), page: 0, folder: Some("video".into()) };
-        assert_eq!(put_in_folder(&mut p, &inside, 3, "altra"), Ok(0));
-        assert_eq!((p.folders["video"].keys[3].is_none(), p.folders["altra"].keys[0].clone()), (true, key("serie")));
+        assert_eq!(put_in_folder(&mut p, &page(1), 5, "video"), Ok((0, 3)));
+        let inside = Location { profile: "x".into(), page: 0, folder: Some(FolderAt { id: "video".into(), page: 0 }) };
+        assert_eq!(put_in_folder(&mut p, &inside, 3, "altra"), Ok((0, 0)));
+        assert_eq!((p.folders["video"].pages[0].keys[3].is_none(), p.folders["altra"].pages[0].keys[0].clone()), (true, key("serie")));
 
         // niente giri: né cartelle, né «Indietro», né la stessa cartella, né posti vuoti
         assert!(put_in_folder(&mut p, &page(0), 0, "altra").is_err());
@@ -1616,11 +1780,29 @@ mod tests {
         assert!(put_in_folder(&mut p, &page(0), 9, "video").is_err());
         assert!(put_in_folder(&mut p, &page(0), 0, "non-esiste").is_err());
 
-        // una cartella piena non prende altro e non perde il tasto
-        p.folders.get_mut("altra").unwrap().keys = std::array::from_fn(|_| key("pieno"));
+        // piena: il tasto va in una pagina nuova, dopo «Pagina precedente»; il successivo nella stessa
+        let full = || FolderPage { keys: std::array::from_fn(|_| key("pieno")), ..Default::default() };
+        p.folders.get_mut("altra").unwrap().pages = vec![full()];
+        assert_eq!(room(&p.folders["altra"]), Room::NewPage);
+        // quello che non può entrare non lascia una pagina vuota
+        assert!(put_in_folder(&mut p, &page(0), 0, "altra").is_err());
+        assert!(put_in_folder(&mut p, &page(0), 5, "altra").is_err());
+        assert_eq!(p.folders["altra"].pages.len(), 1);
+        p.pages[0].keys[4] = key("entra");
+        p.pages[1].keys[0] = key("anche");
+        assert_eq!(put_in_folder(&mut p, &page(0), 4, "altra"), Ok((1, 1)));
+        assert_eq!(room(&p.folders["altra"]), Room::Free);
+        assert_eq!(put_in_folder(&mut p, &page(1), 0, "altra"), Ok((1, 2)));
+        assert_eq!((p.pages[0].keys[4].clone(), p.folders["altra"].pages.len()), (None, 2));
+        let keys = &p.folders["altra"].pages[1].keys;
+        assert_eq!((keys[0].as_ref().map(|k| k.action.clone()), keys[1].clone(), keys[2].clone()), (Some(Action::PagePrevious), key("entra"), key("anche")));
+
+        // con tutte le pagine che può avere non prende altro, e il tasto non si perde
+        p.folders.get_mut("altra").unwrap().pages = vec![full(); MAX_PAGES];
         p.pages[0].keys[4] = key("resta");
+        assert_eq!(room(&p.folders["altra"]), Room::Full);
         assert!(put_in_folder(&mut p, &page(0), 4, "altra").is_err());
-        assert_eq!(p.pages[0].keys[4], key("resta"));
+        assert_eq!((p.pages[0].keys[4].clone(), p.folders["altra"].pages.len()), (key("resta"), MAX_PAGES));
     }
 
     #[test]
@@ -1653,7 +1835,7 @@ mod tests {
         assert!(move_key(&mut profile, &second, 3, Some(2), None).is_err());
         assert!(move_key(&mut profile, &second, 0, Some(9), None).is_err());
         assert!(move_key(&mut profile, &second, 9, None, None).is_err());
-        let inside = Location { folder: Some("x".into()), ..second.clone() };
+        let inside = Location { folder: Some(FolderAt { id: "x".into(), page: 0 }), ..second.clone() };
         assert!(move_key(&mut profile, &inside, 0, None, None).is_err());
         assert!(move_key(&mut profile, &second, 0, Some(0), Some(6)).is_err());
         assert!(move_key(&mut profile, &second, 0, None, Some(1)).is_err());
@@ -1665,5 +1847,158 @@ mod tests {
         // e su un posto libero è un semplice spostamento
         assert_eq!(move_key(&mut profile, &second, 0, Some(2), Some(5)), Ok(2));
         assert_eq!((titles(&profile, 2)[5].as_str(), titles(&profile, 1)[0].as_str()), ("pieno", ""));
+    }
+
+    /// Un profilo di due pagine con una cartella «f» che ne ha `count`; ogni tasto 2 porta il numero
+    /// della sua pagina.
+    fn with_folder(count: usize) -> Profile {
+        let mut p = Profile { id: "x".into(), pages: vec![Page::default(), Page::default()], ..Default::default() };
+        p.folders.insert("f".into(), Folder { name: "F".into(), pages: vec![folder_page(back_key()); count], ..Default::default() });
+        for (i, page) in p.folders.get_mut("f").unwrap().pages.iter_mut().enumerate() {
+            page.keys[1] = Some(Key { title: format!("{}", i + 1), ..Default::default() });
+        }
+        p
+    }
+
+    fn inside(page: usize) -> Location {
+        Location { profile: "x".into(), page: 0, folder: Some(FolderAt { id: "f".into(), page }) }
+    }
+
+    /// I titoli dei tasti 2, pagina per pagina.
+    fn numbers(p: &Profile) -> Vec<String> {
+        p.folders["f"].pages.iter().map(|page| page.keys[1].as_ref().map(|k| k.title.clone()).unwrap_or_default()).collect()
+    }
+
+    #[test]
+    fn the_pages_of_a_folder_leave_the_links_to_the_profile_pages_alone() {
+        let goto = Action::PageGoto { page: 2 };
+        let mut p = with_folder(3);
+        p.buttons[0].press = goto.clone();
+        p.folders.get_mut("f").unwrap().pages[2].keys[4] = Some(Key { action: goto.clone(), ..Default::default() });
+
+        assert_eq!(move_page(&mut p, Some("f"), 0, 2), Ok(true));
+        assert_eq!(numbers(&p), ["2", "3", "1"]);
+        assert_eq!(move_page(&mut p, Some("f"), 1, 1), Ok(false));
+        assert!(move_page(&mut p, Some("f"), 0, 3).is_err() && move_page(&mut p, Some("no"), 0, 1).is_err());
+        assert_eq!(remove_page(&mut p, Some("f"), 0), Ok(()));
+        assert_eq!(numbers(&p), ["3", "1"]);
+        assert_eq!((&p.buttons[0].press, &p.folders["f"].pages[0].keys[4].as_ref().unwrap().action), (&goto, &goto));
+        // quelle del profilo invece li spostano, anche nelle pagine di una cartella
+        assert_eq!(move_page(&mut p, None, 1, 0), Ok(true));
+        assert_eq!(p.folders["f"].pages[0].keys[4].as_ref().unwrap().action, Action::PageGoto { page: 1 });
+
+        assert!(remove_page(&mut p, Some("f"), 5).is_err() && remove_page(&mut p, Some("no"), 0).is_err());
+        assert_eq!(remove_page(&mut p, Some("f"), 1), Ok(()));
+        assert!(remove_page(&mut p, Some("f"), 0).is_err(), "una cartella ha sempre una pagina");
+        while add_page(&mut p, Some("f")).is_ok() {}
+        assert_eq!((p.folders["f"].pages.len(), p.pages.len()), (MAX_PAGES, 2));
+    }
+
+    #[test]
+    fn a_new_folder_page_starts_with_the_previous_page_key() {
+        let mut p = with_folder(1);
+        assert_eq!(add_page(&mut p, Some("f")), Ok(1));
+        assert_eq!(p.folders["f"].pages[1].keys.iter().flatten().map(|k| &k.action).collect::<Vec<_>>(), [&Action::PagePrevious]);
+        // un tasto portato sul «+» va accanto a «Pagina precedente», che resta al suo posto
+        assert_eq!(move_key(&mut p, &inside(0), 1, None, None), Ok(2));
+        assert_eq!(p.folders["f"].pages[2].keys[0], Some(previous_page_key()));
+        assert_eq!(numbers(&p), ["", "", "1"]);
+        assert_eq!(p.folders["f"].pages[0].keys[0], Some(back_key()));
+    }
+
+    #[test]
+    fn keys_move_between_the_pages_of_a_folder() {
+        let mut p = with_folder(2);
+        let title = |p: &Profile, page: usize, key: usize| p.folders["f"].pages[page].keys[key].as_ref().map(|k| k.title.clone()).unwrap_or_default();
+        // il posto 2 dell'altra pagina è occupato: va nel primo libero
+        assert_eq!(move_key(&mut p, &inside(0), 1, Some(1), None), Ok(1));
+        assert_eq!((title(&p, 0, 1), title(&p, 1, 1), title(&p, 1, 2)), (String::new(), "2".into(), "1".into()));
+        // con il posto scelto si scambiano
+        assert_eq!(move_key(&mut p, &inside(1), 2, Some(0), Some(0)), Ok(0));
+        assert_eq!((title(&p, 0, 0), p.folders["f"].pages[1].keys[2].clone()), ("1".into(), Some(back_key())));
+        assert!(move_key(&mut p, &inside(1), 1, Some(1), None).is_err() && move_key(&mut p, &inside(1), 1, Some(2), None).is_err());
+        assert!(p.pages.iter().all(|page| *page == Page::default()), "le pagine del profilo non si toccano");
+    }
+
+    #[test]
+    fn a_key_leaves_its_folder_for_a_page_of_the_profile_or_of_the_outer_folder() {
+        let named = |title: &str| Some(Key { title: title.into(), ..Default::default() });
+        let titles = |keys: &[Option<Key>; LCD_KEYS]| keys.iter().map(|k| k.as_ref().map_or(String::new(), |k| k.title.clone())).collect::<Vec<_>>();
+        let opens = |id: &str| Some(Key { action: Action::OpenFolder { folder: id.into() }, ..Default::default() });
+        let mut p = with_folder(2);
+        p.pages[0].keys[0] = opens("f");
+        p.pages[0].keys[1] = named("a");
+
+        // senza scegliere il posto: il suo è occupato, va nel primo libero
+        assert_eq!(take_out(&mut p, &inside(0), 1, None, Some(0), None), Ok(0));
+        assert_eq!(titles(&p.pages[0].keys), ["", "a", "1", "", "", ""]);
+        assert!(p.folders["f"].pages[0].keys[1].is_none());
+        // scegliendolo si scambia con quello che c'è, ma non con una cartella
+        assert!(take_out(&mut p, &inside(1), 1, None, Some(0), Some(0)).is_err());
+        assert_eq!(take_out(&mut p, &inside(1), 1, None, Some(0), Some(1)), Ok(0));
+        assert_eq!(titles(&p.pages[0].keys), ["", "2", "1", "", "", ""]);
+        assert_eq!(numbers(&p), ["", "a"]);
+        // in una pagina nuova del profilo
+        let pages = p.pages.len();
+        assert_eq!(take_out(&mut p, &inside(1), 1, None, None, None), Ok(pages));
+        assert_eq!(titles(&p.pages[pages].keys)[0], "a");
+
+        // quello che non può uscire resta dov'è
+        let before = p.clone();
+        assert!(take_out(&mut p, &inside(0), 0, None, Some(0), None).is_err(), "«Indietro» resta nella cartella");
+        assert!(take_out(&mut p, &inside(0), 3, None, Some(0), None).is_err(), "un posto vuoto non ha niente da portare");
+        assert!(take_out(&mut p, &inside(0), 0, Some("f"), Some(1), None).is_err());
+        let outside = Location { profile: "x".into(), page: 0, folder: None };
+        assert!(take_out(&mut p, &outside, 1, None, Some(1), None).is_err());
+        assert!(take_out(&mut p, &inside(0), 1, None, Some(99), None).is_err());
+        assert_eq!(p, before);
+
+        // una pagina piena non ne prende altri, se non scambiandoli
+        p.folders.get_mut("f").unwrap().pages[0].keys[1] = named("esce");
+        p.pages[0].keys = std::array::from_fn(|_| named("pieno"));
+        assert!(take_out(&mut p, &inside(0), 1, None, Some(0), None).is_err());
+        assert_eq!(numbers(&p)[0], "esce");
+        assert_eq!(take_out(&mut p, &inside(0), 1, None, Some(0), Some(5)), Ok(0));
+        assert_eq!((numbers(&p)[0].as_str(), titles(&p.pages[0].keys)[5].as_str()), ("pieno", "esce"));
+
+        // da una cartella dentro un'altra si torna in quella
+        p.folders.insert("dentro".into(), Folder { name: "Dentro".into(), pages: vec![folder_page(back_key())], ..Default::default() });
+        p.folders.get_mut("dentro").unwrap().pages[0].keys[3] = named("profondo");
+        let deep = Location { profile: "x".into(), page: 0, folder: Some(FolderAt { id: "dentro".into(), page: 0 }) };
+        assert_eq!(take_out(&mut p, &deep, 3, Some("f"), Some(1), None), Ok(1));
+        assert_eq!(titles(&p.folders["f"].pages[1].keys)[3], "profondo");
+    }
+
+    #[test]
+    fn edits_land_on_the_folder_page_on_screen() {
+        let mut p = with_folder(2);
+        assert_eq!(apply(&mut p, &inside(1), Target::Key(1), &Change::Title("Qui".into())), Ok(true));
+        assert_eq!(numbers(&p), ["1", "Qui"]);
+        assert_eq!(swap(&mut p, &inside(1), Target::Key(1), Target::Key(5)), Ok(true));
+        assert_eq!(numbers(&p), ["1", ""]);
+        assert_eq!(set_wall(&mut p, &inside(1), Some("emblem")), Ok(true));
+        assert_eq!(p.folders["f"].pages.iter().map(|page| page.wall.as_deref()).collect::<Vec<_>>(), [None, Some("emblem")]);
+        assert!(apply(&mut p, &inside(2), Target::Key(1), &Change::Clear).is_err() && set_wall(&mut p, &inside(2), None).is_err());
+        // una manopola diversa vale in tutta la cartella
+        assert_eq!(apply(&mut p, &inside(1), Target::Knob(0), &Change::Local(true)), Ok(true));
+        assert!(p.folders["f"].overrides.knobs[0].is_some());
+
+        // una cartella creata nella seconda pagina, poi tolta: il tasto che la apriva torna libero
+        new_folder(&mut p, &inside(1), Target::Key(3), Gesture::Tap).unwrap();
+        assert_eq!(p.folders["f"].pages[1].keys[3].as_ref().unwrap().title, "Cartella 1");
+        assert_eq!(rename_folder(&mut p, "cartella-1", "Dentro"), Ok(true));
+        assert_eq!(p.folders["f"].pages[1].keys[3].as_ref().unwrap().title, "Dentro");
+        remove_folder(&mut p, "cartella-1").unwrap();
+        assert!(p.folders["f"].pages[1].keys[3].is_none());
+    }
+
+    #[test]
+    fn an_imported_folder_cannot_have_too_many_pages() {
+        let named = |count| Profile { name: "X".into(), ..with_folder(count) };
+        assert!(import_profiles(&[], &[named(MAX_PAGES)]).is_ok());
+        assert!(import_profiles(&[], &[named(MAX_PAGES + 1)]).is_err());
+        let mut odd = named(2);
+        odd.folders.get_mut("f").unwrap().pages[1].keys[2] = Some(Key { action: Action::Media { key: "no".into() }, ..Default::default() });
+        assert!(import_profiles(&[], &[odd]).is_err(), "anche le azioni della seconda pagina si controllano");
     }
 }
