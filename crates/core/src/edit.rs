@@ -1336,7 +1336,16 @@ mod tests {
         // ogni pagina ha un'icona che esiste e un indirizzo delle Impostazioni
         for page in [SettingsPage::Home, SettingsPage::Bluetooth, SettingsPage::Gaming, SettingsPage::Accessibility] {
             assert!(crate::icons::markup(page.icon()).is_some(), "{}", page.icon());
-            assert!(page.uri().starts_with("ms-settings:"));
+            assert!(page.uri(false).starts_with("ms-settings:"));
+        }
+        // Windows 10 non apre queste tre con l'indirizzo di Windows 11; le altre sono uguali
+        for (page, old, new) in [
+            (SettingsPage::System, "ms-settings:display", "ms-settings:system"),
+            (SettingsPage::Accounts, "ms-settings:yourinfo", "ms-settings:accounts"),
+            (SettingsPage::Accessibility, "ms-settings:easeofaccess-display", "ms-settings:easeofaccess"),
+            (SettingsPage::Update, "ms-settings:windowsupdate", "ms-settings:windowsupdate"),
+        ] {
+            assert_eq!((page.uri(true), page.uri(false)), (old, new));
         }
     }
 
