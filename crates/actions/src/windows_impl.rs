@@ -295,8 +295,14 @@ pub fn audio(request: &Audio) -> Result<Option<Level>, String> {
             }
             AudioChange::By(delta) => {
                 let presses = request.points().unwrap_or(delta).unsigned_abs() / 2;
-                let key = keys::media(if delta > 0 { "volume_up" } else { "volume_down" })?;
-                if (0..presses).any(|_| press(&[key]).is_err()) {
+                let (up, down) = (keys::media("volume_up")?, keys::media("volume_down")?);
+                // Windows 10 dopo sei «giù» di fila scende di 6 punti alla volta: il «su» in mezzo azzera il conto
+                let notch: &[_] = match delta > 0 {
+                    true => &[up],
+                    false if crate::windows_10() => &[down, up, down],
+                    false => &[down],
+                };
+                if (0..presses).flat_map(|_| notch).any(|key| press(&[*key]).is_err()) {
                     audio::change_master(delta)?;
                 }
             }

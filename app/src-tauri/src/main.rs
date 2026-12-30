@@ -519,6 +519,11 @@ fn stop_engine(app: &AppHandle) {
 }
 
 fn main() {
+    // il motore sceglie la lingua più tardi: qui serve già per dire che WebView2 manca
+    opendocky_engine::init_language(&options().data_dir);
+    if !opendocky_actions::ensure_webview(|| tauri::webview_version().is_ok()) {
+        return;
+    }
     let mut builder = tauri::Builder::default();
     if !trial() {
         // un secondo avvio riporta in primo piano la finestra già aperta

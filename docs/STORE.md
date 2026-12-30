@@ -12,7 +12,8 @@ SmartScreen non compare. Il programma è lo stesso dell'installer: all'avvio si 
 | Dati di WebView2 | `%LOCALAPPDATA%\it.thecorpscloud.opendocky` | `LocalState\WebView` del pacchetto |
 | Avvio con Windows | registro, chiave `Run` | attività di avvio del pacchetto |
 | Aggiornamenti | dall'app, con `latest.json` | dallo Store; l'app non controlla niente |
-| Windows | 10 e 11 | 11 (WebView2 c'è sempre) |
+| Windows | 10 e 11 | 10 dalla 2004 e 11 |
+| WebView2, se manca | lo scarica l'installer | lo propone l'app all'avvio (`crates/actions/src/webview.rs`) |
 
 Al primo avvio la copia dello Store parte da profili, immagini e impostazioni di quella installata da GitHub, se ci
 sono, e li lascia dove sono. I backup dei profili non li copia. Poi le due copie vanno ognuna per conto suo.
@@ -130,6 +131,8 @@ In *Additional Testing Information*, nel menu a sinistra del prodotto, fuori dal
 >    the actions; drag one onto a key.
 > 4. Closing the window leaves the app in the notification area, next to the clock. To quit, right-click its icon.
 > 5. Device > Startup turns on starting with Windows. It is off by default.
+> 6. The window uses Microsoft Edge WebView2, always present on Windows 11. If it is missing on Windows 10, at launch the
+>    app says so and, only if you choose Yes, runs Microsoft's own WebView2 installer. The listing discloses it.
 >
 > No account is needed. The Spotify, Discord, Orbital, Claude Code and Tapo plugins are optional and concern software or
 > devices the user already has; everything else works without them. The app needs no non-Microsoft driver or service.
@@ -144,7 +147,8 @@ profiles. Free, open source, no account.
 
 > Requires an Ajazz AKP03E rev. 2 USB controller (6 LCD keys, 3 round buttons, 3 knobs; USB ID 0300:3002). OpenDocky is an independent,
 > open-source project and is not affiliated with Ajazz. Close the vendor software before using it: only one program at a
-> time can talk to the device.
+> time can talk to the device. On Windows 10 it also needs Microsoft Edge WebView2, a free Microsoft component: if it is
+> missing, OpenDocky offers to install it at the first launch.
 >
 > OpenDocky is a small app to decide what every key and knob of your controller does. The window mirrors the device in
 > real time: drag an action onto a key and it is there.
@@ -189,7 +193,8 @@ profili. Gratis, open source, senza account.
 
 > Richiede un controller USB Ajazz AKP03E rev. 2 (6 tasti LCD, 3 pulsanti tondi, 3 manopole; ID USB 0300:3002). OpenDocky è un progetto
 > indipendente e open source, non affiliato ad Ajazz. Prima di usarlo chiudi il software del produttore: il dispositivo
-> parla con un programma alla volta.
+> parla con un programma alla volta. Su Windows 10 serve anche Microsoft Edge WebView2, un componente gratuito di
+> Microsoft: se manca, al primo avvio OpenDocky propone di installarlo.
 >
 > OpenDocky è una piccola app per decidere cosa fa ogni tasto e ogni manopola del controller. La finestra mostra il
 > dispositivo in tempo reale: trascini un'azione su un tasto ed è già lì.

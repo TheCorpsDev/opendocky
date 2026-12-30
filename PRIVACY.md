@@ -2,7 +2,7 @@
 
 **English** | [Italiano](#italiano)
 
-*Last updated: 24 December 2026*
+*Last updated: 30 December 2026*
 
 OpenDocky has no account, no ads, no analytics and no telemetry. Its author receives no data from it. Everything
 you set up stays on your PC.
@@ -27,6 +27,7 @@ OpenDocky connects only to these addresses, and only for the features you use:
 | Tapo plugs | The plugs on your home network | The commands, and a sign-in with the TP-Link account you entered. Nothing goes through the cloud |
 | Orbital keys | The address you entered | The access key you entered |
 | Web request and address status keys | The address you entered | What you wrote in the key |
+| Installing WebView2, if it is missing on Windows 10 and you say yes | Microsoft | The request for its installer, which then follows Microsoft's own rules |
 
 As with any connection, whoever receives a request sees your IP address. Their own privacy policies apply.
 
@@ -42,7 +43,7 @@ in them.
 
 ## Italiano
 
-*Ultimo aggiornamento: 24 dicembre 2026*
+*Ultimo aggiornamento: 30 dicembre 2026*
 
 OpenDocky non ha account, pubblicità, statistiche o telemetria. Chi lo sviluppa non riceve nessun dato. Tutto quello
 che imposti resta sul tuo PC.
@@ -68,6 +69,7 @@ OpenDocky si collega solo a questi indirizzi, e solo per le funzioni che usi:
 | Prese Tapo | Le prese nella rete di casa | I comandi e l'accesso con l'account TP-Link che hai scritto. Niente passa dal cloud |
 | Tasti Orbital | L'indirizzo che hai scritto | La chiave di accesso che hai scritto |
 | Tasti con richiesta web e stato di un indirizzo | L'indirizzo che hai scritto | Quello che hai scritto nel tasto |
+| Installazione di WebView2, se manca su Windows 10 e dici di sì | Microsoft | La richiesta del suo installer, che poi segue le regole di Microsoft |
 
 Come in ogni collegamento, chi riceve una richiesta vede il tuo indirizzo IP. Valgono le sue regole sulla privacy.
 
