@@ -159,5 +159,5 @@ Correzioni: branch, pull request o patch
 Se il PC è di un'altra persona, chiedi se rimettere tutto com'era: disinstallare OpenDocky, cancellare
 `%APPDATA%\OpenDocky` e `opendocky-prova`, uscire da GitHub (`gh auth logout`) e da Claude Code (`/logout`).
 
-Con l'esito si aggiornano `README.md` e `README.it.md`, che oggi dicono che OpenDocky non è ancora stato
-provato su Windows 10.
+Con l'esito si aggiornano `README.md` e `README.it.md`, che oggi dicono che OpenDocky è stato provato su
+Windows 10 solo in una macchina virtuale, senza il dispositivo.

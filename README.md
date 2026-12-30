@@ -127,9 +127,9 @@ across the six keys, an image, or dark displays. The first touch only closes it.
 
 ## Installation
 
-You need a 64-bit (x64) PC with **Windows 11** or **Windows 10** (version 22H2 recommended). OpenDocky has not
-been tested on Windows 10 yet: if something does not work there, please
-[open an issue](https://github.com/TheCorpsDev/opendocky/issues).
+You need a 64-bit (x64) PC with **Windows 11** or **Windows 10** (version 22H2 recommended). On Windows 10
+OpenDocky 1.5.0 has been tested in a 22H2 virtual machine, without the device connected: if something does not work
+there, please [open an issue](https://github.com/TheCorpsDev/opendocky/issues).
 
 Before starting OpenDocky close the Ajazz software (and OpenDeck, if you use it): only one program at a
 time can talk to the device.
@@ -152,8 +152,9 @@ deletes them if you uninstall the app, so export your profiles first if you want
 
 Download the installer (the `.exe` file) from the
 [latest release](https://github.com/TheCorpsDev/opendocky/releases/latest) and run it. It installs for your user
-only, no administrator rights needed. The installer is not signed by a certificate authority, so Windows may show
-a SmartScreen warning. The window relies on Microsoft's WebView2, already part of Windows 11; if it is missing, the
+only, no administrator rights needed. The installer is not signed by a certificate authority, so the
+browser may block the download (in Edge, choose "Keep" from the menu next to the file) and Windows may show a
+SmartScreen warning. The window relies on Microsoft's WebView2, already part of Windows 11; if it is missing, the
 installer downloads it, so stay connected to the internet.
 
 The installed app looks for a new version when it starts and once an hour, tells you with a Windows
