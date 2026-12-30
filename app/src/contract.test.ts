@@ -7,7 +7,7 @@ import { expect, test } from "vitest";
 import { CATALOGUE, entryValue, fresh } from "./actions";
 import type { Action, Change, Command, Control, KeyView, Location, ProfileEntry, Rotate, Screen, Target } from "./types";
 
-const at: Location = { profile: "a", page: 1, folder: "dev" };
+const at: Location = { profile: "a", page: 1, folder: { id: "dev", page: 2 } };
 const target: Target = { kind: "knob", index: 2 };
 const mute = { type: "mute" } as const;
 const apps = [{ name: "Spotify", path: "C:\\app\\spotify.exe" }];
@@ -88,7 +88,7 @@ const COMMANDS: { [K in Command["type"]]: Command & { type: K } } = {
   edit: { type: "edit", at, target, change: CHANGES.title },
   undo: { type: "undo" },
   redo: { type: "redo" },
-  add_page: { type: "add_page", profile: "a" },
+  add_page: { type: "add_page", profile: "a", folder: "dev" },
   new_profile: { type: "new_profile", name: "n" },
   duplicate_profile: { type: "duplicate_profile", profile: "a" },
   rename_profile: { type: "rename_profile", profile: "a", name: "n" },
@@ -114,8 +114,8 @@ const COMMANDS: { [K in Command["type"]]: Command & { type: K } } = {
   set_plugin: { type: "set_plugin", plugin: "claude", on: false },
   set_discord: { type: "set_discord", op: "mute", keys: ["Ctrl", "Shift", "F9"] },
   remove_profile: { type: "remove_profile", profile: "a" },
-  move_page: { type: "move_page", profile: "a", from: 1, to: 2 },
-  remove_page: { type: "remove_page", profile: "a", page: 1 },
+  move_page: { type: "move_page", profile: "a", folder: "dev", from: 1, to: 2 },
+  remove_page: { type: "remove_page", profile: "a", folder: "dev", page: 1 },
   set_profile_auto: { type: "set_profile_auto", profile: "a", on: true },
   try_flow: { type: "try_flow", steps: [mute] },
   set_sleep_when_locked: { type: "set_sleep_when_locked", on: true },
@@ -123,14 +123,14 @@ const COMMANDS: { [K in Command["type"]]: Command & { type: K } } = {
   rename_folder: { type: "rename_folder", profile: "a", folder: "dev", name: "n" },
   remove_folder: { type: "remove_folder", profile: "a", folder: "dev" },
   brightness: { type: "brightness", value: 40 },
-  goto: { type: "goto", profile: "a", page: 1, folders: ["dev"] },
+  goto: { type: "goto", profile: "a", page: 1, folders: [{ id: "dev", page: 2 }] },
   press: { type: "press", target },
   dial: { type: "dial", knob: 1, percent: 40 },
   turn: { type: "turn", knob: 1, direction: -1 },
 };
 
 // I campi che l'interfaccia legge da quello che manda il motore.
-const SCREEN: Record<keyof Screen, true> = { lang: true, language: true, tour_seen: true, profile: true, profiles: true, default_profile: true, sleep_when_locked: true, popup_over_games: true, actions_open: true, check_updates: true, page: true, pages: true, page_colors: true, full_pages: true, wall: true, folders: true, folder_ids: true, location: true, can_undo: true, can_redo: true, keys: true, buttons: true, knobs: true, folder_list: true, brightness: true, dark: true, picture: true, screen_off_image: true, off_preview: true, screensaver: true, screensaver_minutes: true, orbital_url: true, orbital_connected: true, tapo_email: true, tapo_connected: true, tapo_plugs: true, plugins_off: true, discord_mute: true, discord_deafen: true, discord_camera: true };
+const SCREEN: Record<keyof Screen, true> = { lang: true, language: true, tour_seen: true, profile: true, profiles: true, default_profile: true, sleep_when_locked: true, popup_over_games: true, actions_open: true, check_updates: true, page: true, pages: true, page_colors: true, full_pages: true, wall: true, folders: true, location: true, can_undo: true, can_redo: true, keys: true, buttons: true, knobs: true, folder_list: true, brightness: true, dark: true, picture: true, screen_off_image: true, off_preview: true, screensaver: true, screensaver_minutes: true, orbital_url: true, orbital_connected: true, tapo_email: true, tapo_connected: true, tapo_plugs: true, plugins_off: true, discord_mute: true, discord_deafen: true, discord_camera: true };
 const KEY_VIEW: Record<keyof KeyView, true> = { title: true, image: true, title_position: true, hide_badge: true, icon: true, color: true, has_image: true, image_name: true, image_fit: true, image_size: true, press: true, double: true, hold: true, folder: true, folder_full: true, action: true, texts: true };
 const CONTROL: Record<keyof Control, true> = { title: true, icon: true, color: true, color_name: true, image: true, image_tile: true, image_name: true, icon_name: true, press: true, double: true, hold: true, rotate: true, step: true, acceleration: true, popup: true, local: true, action: true, texts: true };
 const PROFILE: Record<keyof ProfileEntry, true> = { id: true, name: true, app: true, app_name: true, auto: true, pages: true, icon: true, image: true };

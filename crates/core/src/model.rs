@@ -159,15 +159,59 @@ pub struct Page {
     pub wall: Option<String>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
+/// Una cartella ha sempre almeno una pagina. Tondi e manopole diversi valgono in tutte le sue pagine.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(from = "FolderFile", into = "FolderFile")]
 pub struct Folder {
     pub name: String,
-    pub keys: [Option<Key>; LCD_KEYS],
+    pub pages: Vec<FolderPage>,
     pub overrides: Overrides,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct FolderPage {
+    pub keys: [Option<Key>; LCD_KEYS],
     /// Come in `Page`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub wall: Option<String>,
+}
+
+impl Default for Folder {
+    fn default() -> Self {
+        Self { name: String::new(), pages: vec![FolderPage::default()], overrides: Overrides::default() }
+    }
+}
+
+/// Come una cartella è scritta su disco: la prima pagina sta fuori dall'elenco, come quando le
+/// cartelle ne avevano una sola. I file di allora si leggono così come sono, e una versione vecchia
+/// vede almeno quella pagina.
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+struct FolderFile {
+    name: String,
+    keys: [Option<Key>; LCD_KEYS],
+    overrides: Overrides,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    wall: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    more_pages: Vec<FolderPage>,
+}
+
+impl From<FolderFile> for Folder {
+    fn from(file: FolderFile) -> Self {
+        let mut pages = vec![FolderPage { keys: file.keys, wall: file.wall }];
+        pages.extend(file.more_pages);
+        Self { name: file.name, pages, overrides: file.overrides }
+    }
+}
+
+impl From<Folder> for FolderFile {
+    fn from(folder: Folder) -> Self {
+        let mut pages = folder.pages.into_iter();
+        let FolderPage { keys, wall } = pages.next().unwrap_or_default();
+        Self { name: folder.name, keys, overrides: folder.overrides, wall, more_pages: pages.collect() }
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -754,5 +798,23 @@ mod tests {
         assert_eq!(settings.language, "it", "chi aggiorna resta in italiano");
         assert_eq!(Settings::default().language, "", "una prima installazione segue Windows");
         assert_eq!((settings.brightness, settings.default_profile.as_str()), (35, "windows"));
+    }
+
+    #[test]
+    fn a_folder_file_keeps_its_first_page_where_it_always_was() {
+        let key = |title: &str| Some(Key { title: title.into(), ..Default::default() });
+        // come la scriveva chi non conosceva le pagine: si legge e si riscrive identica
+        let old = r#"{"name":"Dev","keys":[null,null,null,null,null,null],"overrides":{"buttons":[null,null,null],"knobs":[null,null,null]},"wall":"emblem"}"#;
+        let mut folder: Folder = serde_json::from_str(old).unwrap();
+        assert_eq!((folder.pages.len(), folder.pages[0].wall.as_deref()), (1, Some("emblem")));
+        assert_eq!(serde_json::to_string(&folder).unwrap(), old);
+
+        folder.pages[0].keys[1] = key("uno");
+        folder.pages.push(FolderPage::default());
+        folder.pages[1].keys[2] = key("due");
+        let text = serde_json::to_value(&folder).unwrap();
+        assert_eq!((&text["keys"][1]["title"], &text["more_pages"][0]["keys"][2]["title"]), (&"uno".into(), &"due".into()));
+        assert_eq!(serde_json::from_value::<Folder>(text).unwrap(), folder);
+        assert_eq!(serde_json::from_str::<Folder>("{}").unwrap(), Folder::default());
     }
 }

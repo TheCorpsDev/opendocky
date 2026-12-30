@@ -36,7 +36,9 @@ rimane. Il controllo è ogni 700 ms. Eliminando un profilo il file passa tra le 
 ```
 
 - `keys`: 6 posti in ordine di lettura; `null` è un tasto libero.
-- `folders`: appartengono al profilo.
+- `folders`: appartengono al profilo. `keys` e `wall` sono la prima pagina; le altre, se ci sono, stanno in
+  `more_pages`: `[ { "keys": [ … ], "wall": … } ]`. Una versione che non le conosce mostra la prima, ma salvando
+  perde le altre. Gli `overrides` di una cartella valgono in tutte le sue pagine.
 - `buttons` (tondi, da sinistra) e `knobs` (grande, piccola sinistra, piccola destra) valgono per
   tutto il profilo. Una pagina o una cartella può sostituirne alcuni:
   `"overrides": { "knobs": [ null, {…}, null ] }`.
@@ -70,7 +72,7 @@ regola; su un tasto, il volume generale.
 | Tipo e campi |
 |---|
 | `open_folder` (`folder`), `back` |
-| `page_previous`, `page_next`, `page_goto` (`page`, da 1) |
+| `page_previous`, `page_next` (dentro una cartella con più pagine girano le sue, altrimenti quelle del profilo), `page_goto` (`page`, da 1, sempre del profilo) |
 | `switch_profile` (`profile`) |
 | `brightness` (`change`, `value`), `screen_off`, `none` |
 | `open_app` (`path`, `name`), `open_url` (`url`, `new_window`) |

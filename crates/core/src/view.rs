@@ -57,16 +57,15 @@ pub struct Screen {
     pub discord_camera: Vec<String>,
     pub page: usize,
     pub pages: usize,
-    /// Per ogni pagina i colori dei suoi 6 tasti, in ordine di lettura.
+    /// Per ogni pagina di quelle in vista (della cartella aperta, o del profilo) i colori dei suoi 6
+    /// tasti, in ordine di lettura.
     pub page_colors: Vec<Vec<String>>,
-    /// Le pagine senza più posti liberi: un tasto non ci si può aggiungere, solo scambiare.
+    /// Tra le stesse, quelle senza più posti liberi: un tasto non ci si può aggiungere, solo scambiare.
     pub full_pages: Vec<usize>,
     /// Lo sfondo unico di quello che si vede.
     pub wall: Option<String>,
-    /// Nomi delle cartelle aperte, dalla più esterna.
-    pub folders: Vec<String>,
-    /// I loro id, per tornare indietro dalla finestra.
-    pub folder_ids: Vec<String>,
+    /// Le cartelle aperte, dalla più esterna.
+    pub folders: Vec<OpenedFolder>,
     /// Dove vanno applicate le modifiche a quello che si vede.
     pub location: Location,
     pub can_undo: bool,
@@ -160,6 +159,14 @@ pub struct ControlView {
     pub texts: [String; 3],
 }
 
+/// Una cartella aperta: `id` e `page` (da 0) servono alla finestra per tornarci.
+#[derive(Debug, Clone, Default, Serialize, PartialEq)]
+pub struct OpenedFolder {
+    pub id: String,
+    pub page: usize,
+    pub name: String,
+}
+
 #[derive(Debug, Clone, Default, Serialize, PartialEq)]
 pub struct FolderEntry {
     pub id: String,
@@ -207,12 +214,13 @@ fn picture_tiles(renderer: &Renderer, picture: &str) -> Vec<String> {
 pub fn screen(library: &Library, nav: &Nav, renderer: &Renderer, dark: bool, lit: [bool; LCD_KEYS], timers: &[Option<crate::timer::Face>; LCD_KEYS]) -> Screen {
     let Some(profile) = nav.current_profile(library) else { return Screen::default() };
 
+    let (page, pages) = nav.paging(library);
     let keys = nav
         .keys(library)
         .iter()
         .enumerate()
         .map(|(i, key)| {
-            let mut overlay = overlay_for(*key, nav.page, profile.pages.len(), lit[i], &library.settings.plugins_off);
+            let mut overlay = overlay_for(*key, page, pages, lit[i], &library.settings.plugins_off);
             overlay.wall = nav.wall(library).map(|wall| (wall.to_string(), i));
             overlay.timer = timers[i].clone();
             let image = renderer.key(*key, &overlay, PREVIEW_SIZE);
@@ -220,9 +228,11 @@ pub fn screen(library: &Library, nav: &Nav, renderer: &Renderer, dark: bool, lit
         })
         .collect();
 
-    let overrides = match nav.folders.last().and_then(|id| profile.folders.get(id)) {
-        Some(folder) => Some(&folder.overrides),
-        None => profile.pages.get(nav.page).map(|p| &p.overrides),
+    let overrides = nav.overrides(library);
+    // le pagine della cartella aperta, o quelle del profilo
+    let sheets: Vec<(&[Option<Key>; LCD_KEYS], Option<&str>)> = match nav.folders.last().and_then(|open| profile.folders.get(&open.id)) {
+        Some(folder) => folder.pages.iter().map(|p| (&p.keys, p.wall.as_deref())).collect(),
+        None => profile.pages.iter().map(|p| (&p.keys, p.wall.as_deref())).collect(),
     };
 
     let buttons = (0..BUTTONS)
@@ -309,22 +319,24 @@ pub fn screen(library: &Library, nav: &Nav, renderer: &Renderer, dark: bool, lit
             .collect(),
         page: nav.page,
         pages: profile.pages.len(),
-        full_pages: (0..profile.pages.len()).filter(|&i| profile.pages[i].keys.iter().all(Option::is_some)).collect(),
-        page_colors: profile
-            .pages
+        full_pages: (0..sheets.len()).filter(|&i| sheets[i].0.iter().all(Option::is_some)).collect(),
+        page_colors: sheets
             .iter()
-            .map(|p| {
+            .map(|(keys, wall)| {
                 let color = |(i, key): (usize, &Option<Key>)| {
                     // solo un'immagine a tutto tasto copre lo sfondo unico
                     let covered = key.as_ref().is_some_and(|k| k.image.is_some() && k.image_fit == ImageFit::Fill);
-                    p.wall.as_deref().filter(|_| !covered).and_then(|wall| renderer.wall_swatch(wall, i)).unwrap_or_else(|| renderer.swatch(key.as_ref()))
+                    wall.filter(|_| !covered).and_then(|wall| renderer.wall_swatch(wall, i)).unwrap_or_else(|| renderer.swatch(key.as_ref()))
                 };
-                p.keys.iter().enumerate().map(color).collect()
+                keys.iter().enumerate().map(color).collect()
             })
             .collect(),
         wall: nav.wall(library).map(Into::into),
-        folders: nav.folders.iter().filter_map(|id| profile.folders.get(id)).map(|f| f.name.clone()).collect(),
-        folder_ids: nav.folders.clone(),
+        folders: nav
+            .folders
+            .iter()
+            .filter_map(|open| Some(OpenedFolder { id: open.id.clone(), page: open.page, name: profile.folders.get(&open.id)?.name.clone() }))
+            .collect(),
         location: Location { profile: profile.id.clone(), page: nav.page, folder: nav.folders.last().cloned() },
         can_undo: false,
         can_redo: false,
@@ -369,7 +381,7 @@ fn key_view(profile: &Profile, key: Option<&Key>, image: String) -> KeyView {
             _ => None,
         },
         folder_full: match &key.action {
-            Action::OpenFolder { folder } => profile.folders.get(folder).is_some_and(|f| f.keys.iter().all(Option::is_some)),
+            Action::OpenFolder { folder } => profile.folders.get(folder).is_some_and(|f| f.pages.iter().all(|p| p.keys.iter().all(Option::is_some))),
             _ => false,
         },
         action: describe(profile, &key.action),
@@ -598,7 +610,7 @@ mod tests {
         assert_eq!(s.profiles.len(), 2);
         nav.apply(&lib, &Action::OpenFolder { folder: "dev".into() });
         let s = screen(&lib, &nav, &renderer, false, Default::default(), &Default::default());
-        assert_eq!(s.folders, vec!["Dev".to_string()]);
+        assert_eq!(s.folders, vec![OpenedFolder { id: "dev".into(), page: 0, name: "Dev".into() }]);
         assert_eq!(s.keys[0].title, "Indietro");
     }
 
@@ -625,12 +637,32 @@ mod tests {
             let s = screen(lib, &nav, &renderer, false, Default::default(), &Default::default());
             s.keys.iter().find(|k| k.folder.as_deref() == Some("dev")).map(|k| k.folder_full)
         };
-        lib.profiles[0].folders.get_mut("dev").unwrap().keys[5] = None;
+        lib.profiles[0].folders.get_mut("dev").unwrap().pages[0].keys[5] = None;
         assert_eq!(full(&lib), Some(false));
-        for key in &mut lib.profiles[0].folders.get_mut("dev").unwrap().keys {
+        for key in &mut lib.profiles[0].folders.get_mut("dev").unwrap().pages[0].keys {
             key.get_or_insert_with(Default::default);
         }
         assert_eq!(full(&lib), Some(true));
+        // una pagina con un posto basta
+        lib.profiles[0].folders.get_mut("dev").unwrap().pages.push(Default::default());
+        assert_eq!(full(&lib), Some(false));
+    }
+
+    #[test]
+    fn inside_a_folder_the_thumbnails_are_its_pages() {
+        let mut lib = crate::example::library();
+        let mut nav = Nav::new(&lib);
+        let index = lib.profiles.iter().position(|p| p.id == nav.profile).unwrap();
+        let full = crate::model::FolderPage { keys: std::array::from_fn(|_| Some(Key { color: Some("#5865f2".into()), ..Default::default() })), wall: None };
+        lib.profiles[index].folders.get_mut("dev").unwrap().pages.push(full);
+        nav.folders = vec![crate::nav::FolderAt { id: "dev".into(), page: 1 }];
+        let s = screen(&lib, &nav, &Renderer::new("images"), false, Default::default(), &Default::default());
+        assert_eq!((s.page_colors.len(), s.page_colors[1][0].as_str()), (2, "#5865F2"));
+        assert!(s.full_pages.contains(&1));
+        // la pagina e il numero di pagine restano quelli del profilo, per «Vai alla pagina»
+        assert_eq!((s.page, s.pages), (0, lib.profiles[index].pages.len()));
+        assert_eq!(s.location.folder, Some(crate::nav::FolderAt { id: "dev".into(), page: 1 }));
+        assert_eq!((s.folders[0].page, s.keys[0].color.as_deref()), (1, Some("#5865f2")));
     }
 
     #[test]

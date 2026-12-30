@@ -18,7 +18,7 @@ fn main() {
     let mut screens = Vec::new();
     for profile in &library.profiles {
         screens.extend(profile.pages.iter().map(|p| &p.keys));
-        screens.extend(profile.folders.values().map(|f| &f.keys));
+        screens.extend(profile.folders.values().flat_map(|f| &f.pages).map(|p| &p.keys));
     }
 
     let (zoom, gap) = (2, 8);

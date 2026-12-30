@@ -169,11 +169,11 @@ export const CATALOGUE: Group[] = [
     group: "Navigation",
     icon: "pages",
     entries: [
-      { type: "open_folder", label: "Open folder", name: "New folder", desc: "6 more keys inside a key", icon: "folder", color: "#C99A2E" },
+      { type: "open_folder", label: "Open folder", name: "New folder", desc: "More keys inside a key, on as many pages as you like", icon: "folder", color: "#C99A2E" },
       { type: "back", label: "Go back", desc: "Leaves the folder", icon: "back", color: GREY },
       { type: "page_previous", label: "Previous page", icon: "pageprev", color: GREY },
       { type: "page_next", label: "Next page", icon: "pagenext", color: GREY },
-      { type: "page_goto", label: "Go to page", desc: "Jumps to a given page", icon: "goto", color: GREY },
+      { type: "page_goto", label: "Go to page", desc: "Jumps to a given page of the profile", icon: "goto", color: GREY },
       { type: "page_indicator", label: "Page indicator", desc: "The key shows which page you are on, e.g. 2/3", icon: "pages", color: GREY, lcd: true },
       { type: "web_request", label: "Web request", desc: "Calls an address with a tap (GET or POST) and shows the answer code for two seconds", icon: "globe", color: "#14171D" },
       { type: "server_status", label: "Address status", desc: "Checks an address every 30 seconds: green with the milliseconds when it answers, red when it does not", icon: "server", color: "#14171D", lcd: true },

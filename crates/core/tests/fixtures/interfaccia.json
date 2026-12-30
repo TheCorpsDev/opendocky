@@ -734,7 +734,10 @@
    "at": {
     "profile": "a",
     "page": 1,
-    "folder": "dev"
+    "folder": {
+     "id": "dev",
+     "page": 2
+    }
    },
    "target": {
     "kind": "knob",
@@ -753,7 +756,8 @@
   },
   {
    "type": "add_page",
-   "profile": "a"
+   "profile": "a",
+   "folder": "dev"
   },
   {
    "type": "new_profile",
@@ -794,7 +798,10 @@
    "at": {
     "profile": "a",
     "page": 1,
-    "folder": "dev"
+    "folder": {
+     "id": "dev",
+     "page": 2
+    }
    },
    "a": {
     "kind": "knob",
@@ -810,7 +817,10 @@
    "at": {
     "profile": "a",
     "page": 1,
-    "folder": "dev"
+    "folder": {
+     "id": "dev",
+     "page": 2
+    }
    },
    "key": 0,
    "to": 1,
@@ -821,7 +831,10 @@
    "at": {
     "profile": "a",
     "page": 1,
-    "folder": "dev"
+    "folder": {
+     "id": "dev",
+     "page": 2
+    }
    },
    "key": 0,
    "folder": "cartella-1"
@@ -831,7 +844,10 @@
    "at": {
     "profile": "a",
     "page": 1,
-    "folder": "dev"
+    "folder": {
+     "id": "dev",
+     "page": 2
+    }
    },
    "wall": "w.png"
   },
@@ -912,12 +928,14 @@
   {
    "type": "move_page",
    "profile": "a",
+   "folder": "dev",
    "from": 1,
    "to": 2
   },
   {
    "type": "remove_page",
    "profile": "a",
+   "folder": "dev",
    "page": 1
   },
   {
@@ -942,7 +960,10 @@
    "at": {
     "profile": "a",
     "page": 1,
-    "folder": "dev"
+    "folder": {
+     "id": "dev",
+     "page": 2
+    }
    },
    "target": {
     "kind": "knob",
@@ -970,7 +991,10 @@
    "profile": "a",
    "page": 1,
    "folders": [
-    "dev"
+    {
+     "id": "dev",
+     "page": 2
+    }
    ]
   },
   {
@@ -1083,7 +1107,6 @@
   "discord_camera",
   "discord_deafen",
   "discord_mute",
-  "folder_ids",
   "folder_list",
   "folders",
   "full_pages",

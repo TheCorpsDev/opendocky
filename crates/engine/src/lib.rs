@@ -327,8 +327,7 @@ impl<F: FnMut(Event)> Engine<F> {
 
     /// Quello che sta sopra al tasto `i` della schermata: com'è messo, che pagina è, lo sfondo unico.
     fn overlay(&self, i: usize, key: Option<&Key>, on: bool, wall: Option<&str>, timer: Option<Face>) -> Overlay {
-        let page = self.controller.nav.page;
-        let pages = self.controller.nav.current_profile(&self.controller.library).map_or(1, |p| p.pages.len());
+        let (page, pages) = self.controller.nav.paging(&self.controller.library);
         let mut overlay = view::overlay_for(key, page, pages, on, &self.controller.library.settings.plugins_off);
         overlay.wall = wall.map(|wall| (wall.to_string(), i));
         overlay.timer = timer;

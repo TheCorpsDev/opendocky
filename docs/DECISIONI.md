@@ -13,6 +13,7 @@ raccomandazione del momento, che non è una decisione.
 | 3 | Dispositivi supportati | **Solo AKP03E rev. 2** | 7 dic 2026 |
 | 7 | Disegno delle immagini dei tasti | **In Rust** (SVG con resvg, icone del prototipo, font di Windows) | 7 dic 2026 |
 | — | Cartelle | Appartengono al profilo, non sono condivise | 7 dic 2026 |
+| — | Pagine delle cartelle | Una cartella ha una o più pagine. Con più d'una, "Pagina precedente/successiva" e "Indicatore pagina" valgono per le sue; con una sola, per quelle del profilo. "Vai alla pagina" porta sempre a quelle del profilo. Tondi e manopole diversi valgono per tutta la cartella | 30 dic 2026 |
 | — | Tasti tondi e manopole | Per profilo; pagine e cartelle possono sostituirne alcuni | 7 dic 2026 |
 | 4 | Framework dell'interfaccia | **React + TypeScript** (con Vite) | 7 dic 2026 |
 | 15 | Compilazione dell'app | **Su Windows** (Rust MSVC + Build Tools 2019 già presenti), lanciata da WSL con `scripts/build-windows.sh`; `core` e i test restano su WSL | 7 dic 2026 |

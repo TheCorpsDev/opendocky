@@ -18,7 +18,8 @@ import { Profiles } from "./components/Profiles";
 import { Osd } from "./components/Osd";
 import { useUpdate } from "./useUpdate";
 import { ProfilePanel } from "./components/ProfilePanel";
-import type { Change, Command, Gesture, Screen, Target } from "./types";
+import { placeOf, sheetOf } from "./place";
+import type { Change, Command, FolderAt, Gesture, Screen, Target } from "./types";
 import { entryOf, entryValue, fresh, SCROLL, type Entry, catalogue } from "./actions";
 import { useDrag } from "./useDrag";
 import { useSecondClick } from "./useSecondClick";
@@ -93,9 +94,9 @@ export function App() {
   const pageDrag = useDrag({
     mode: "grid",
     value: screen,
-    signature: screen ? JSON.stringify([screen.profile, screen.page, screen.page_colors]) : "",
+    signature: screen ? JSON.stringify([screen.location, screen.page_colors]) : "",
     disabled: !screen,
-    onDrop: (from, to) => screen && send({ type: "move_page", profile: screen.profile, from, to }),
+    onDrop: (from, to) => screen && send({ type: "move_page", profile: screen.profile, folder: screen.location.folder?.id ?? null, from, to }),
   });
   const profileDrag = useDrag({
     mode: "list",
@@ -152,7 +153,7 @@ export function App() {
   }, []);
 
   // cambiando pagina, cartella o profilo il menu si chiude, prima di far vedere quello che c'è lì
-  const where = screen ? `${screen.profile}/${screen.page}/${screen.folder_ids.join("/")}` : "";
+  const where = screen ? placeOf(screen.location) : "";
   useLayoutEffect(() => setOpen(false), [where]);
 
   // cliccando fuori si chiudono tendine e menu
@@ -167,8 +168,12 @@ export function App() {
   }, []);
 
   const profile = screen?.profiles.find((p) => p.id === screen.profile);
-  const go = (page: number, folders: string[], id = screen?.profile ?? "") => send({ type: "goto", profile: id, page, folders });
+  const go = (page: number, folders: FolderAt[], id = screen?.profile ?? "") => send({ type: "goto", profile: id, page, folders });
   const at = screen?.location;
+  const inside = at?.folder ?? null;
+  /** Apre una pagina di quelle in vista: della cartella aperta, o del profilo. */
+  const openPage = (page: number) => screen && (inside ? go(screen.page, [...screen.folders.slice(0, -1), { id: inside.id, page }]) : go(page, []));
+  const addPage = () => screen && send({ type: "add_page", profile: screen.profile, folder: inside?.id ?? null });
 
   /** Un'azione del catalogo messa su un controllo, toccandola o trascinandola. */
   const put = (entry: Entry, target: Target, slot: Slot) => {
@@ -233,7 +238,7 @@ export function App() {
       run: configure(() => go(i, [])),
     }));
     const own: PaletteItem[] = [
-      { label: t("Add page"), hint: t("command"), icon: "grid", run: configure(() => send({ type: "add_page", profile: screen.profile })) },
+      { label: t("Add page"), hint: t("command"), icon: "grid", run: configure(addPage) },
       { label: t("Open the Log"), hint: t("command"), icon: "grid", words: t("events log"), run: () => setDrawer(true) },
       { label: t("Configure view"), hint: t("view"), icon: "grid", run: () => setView("configure") },
       { label: t("Device view"), hint: t("view"), icon: "monitor", words: t("brightness startup settings updates version"), run: () => setView("device") },
@@ -373,9 +378,9 @@ export function App() {
                   </div>
                 )}
               </div>
-              {screen.folders.map((name, i) => (
-                <button key={i} type="button" onClick={() => go(screen.page, screen.folder_ids.slice(0, i + 1))}>
-                  › {name}
+              {screen.folders.map((folder, i) => (
+                <button key={i} type="button" onClick={() => go(screen.page, screen.folders.slice(0, i + 1))}>
+                  › {folder.name}
                 </button>
               ))}
               <button
@@ -436,7 +441,7 @@ export function App() {
                   }}
                   onOpenPage={(page) => {
                     setSelected((s) => (s?.kind === "key" ? null : s));
-                    go(page, []);
+                    openPage(page);
                   }}
                   onDropImage={(target, file) => {
                     setSelected(target);
@@ -449,29 +454,29 @@ export function App() {
               {level && <Osd level={level} control={level.knob === null ? undefined : screen.knobs[level.knob]} />}
             </div>
             <div className="pages">
-              {screen.folders.length > 0 && (
-                <button type="button" className="btn leave" onClick={() => go(screen.page, screen.folder_ids.slice(0, -1))}>
+              {inside && (
+                <button type="button" className="btn leave" onClick={() => go(screen.page, screen.folders.slice(0, -1))}>
                   <Icon name="undo" />
                   {t("Leave the folder")}
                 </button>
               )}
-              {screen.folders.length === 0 && (pageDrag.shown ?? screen).page_colors.map((colors, i) => (
+              {(pageDrag.shown ?? screen).page_colors.map((colors, i) => (
                 <div key={i} className="page movable" {...pageDrag.item(i)}>
                   <button
                     type="button"
                     className="thumb"
                     aria-label={t("Page {0}", i + 1)}
-                    aria-current={i === (pageDrag.shown ?? screen).page ? "page" : undefined}
-                    title={i === screen.page ? t("Drag to move the page") : t("Drag to move the page; bring a key here to put it on this page, or rest to open it and choose where")}
+                    aria-current={i === sheetOf((pageDrag.shown ?? screen).location) ? "page" : undefined}
+                    title={i === sheetOf(screen.location) ? t("Drag to move the page") : t("Drag to move the page; bring a key here to put it on this page, or rest to open it and choose where")}
                     data-page-drop={i}
-                    onClick={() => go(i, [])}
+                    onClick={() => openPage(i)}
                   >
                     {colors.map((color, k) => (
                       <i key={k} style={{ background: color }} />
                     ))}
                     <span className="n">{i + 1}</span>
                   </button>
-                  {screen.pages > 1 && (
+                  {screen.page_colors.length > 1 && (
                     <button
                       type="button"
                       className="del"
@@ -480,7 +485,7 @@ export function App() {
                       title={t("Delete page {0} (Ctrl+Z brings it back)", i + 1)}
                       onClick={() => {
                         setSelected(null);
-                        send({ type: "remove_page", profile: screen.profile, page: i });
+                        send({ type: "remove_page", profile: screen.profile, folder: inside?.id ?? null, page: i });
                       }}
                     >
                       <svg viewBox="0 0 8 8" width="8" height="8" aria-hidden="true">
@@ -490,13 +495,11 @@ export function App() {
                   )}
                 </div>
               ))}
-              {screen.folders.length === 0 && (
-                <button type="button" className="thumb add" data-page-drop="new" aria-label={t("Add page")} title={t("Add page (or bring a key here)")} disabled={screen.pages >= 99} onClick={() => send({ type: "add_page", profile: screen.profile })}>
-                  <svg viewBox="0 0 14 14" width="14" height="14" aria-hidden="true">
-                    <path d="M7 1.5v11M1.5 7h11" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-                  </svg>
-                </button>
-              )}
+              <button type="button" className="thumb add" data-page-drop="new" aria-label={t("Add page")} title={t("Add page (or bring a key here)")} disabled={screen.page_colors.length >= 99} onClick={addPage}>
+                <svg viewBox="0 0 14 14" width="14" height="14" aria-hidden="true">
+                  <path d="M7 1.5v11M1.5 7h11" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                </svg>
+              </button>
             </div>
           </>
         )}

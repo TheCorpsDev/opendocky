@@ -199,7 +199,7 @@ function Settings({ action, screen, onChange, onAssign, bare, folders, app, only
             </label>
           )}
           <div className="row">
-            <button type="button" className="btn" disabled={!current || screen.location.folder === current.id} onClick={() => folders.open(action.folder)}>
+            <button type="button" className="btn" disabled={!current || screen.location.folder?.id === current.id} onClick={() => folders.open(action.folder)}>
               {t("Open")}
             </button>
             <button type="button" className="btn" onClick={folders.create}>

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type C
 
 import type { Control, KeyView, Level, Location, Screen, Target } from "../types";
 import type { Host } from "../dragRules";
+import { placeOf, sheetOf } from "../place";
 import { useDrag } from "../useDrag";
 import type { Motion } from "../useEngine";
 import { t } from "../i18n";
@@ -247,7 +248,8 @@ export function Device({ screen, motion, selected, onSelect, onPick, onRun, onTu
   const pressed = (id: string) => (motion.pressed.has(id) ? " down" : "");
   const lcd = screen.dark && !screen.picture ? 0 : 0.25 + (screen.brightness / 100) * 0.85;
   // cambiando pagina, cartella o profilo i tasti si ribaltano: la faccia è un elemento nuovo
-  const where = `${screen.profile}/${screen.page}/${screen.folder_ids.join("/")}`;
+  const where = placeOf(screen.location);
+  const sheet = sheetOf(screen.location);
   const signs = useMemo(() => ({ keys: contents(where, screen.keys), buttons: contents(where, screen.buttons), knobs: contents(where, screen.knobs) }), [screen, where]);
   // le manopole si spostano prendendole dal centro: dalla ghiera girano
   const knobs = useDrag({ mode: "swap", within: ".device", value: screen.knobs, signature: signs.knobs, onDrop: (a, b) => onSwap({ kind: "knob", index: a }, { kind: "knob", index: b }) });
@@ -282,13 +284,13 @@ export function Device({ screen, motion, selected, onSelect, onPick, onRun, onTu
     outside: onMoveKey && {
       selector: "[data-page-drop]:not(:disabled):not([aria-current])",
       // un tasto vuoto non ha niente da portare
-      can: (i) => screen.folders.length === 0 && !!screen.keys[i] && filled(screen.keys[i]),
+      can: (i) => !!screen.keys[i] && filled(screen.keys[i]),
       host: (place) => pageHost(place),
       onDrop: (i, place) => onMoveKey(screen.location, i, pageOf(place), null),
       carry: onOpenPage && {
         opens: (place) => {
           const page = place.dataset.pageDrop;
-          return page !== undefined && page !== "new" && Number(page) !== screen.page;
+          return page !== undefined && page !== "new" && Number(page) !== sheet;
         },
         open: (place, from) => {
           if (!carried.current) carriedEnters.current = enters(from);
@@ -300,17 +302,18 @@ export function Device({ screen, motion, selected, onSelect, onPick, onRun, onTu
         onDrop: (i, place) => {
           const from = carried.current;
           carried.current = null;
-          // nel frattempo può essere cambiato il profilo
-          if (!from || from.profile !== screen.profile) return;
-          if (!place) return onOpenPage(from.page);
+          // nel frattempo, dal dispositivo, può essere cambiato il profilo o la cartella
+          if (!from || from.profile !== screen.profile || from.folder?.id !== screen.location.folder?.id) return;
+          const start = sheetOf(from);
+          if (!place) return onOpenPage(start);
           const slot = place.dataset.control ? Number(place.dataset.control.split(":")[1]) : null;
           // lasciato su una cartella di quella pagina, ci entra
           const folder = slot !== null ? screen.keys[slot]?.folder : null;
           if (folder && carriedEnters.current) return onPutInFolder?.(from, i, folder);
-          const page = slot !== null ? screen.page : pageOf(place);
-          if (page !== from.page) return onMoveKey(from, i, page, slot);
+          const page = slot !== null ? sheet : pageOf(place);
+          if (page !== start) return onMoveKey(from, i, page, slot);
           // di nuovo sulla pagina di partenza: è uno scambio come gli altri
-          if (slot === null) return onOpenPage(from.page);
+          if (slot === null) return onOpenPage(start);
           if (slot !== i) onSwap({ kind: "key", index: i }, { kind: "key", index: slot });
         },
       },
