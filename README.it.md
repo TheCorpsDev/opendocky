@@ -126,7 +126,7 @@ un orologio sui sei tasti, un'immagine, oppure display spenti. Il primo tocco lo
 ## Installazione
 
 Serve un PC a 64 bit (x64) con **Windows 11** o **Windows 10** (consigliata la versione 22H2). Su Windows 10
-OpenDocky 1.5.0 è stato provato in una macchina virtuale 22H2, senza il dispositivo collegato: se qualcosa non
+OpenDocky 1.6.0 è stato provato in una macchina virtuale 22H2, senza il dispositivo collegato: se qualcosa non
 funziona, [apri una segnalazione](https://github.com/TheCorpsDev/opendocky/issues).
 
 Prima di avviare OpenDocky chiudi il software Ajazz (e OpenDeck, se lo usi): il dispositivo parla con un
@@ -134,10 +134,11 @@ programma alla volta.
 
 Il programma è lo stesso in tutte e due le versioni: scegline una, perché ne gira una copia alla volta.
 
-### Microsoft Store (Windows 11)
+### Microsoft Store (Windows 10 e 11)
 
 Installalo dal [Microsoft Store](https://apps.microsoft.com/detail/9NC0S27Z2CBF). Non c'è l'avviso SmartScreen e agli
-aggiornamenti pensa lo Store.
+aggiornamenti pensa lo Store. Su Windows 10 serve la versione 2004 o successiva; se manca WebView2 di Microsoft, al
+primo avvio OpenDocky propone di installarlo.
 
 Se usi già la versione dell'installer, chiudila dall'icona vicino all'orologio prima di aprire quella dello Store. Al
 primo avvio la versione dello Store copia profili, immagini e impostazioni; poi puoi disinstallare l'altra. I backup dei

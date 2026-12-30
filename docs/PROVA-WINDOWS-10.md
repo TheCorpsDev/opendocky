@@ -57,7 +57,7 @@ Si fa dal browser apposta: scaricando da PowerShell si salterebbero gli avvisi c
 
 1. Collega l'AKP03E.
 2. Scarica `OpenDocky-setup.exe` dall'[ultima versione](https://github.com/TheCorpsDev/opendocky/releases/latest)
-   e aprilo. La versione del Microsoft Store non va bene: richiede Windows 11.
+   e aprilo. In alternativa c'è la versione del Microsoft Store, dalla 1.6.0: lì salta il punto 3.
 3. Con SmartScreen: «Ulteriori informazioni», poi «Esegui comunque».
 
 **Deve succedere:** l'installazione finisce senza errori e senza chiedere l'amministratore.

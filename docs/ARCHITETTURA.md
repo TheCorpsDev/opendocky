@@ -12,7 +12,7 @@ prototipo HTML gira nel browser soltanto perché è un prototipo.
   poi Linux e macOS, ma non sono un obiettivo iniziale.
 - **Installazione**: installer Windows (`.exe` / `.msi`) come OpenDeck e il software Ajazz.
 - **Finestra**: l'interfaccia web viene mostrata in una finestra nativa tramite WebView2, già
-  presente in Windows 11; nessun server, nessun browser da aprire.
+  presente in Windows 11 e installato se manca in Windows 10; nessun server, nessun browser da aprire.
 - **Comportamento**: parte con Windows e resta nell'area di notifica, perché deve restare attiva
   per far funzionare tasti e manopole anche a finestra chiusa.
 - **Dati**: tutto in locale (profili in JSON, password cifrate con l'account Windows). Nessun

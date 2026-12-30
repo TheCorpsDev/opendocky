@@ -74,6 +74,14 @@ pub fn store_data_dir() -> Option<std::path::PathBuf> {
     None
 }
 #[cfg(windows)]
+mod webview;
+#[cfg(windows)]
+pub use webview::ensure_webview;
+#[cfg(not(windows))]
+pub fn ensure_webview(_present: impl Fn() -> bool) -> bool {
+    true
+}
+#[cfg(windows)]
 mod sound;
 #[cfg(windows)]
 mod clipboard;
