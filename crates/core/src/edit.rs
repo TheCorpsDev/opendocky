@@ -137,7 +137,7 @@ pub enum Command {
     SetScreenOffImage { image: Option<String> },
     /// Mette o toglie lo sfondo unico alla pagina (o cartella) in vista.
     SetWall { at: Location, wall: Option<String> },
-    /// Una pagina in fondo al profilo, vuota, o in fondo alla cartella `folder`, col tasto «Indietro».
+    /// Una pagina in fondo al profilo, vuota, o in fondo alla cartella `folder`, col tasto «Pagina precedente».
     AddPage {
         profile: String,
         #[serde(default)]
@@ -301,15 +301,20 @@ fn back_key() -> Key {
     }
 }
 
-/// Una pagina di cartella appena nata: col primo tasto si esce.
-fn new_folder_page() -> FolderPage {
+/// «Pagina precedente», come nasce trascinandola dal catalogo.
+fn previous_page_key() -> Key {
+    Key { icon: Some("pageprev".into()), color: Some("#2B3140".into()), action: Action::PagePrevious, ..Default::default() }
+}
+
+/// Una pagina di cartella appena nata, col primo tasto già al suo posto.
+fn folder_page(first: Key) -> FolderPage {
     let mut page = FolderPage::default();
-    page.keys[0] = Some(back_key());
+    page.keys[0] = Some(first);
     page
 }
 
-/// Aggiunge una pagina in fondo al profilo, vuota, o alla cartella `folder`, col tasto «Indietro».
-/// Restituisce il suo indice.
+/// Aggiunge una pagina in fondo al profilo, vuota, o alla cartella `folder`, col tasto «Pagina
+/// precedente»: «Indietro», che esce, sta nella prima. Restituisce il suo indice.
 pub fn add_page(profile: &mut Profile, folder: Option<&str>) -> Result<usize, String> {
     let Some(id) = folder else {
         if profile.pages.len() >= MAX_PAGES {
@@ -322,7 +327,7 @@ pub fn add_page(profile: &mut Profile, folder: Option<&str>) -> Result<usize, St
     if pages.len() >= MAX_PAGES {
         return Err(tf!("una cartella ha al massimo {MAX_PAGES} pagine", "a folder has at most {MAX_PAGES} pages"));
     }
-    pages.push(new_folder_page());
+    pages.push(folder_page(previous_page_key()));
     Ok(pages.len() - 1)
 }
 
@@ -427,7 +432,7 @@ pub fn put_in_folder(profile: &mut Profile, at: &Location, key: usize, folder: &
     }
     let (page, slot) = match place {
         Some(place) => place,
-        // piena: gliene nasce una, e il primo posto è già di «Indietro»
+        // piena: gliene nasce una, e il primo posto è già di «Pagina precedente»
         None => (add_page(profile, Some(folder))?, 1),
     };
     let moved = keys_at(profile, source, from)?[key].take();
@@ -662,7 +667,7 @@ pub fn new_folder(profile: &mut Profile, at: &Location, target: Target, trigger:
     let number = (1..).find(|n| !profile.folders.contains_key(&format!("cartella-{n}"))).unwrap_or(1);
     let (id, name) = (format!("cartella-{number}"), tf!("Cartella {number}", "Folder {number}"));
     let mut next = profile.clone();
-    next.folders.insert(id.clone(), Folder { name: name.clone(), pages: vec![new_folder_page()], ..Default::default() });
+    next.folders.insert(id.clone(), Folder { name: name.clone(), pages: vec![folder_page(back_key())], ..Default::default() });
 
     let (parent, page) = at.sheet();
     let key = match target {
@@ -1736,7 +1741,7 @@ mod tests {
         assert!(put_in_folder(&mut p, &page(0), 9, "video").is_err());
         assert!(put_in_folder(&mut p, &page(0), 0, "non-esiste").is_err());
 
-        // piena: il tasto va in una pagina nuova, dopo il suo «Indietro»; il successivo nella stessa
+        // piena: il tasto va in una pagina nuova, dopo «Pagina precedente»; il successivo nella stessa
         let full = || FolderPage { keys: std::array::from_fn(|_| key("pieno")), ..Default::default() };
         p.folders.get_mut("altra").unwrap().pages = vec![full()];
         assert_eq!(room(&p.folders["altra"]), Room::NewPage);
@@ -1751,7 +1756,7 @@ mod tests {
         assert_eq!(put_in_folder(&mut p, &page(1), 0, "altra"), Ok((1, 2)));
         assert_eq!((p.pages[0].keys[4].clone(), p.folders["altra"].pages.len()), (None, 2));
         let keys = &p.folders["altra"].pages[1].keys;
-        assert_eq!((keys[0].as_ref().map(|k| k.action.clone()), keys[1].clone(), keys[2].clone()), (Some(Action::Back), key("entra"), key("anche")));
+        assert_eq!((keys[0].as_ref().map(|k| k.action.clone()), keys[1].clone(), keys[2].clone()), (Some(Action::PagePrevious), key("entra"), key("anche")));
 
         // con tutte le pagine che può avere non prende altro, e il tasto non si perde
         p.folders.get_mut("altra").unwrap().pages = vec![full(); MAX_PAGES];
@@ -1809,7 +1814,7 @@ mod tests {
     /// della sua pagina.
     fn with_folder(count: usize) -> Profile {
         let mut p = Profile { id: "x".into(), pages: vec![Page::default(), Page::default()], ..Default::default() };
-        p.folders.insert("f".into(), Folder { name: "F".into(), pages: vec![new_folder_page(); count], ..Default::default() });
+        p.folders.insert("f".into(), Folder { name: "F".into(), pages: vec![folder_page(back_key()); count], ..Default::default() });
         for (i, page) in p.folders.get_mut("f").unwrap().pages.iter_mut().enumerate() {
             page.keys[1] = Some(Key { title: format!("{}", i + 1), ..Default::default() });
         }
@@ -1851,13 +1856,13 @@ mod tests {
     }
 
     #[test]
-    fn a_new_folder_page_starts_with_its_back_key() {
+    fn a_new_folder_page_starts_with_the_previous_page_key() {
         let mut p = with_folder(1);
         assert_eq!(add_page(&mut p, Some("f")), Ok(1));
-        assert_eq!(p.folders["f"].pages[1].keys.iter().flatten().map(|k| &k.action).collect::<Vec<_>>(), [&Action::Back]);
-        // un tasto portato sul «+» va accanto a «Indietro», che resta al suo posto
+        assert_eq!(p.folders["f"].pages[1].keys.iter().flatten().map(|k| &k.action).collect::<Vec<_>>(), [&Action::PagePrevious]);
+        // un tasto portato sul «+» va accanto a «Pagina precedente», che resta al suo posto
         assert_eq!(move_key(&mut p, &inside(0), 1, None, None), Ok(2));
-        assert_eq!(p.folders["f"].pages[2].keys[0], Some(back_key()));
+        assert_eq!(p.folders["f"].pages[2].keys[0], Some(previous_page_key()));
         assert_eq!(numbers(&p), ["", "", "1"]);
         assert_eq!(p.folders["f"].pages[0].keys[0], Some(back_key()));
     }

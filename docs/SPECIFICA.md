@@ -66,7 +66,7 @@ Profilo
   tastiTondi[3]  { titolo, icona, img?, azione }
   manopole[3]    vedi sotto
   cartelle{}     del profilo: { nome, pagine[] } con { tasti[6], sfondo } per pagina; il primo tasto
-                 di ognuna è "Indietro"
+                 è "Indietro" nella prima pagina, "Pagina precedente" nelle altre
 (tasti tondi e manopole valgono per il profilo; pagine e cartelle possono sostituirne alcuni.
  Il formato salvato su disco è in MODELLO.md)
 
@@ -147,7 +147,7 @@ da Dispositivo › Informazioni. Chi aggiorna da una versione precedente non la 
 - Sotto: **miniature delle pagine** (colori dei tasti), "+" (pagina vuota in fondo, al massimo 99) ed
   **Elimina pagina** (quella che si vede; resta sempre almeno una pagina, i "Vai alla pagina" scalano
   e Ctrl+Z la riporta). Dentro una cartella sono le **pagine della cartella**, con gli stessi comandi,
-  accanto a "Esci dalla cartella": una pagina nuova nasce col tasto "Indietro", la cartella si apre
+  accanto a "Esci dalla cartella": una pagina nuova nasce col tasto "Pagina precedente", la cartella si apre
   sempre dalla prima e "Indietro" ne esce da qualsiasi pagina. Un tasto lasciato su una cartella va
   nel primo posto libero; se è piena nasce una pagina, e mentre lo si porta lì sopra c'è scritto.
 - **Log** (cassetto dalla barra in alto): ultimi eventi in stile protocollo (`dialRotate enc 0 +1 → …`,

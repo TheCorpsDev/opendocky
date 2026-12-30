@@ -276,7 +276,7 @@ try {
     await extra.release();
     await see("il tasto entrato", (s) => s.keys[1].title === "" && s.keys[5].folder_room === "free");
     await command({ type: "goto", profile: now.profile, page: 0, folders: [{ id: newFolder, page: 1 }] });
-    await see("la pagina nata per lui", (s) => s.folders[0]?.page === 1 && s.page_colors.length === 2 && s.keys[0].press.type === "back" && s.keys[1].title === "Da mettere");
+    await see("la pagina nata per lui", (s) => s.folders[0]?.page === 1 && s.page_colors.length === 2 && s.keys[0].press.type === "page_previous" && s.keys[1].title === "Da mettere");
     await command({ type: "undo" });
     await command({ type: "goto", profile: now.profile, page: 0, folders: [] });
     await see("un solo Ctrl+Z riporta tutto", (s) => s.folders.length === 0 && s.page === 0 && s.keys[1].title === "Da mettere" && s.keys[5].folder_room === "new_page");
@@ -363,7 +363,7 @@ try {
     await openFolder(0);
     assert.deepEqual(await thumbs(), ["page"], "una pagina sola");
     await click(".pages .thumb.add");
-    await see("la seconda pagina, col suo «Indietro»", (s) => inFolder(1)(s) && s.pages === pages && s.keys[0].press.type === "back" && s.keys.slice(1).every((k) => k.press.type === "none"));
+    await see("la seconda pagina, con «Pagina precedente»", (s) => inFolder(1)(s) && s.pages === pages && s.keys[0].press.type === "page_previous" && s.keys.slice(1).every((k) => k.press.type === "none"));
     assert.deepEqual(await thumbs(), ["", "page"]);
     assert.ok(await run("document.querySelector('.pages .leave') !== null"), "si può ancora uscire dalla cartella");
 
@@ -375,15 +375,18 @@ try {
     await see("il tasto uscito dalla prima pagina", (s) => inFolder(0)(s) && s.keys[1].title === "");
     await sleep(400);
     await (await carry("[data-control='key:2']", "[data-control='key:4']", 1000, undefined, 1)).release();
-    await see("i due tasti nella seconda", (s) => inFolder(1)(s) && s.keys[0].press.type === "back" && s.keys[1].title === "Dentro 1" && s.keys[4].title === "Dentro 2");
+    await see("i due tasti nella seconda", (s) => inFolder(1)(s) && s.keys[0].press.type === "page_previous" && s.keys[1].title === "Dentro 1" && s.keys[4].title === "Dentro 2");
     await sleep(400);
 
-    // «Pagina successiva» gira le pagine della cartella, in cerchio; «Indietro» ne esce
+    // «Pagina successiva» gira le pagine della cartella, in cerchio, e così «Pagina precedente»
     now = await screen();
     await command({ type: "edit", at: now.location, target: { kind: "key", index: 5 }, change: { field: "action", value: { trigger: "tap", action: { type: "page_next" } } } });
     await see("il tasto che gira pagina", (s) => s.keys[5].press.type === "page_next");
     await command({ type: "press", target: { kind: "key", index: 5 } });
     await see("di nuovo la prima", (s) => inFolder(0)(s) && s.keys[0].title === "Dentro 0");
+    await openFolder(1);
+    await command({ type: "press", target: { kind: "key", index: 0 } });
+    await see("«Pagina precedente» riporta alla prima", (s) => inFolder(0)(s) && s.keys[0].title === "Dentro 0");
     await sleep(400);
 
     // si riordinano trascinandole, si eliminano con la × e Ctrl+Z le riporta
@@ -394,6 +397,8 @@ try {
     await see("una pagina sola", (s) => inFolder(0)(s) && s.page_colors.length === 1 && s.keys[0].title === "Dentro 0");
     await command({ type: "undo" });
     await see("la pagina tornata", (s) => inFolder(0)(s) && s.page_colors.length === 2 && s.keys[4].title === "Dentro 2");
+    // «Indietro» esce dalla cartella, da qualsiasi pagina
+    await openFolder(1);
     await command({ type: "press", target: { kind: "key", index: 0 } });
     await see("fuori dalla cartella", (s) => s.folders.length === 0 && s.page === 0 && s.page_colors.length === s.pages);
     await command({ type: "remove_page", profile: now.profile, folder: newFolder, page: 0 });
