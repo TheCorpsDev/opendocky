@@ -248,6 +248,16 @@ pub fn system_is_italian() -> bool {
     true
 }
 
+/// È Windows 10? La build 22000 è la prima di Windows 11.
+#[cfg(windows)]
+fn windows_10() -> bool {
+    windows_version::OsVersion::current().build < 22000
+}
+#[cfg(not(windows))]
+fn windows_10() -> bool {
+    false
+}
+
 #[cfg(windows)]
 mod windows_impl;
 #[cfg(windows)]
@@ -399,7 +409,7 @@ pub fn execute(action: &Action) -> Result<(), String> {
             let reply = web::send_blocking(*method, url.clone(), body.clone(), auth.clone());
             if reply.up() { Ok(()) } else { Err(reply.describe()) }
         }
-        Action::OpenSettings { page } => system::open(page.uri()),
+        Action::OpenSettings { page } => system::open(page.uri(windows_10())),
         Action::PlaySound { file, volume, output, repeat, stop_again } => system::play_sound(file, *volume, output, *repeat, *stop_again),
         Action::StopSounds => {
             system::stop_sounds();

@@ -417,9 +417,13 @@ pub enum SettingsPage {
 }
 
 impl SettingsPage {
-    /// L'indirizzo con cui Windows la apre.
-    pub fn uri(self) -> &'static str {
+    /// L'indirizzo con cui Windows la apre. Windows 10 non conosce quelli di tre categorie e resta sulla
+    /// pagina iniziale: lì si apre la loro prima pagina.
+    pub fn uri(self, windows_10: bool) -> &'static str {
         match self {
+            Self::System if windows_10 => "ms-settings:display",
+            Self::Accounts if windows_10 => "ms-settings:yourinfo",
+            Self::Accessibility if windows_10 => "ms-settings:easeofaccess-display",
             Self::Home => "ms-settings:",
             Self::System => "ms-settings:system",
             Self::Display => "ms-settings:display",

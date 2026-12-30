@@ -16,6 +16,7 @@ tapo = { version = "0.13", features = ["debug"] }
 tokio = { version = "1", features = ["net", "rt", "time"] }
 tokio-stream = "0.1"
 windows-core = "0.62"
+windows-version = "0.1"
 windows = { version = "0.62", features = [
     "ApplicationModel",
     "ApplicationModel_Activation",
