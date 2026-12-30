@@ -103,7 +103,11 @@ main { display: flex; flex-direction: column; align-items: stretch; min-height: 
 .key[data-into] { z-index: 20; }
 .key:is([data-into="yes"], [data-over="yes"]) .glass { transform: scale(1.14); box-shadow: 0 0 0 0.14cqw #0a0a0c, 0 0 0 0.55cqw var(--accent), 0 0 2.4cqw var(--accent); }
 .key:is([data-into="full"], [data-over="full"]) .glass { box-shadow: 0 0 0 0.14cqw #0a0a0c, 0 0 0 0.55cqw #ff5d5d; }
-.key .refusal { position: absolute; left: 50%; bottom: calc(100% + 1.2cqw); translate: -50% 0; padding: 4px 9px; border: 1px solid #7a2e2e; border-radius: 999px; background: #2a1416; color: #ffb4ab; font: 600 12px/1.2 var(--display); white-space: nowrap; pointer-events: none; animation: pane-in 0.16s ease-out; }
+.key .hint { position: absolute; left: 50%; bottom: calc(100% + 1.2cqw); translate: -50% 0; padding: 4px 9px; border: 1px solid var(--line-2); border-radius: 999px; background: var(--bg); color: var(--fg); font: 600 12px/1.2 var(--display); white-space: nowrap; pointer-events: none; animation: pane-in 0.16s ease-out; }
+.key .refusal { border-color: #7a2e2e; background: #2a1416; color: #ffb4ab; }
+/* piena, ma il tasto entra lo stesso: prima di lasciarlo si sa che nasce una pagina */
+.key .newpage { display: none; border-color: var(--accent); bottom: calc(100% + 2cqw); }
+.key:is([data-into="yes"], [data-over="yes"]) .newpage { display: block; }
 /* la × sta sulla pagina aperta; sulle altre compare passandoci sopra */
 .pages .del { position: absolute; top: -7px; right: -7px; display: grid; place-items: center; width: 17px; height: 17px; padding: 0; border-radius: 50%; border: 1px solid var(--line-2); background: var(--bg); color: var(--muted); opacity: 0; transition: opacity 120ms; }
 .pages .page:hover .del, .pages .page:focus-within .del, .pages [aria-current] + .del { opacity: 1; }

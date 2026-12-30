@@ -11,7 +11,7 @@ use crate::tf;
 use crate::{
     lang::tr,
     plugins::{self, DiscordOp},
-    edit::Location,
+    edit::{room, Location, Room},
     icons,
     model::{Action, ImageFit, Key, Profile, Rotate, Screensaver, TitlePosition, WindowOp, MouseOp, BUTTONS, KNOBS, LCD_KEYS},
     nav::Nav,
@@ -119,8 +119,8 @@ pub struct KeyView {
     pub hold: Option<Action>,
     /// Cartella aperta da questo tasto.
     pub folder: Option<String>,
-    /// Quella cartella non ha più posti liberi.
-    pub folder_full: bool,
+    /// Dove finirebbe un tasto lasciato su quella cartella.
+    pub folder_room: Room,
     /// Cosa fa, in parole. Vuoto se non fa niente.
     pub action: String,
     /// In parole, cosa fa ogni gesto: tocco, doppio tocco, pressione lunga.
@@ -380,9 +380,9 @@ fn key_view(profile: &Profile, key: Option<&Key>, image: String) -> KeyView {
             Action::OpenFolder { folder } if profile.folders.contains_key(folder) => Some(folder.clone()),
             _ => None,
         },
-        folder_full: match &key.action {
-            Action::OpenFolder { folder } => profile.folders.get(folder).is_some_and(|f| f.pages.iter().all(|p| p.keys.iter().all(Option::is_some))),
-            _ => false,
+        folder_room: match &key.action {
+            Action::OpenFolder { folder } => profile.folders.get(folder).map_or(Room::Free, room),
+            _ => Room::Free,
         },
         action: describe(profile, &key.action),
         texts: gestures(profile, &key.action, key.double.as_ref(), key.hold.as_ref()),
@@ -635,17 +635,17 @@ mod tests {
         let renderer = Renderer::new("images");
         let full = |lib: &Library| {
             let s = screen(lib, &nav, &renderer, false, Default::default(), &Default::default());
-            s.keys.iter().find(|k| k.folder.as_deref() == Some("dev")).map(|k| k.folder_full)
+            s.keys.iter().find(|k| k.folder.as_deref() == Some("dev")).map(|k| k.folder_room)
         };
         lib.profiles[0].folders.get_mut("dev").unwrap().pages[0].keys[5] = None;
-        assert_eq!(full(&lib), Some(false));
+        assert_eq!(full(&lib), Some(Room::Free));
         for key in &mut lib.profiles[0].folders.get_mut("dev").unwrap().pages[0].keys {
             key.get_or_insert_with(Default::default);
         }
-        assert_eq!(full(&lib), Some(true));
+        assert_eq!(full(&lib), Some(Room::NewPage));
         // una pagina con un posto basta
         lib.profiles[0].folders.get_mut("dev").unwrap().pages.push(Default::default());
-        assert_eq!(full(&lib), Some(false));
+        assert_eq!(full(&lib), Some(Room::Free));
     }
 
     #[test]

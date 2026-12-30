@@ -229,7 +229,7 @@ interface Props {
   onSwap: (a: Target, b: Target) => void;
   /** Un tasto lasciato su un'altra pagina; `null` = una nuova. */
   onMoveKey?: (at: Location, key: number, page: number | null, slot: number | null) => void;
-  /** Un tasto lasciato sopra una cartella: ci entra, al primo posto libero. */
+  /** Un tasto lasciato sopra una cartella: ci entra, al primo posto libero o in una pagina nuova. */
   onPutInFolder?: (at: Location, key: number, folder: string) => void;
   /** Apre una pagina mentre si trascina un tasto. */
   onOpenPage?: (page: number) => void;
@@ -262,10 +262,10 @@ export function Device({ screen, motion, selected, onSelect, onPick, onRun, onTu
     const k = screen.keys[i];
     return !!k && !k.folder && k.press.type !== "back" && filled(k);
   };
-  /** Una cartella accoglie quel tasto; piena resta ferma e lo dice. */
+  /** Una cartella accoglie quel tasto, anche in una pagina nuova; se non può averne altre resta ferma e lo dice. */
   const host = (to: number, can: boolean): Host => {
     const k = screen.keys[to];
-    return !can || !k?.folder ? "no" : k.folder_full ? "full" : "yes";
+    return !can || !k?.folder ? "no" : k.folder_room === "full" ? "full" : "yes";
   };
   /** Una pagina piena non ne prende altri: fermandosi sulla miniatura si apre, e si sceglie con chi scambiare. */
   const pageHost = (place: HTMLElement): Host => (screen.full_pages.includes(pageOf(place) ?? -1) ? "full" : "yes");
@@ -366,7 +366,9 @@ export function Device({ screen, motion, selected, onSelect, onPick, onRun, onTu
                 </span>
               </span>
             </span>
-            {full && <span className="refusal">{t("Full")}</span>}
+            {full && <span className="hint refusal">{t("Full")}</span>}
+            {/* la mostra il CSS, mentre un tasto sta per entrarci */}
+            {screen.keys[i]?.folder_room === "new_page" && <span className="hint newpage" aria-hidden="true">{t("On a new page")}</span>}
           </button>
         );
       })}

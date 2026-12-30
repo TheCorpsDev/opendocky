@@ -774,8 +774,8 @@ impl Controller {
 
     fn put_in_folder(&mut self, at: Location, key: usize, folder: String, out: &mut Vec<Out>) {
         let place = |_: &(usize, usize)| at.clone();
-        let Some(_) = self.change_profile(&at.profile, |p| edit::put_in_folder(p, &at, key, &folder), place, out) else { return };
-        out.push(Out::Log(tf!("«Tasto {}» messo nella cartella\tCtrl+Z per annullare", "«Key {}» put in the folder\tCtrl+Z to undo", key + 1)));
+        let Some((page, _)) = self.change_profile(&at.profile, |p| edit::put_in_folder(p, &at, key, &folder), place, out) else { return };
+        out.push(Out::Log(tf!("«Tasto {}» messo nella cartella, pagina «{}»\tCtrl+Z per annullare", "«Key {}» put in the folder, page «{}»\tCtrl+Z to undo", key + 1, page + 1)));
         self.wake_for_window(out);
         out.push(Out::Redraw);
     }
@@ -2476,6 +2476,19 @@ mod tests {
         assert!(out.contains(&Out::Redraw) && out.contains(&Out::SaveProfile(id.clone())));
         assert!(profile(&c).pages[0].keys[key].is_none());
         assert_eq!(profile(&c).folders[&folder].pages[0].keys.iter().flatten().count(), before.folders[&folder].pages[0].keys.iter().flatten().count() + 1);
+        c.command(Command::Undo, 0);
+        assert_eq!(profile(&c), before);
+
+        // piena: la pagina nuova e il tasto se ne vanno insieme, con un solo Ctrl+Z
+        let i = c.library.profiles.iter().position(|p| p.id == id).unwrap();
+        for key in &mut c.library.profiles[i].folders.get_mut(&folder).unwrap().pages[0].keys {
+            key.get_or_insert_with(Default::default);
+        }
+        let before = profile(&c);
+        let at = Location { profile: id.clone(), page: 0, folder: None };
+        c.command(Command::PutInFolder { at, key, folder: folder.clone() }, 0);
+        assert_eq!(profile(&c).folders[&folder].pages.len(), 2);
+        assert_eq!(profile(&c).folders[&folder].pages[1].keys[1], before.pages[0].keys[key]);
         c.command(Command::Undo, 0);
         assert_eq!(profile(&c), before);
     }

@@ -386,12 +386,37 @@ pub fn move_key(profile: &mut Profile, at: &Location, key: usize, to: Option<usi
     Ok(page)
 }
 
+/// Dove finirebbe un tasto lasciato su una cartella.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Room {
+    /// In un posto libero di una delle sue pagine.
+    #[default]
+    Free,
+    /// In una pagina nuova: quelle che ha sono piene.
+    NewPage,
+    /// Da nessuna parte: ha già tutte le pagine che può avere.
+    Full,
+}
+
+pub fn room(folder: &Folder) -> Room {
+    match free_place(folder) {
+        Some(_) => Room::Free,
+        None if folder.pages.len() < MAX_PAGES => Room::NewPage,
+        None => Room::Full,
+    }
+}
+
+/// Pagina e posto del primo tasto vuoto di una cartella.
+fn free_place(folder: &Folder) -> Option<(usize, usize)> {
+    folder.pages.iter().enumerate().find_map(|(page, p)| Some((page, p.keys.iter().position(Option::is_none)?)))
+}
+
 /// Mette il tasto `key` del posto `at` (pagina o cartella) nella cartella `folder`, al primo posto
-/// libero delle sue pagine; dove stava resta un posto vuoto. Restituisce la pagina e il posto d'arrivo.
+/// libero delle sue pagine o in una pagina nuova; dove stava resta un posto vuoto. Restituisce la pagina e il posto d'arrivo.
 /// Le cartelle e il tasto «Indietro» non si mettono dentro una cartella: niente giri.
 pub fn put_in_folder(profile: &mut Profile, at: &Location, key: usize, folder: &str) -> Result<(usize, usize), String> {
-    let free = |f: &Folder| f.pages.iter().enumerate().find_map(|(page, p)| Some((page, p.keys.iter().position(Option::is_none)?)));
-    let place = free(profile.folders.get(folder).ok_or_else(no_folder)?);
+    let place = free_place(profile.folders.get(folder).ok_or_else(no_folder)?);
     let (source, from) = at.sheet();
     if source == Some(folder) {
         return Err(tr("il tasto è già in quella cartella", "the key is already in that folder").into());
@@ -400,7 +425,11 @@ pub fn put_in_folder(profile: &mut Profile, at: &Location, key: usize, folder: &
     if matches!(moved.action, Action::OpenFolder { .. } | Action::Back) {
         return Err(tr("una cartella o il tasto «Indietro» non si mettono in una cartella", "a folder or the «Back» key cannot be put in a folder").into());
     }
-    let (page, slot) = place.ok_or(tr("la cartella è piena", "the folder is full"))?;
+    let (page, slot) = match place {
+        Some(place) => place,
+        // piena: gliene nasce una, e il primo posto è già di «Indietro»
+        None => (add_page(profile, Some(folder))?, 1),
+    };
     let moved = keys_at(profile, source, from)?[key].take();
     keys_at(profile, Some(folder), page)?[slot] = moved;
     Ok((page, slot))
@@ -1707,15 +1736,29 @@ mod tests {
         assert!(put_in_folder(&mut p, &page(0), 9, "video").is_err());
         assert!(put_in_folder(&mut p, &page(0), 0, "non-esiste").is_err());
 
-        // una cartella piena non prende altro e non perde il tasto
-        p.folders.get_mut("altra").unwrap().pages[0].keys = std::array::from_fn(|_| key("pieno"));
-        p.pages[0].keys[4] = key("resta");
-        assert!(put_in_folder(&mut p, &page(0), 4, "altra").is_err());
-        assert_eq!(p.pages[0].keys[4], key("resta"));
-        // con un'altra pagina c'è di nuovo posto: dopo il suo «Indietro»
-        assert_eq!(add_page(&mut p, Some("altra")), Ok(1));
+        // piena: il tasto va in una pagina nuova, dopo il suo «Indietro»; il successivo nella stessa
+        let full = || FolderPage { keys: std::array::from_fn(|_| key("pieno")), ..Default::default() };
+        p.folders.get_mut("altra").unwrap().pages = vec![full()];
+        assert_eq!(room(&p.folders["altra"]), Room::NewPage);
+        // quello che non può entrare non lascia una pagina vuota
+        assert!(put_in_folder(&mut p, &page(0), 0, "altra").is_err());
+        assert!(put_in_folder(&mut p, &page(0), 5, "altra").is_err());
+        assert_eq!(p.folders["altra"].pages.len(), 1);
+        p.pages[0].keys[4] = key("entra");
+        p.pages[1].keys[0] = key("anche");
         assert_eq!(put_in_folder(&mut p, &page(0), 4, "altra"), Ok((1, 1)));
-        assert_eq!((p.pages[0].keys[4].clone(), p.folders["altra"].pages[1].keys[1].clone()), (None, key("resta")));
+        assert_eq!(room(&p.folders["altra"]), Room::Free);
+        assert_eq!(put_in_folder(&mut p, &page(1), 0, "altra"), Ok((1, 2)));
+        assert_eq!((p.pages[0].keys[4].clone(), p.folders["altra"].pages.len()), (None, 2));
+        let keys = &p.folders["altra"].pages[1].keys;
+        assert_eq!((keys[0].as_ref().map(|k| k.action.clone()), keys[1].clone(), keys[2].clone()), (Some(Action::Back), key("entra"), key("anche")));
+
+        // con tutte le pagine che può avere non prende altro, e il tasto non si perde
+        p.folders.get_mut("altra").unwrap().pages = vec![full(); MAX_PAGES];
+        p.pages[0].keys[4] = key("resta");
+        assert_eq!(room(&p.folders["altra"]), Room::Full);
+        assert!(put_in_folder(&mut p, &page(0), 4, "altra").is_err());
+        assert_eq!((p.pages[0].keys[4].clone(), p.folders["altra"].pages.len()), (key("resta"), MAX_PAGES));
     }
 
     #[test]

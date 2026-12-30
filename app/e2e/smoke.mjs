@@ -266,16 +266,23 @@ try {
     await see("la cartella dov'era", (s) => s.keys[5].folder === newFolder);
     await sleep(350);
 
-    // piena: resta dov'è, lo dice, e il tasto torna al suo posto
+    // piena: il tasto entra lo stesso, in una pagina nuova, e prima di lasciarlo lo si sa
     for (let index = 0; index < 6; index++) await command({ type: "edit", at: { ...now.location, folder: { id: newFolder, page: 0 } }, target: { kind: "key", index }, change: { field: "title", value: `Dentro ${index}` } });
-    await see("la cartella piena", (s) => s.keys[5].folder_full === true);
-    const refused = await carry("[data-control='key:1']", "[data-control='key:5']");
-    await until("il rifiuto", () => run("document.querySelector(\"[data-control='key:5'][data-into=full] .refusal\")?.textContent === 'Piena'"));
-    await refused.release();
+    await see("la cartella piena", (s) => s.keys[5].folder_room === "new_page");
+    const hint = () => run("[...document.querySelectorAll('.key .hint')].filter((e) => e.getClientRects().length).map((e) => e.textContent).join()");
+    assert.equal(await hint(), "", "l'avviso si vede solo trascinando");
+    const extra = await carry("[data-control='key:1']", "[data-control='key:5']");
+    await until("l'avviso della pagina nuova", async () => (await run("document.querySelector(\"[data-control='key:5']\").dataset.into")) === "yes" && (await hint()) === "In una pagina nuova");
+    await extra.release();
+    await see("il tasto entrato", (s) => s.keys[1].title === "" && s.keys[5].folder_room === "free");
+    await command({ type: "goto", profile: now.profile, page: 0, folders: [{ id: newFolder, page: 1 }] });
+    await see("la pagina nata per lui", (s) => s.folders[0]?.page === 1 && s.page_colors.length === 2 && s.keys[0].press.type === "back" && s.keys[1].title === "Da mettere");
+    await command({ type: "undo" });
+    await command({ type: "goto", profile: now.profile, page: 0, folders: [] });
+    await see("un solo Ctrl+Z riporta tutto", (s) => s.folders.length === 0 && s.page === 0 && s.keys[1].title === "Da mettere" && s.keys[5].folder_room === "new_page");
     await sleep(500);
-    assert.equal((await screen()).keys[1].title, "Da mettere", "il tasto resta in pagina");
     assert.equal(await run("document.querySelectorAll('[data-lifted], [data-into]').length"), 0, "finito il trascinamento non resta niente di sollevato");
-    step("la cartella si scambia trascinando lei, e piena non prende altro");
+    step("la cartella si scambia trascinando lei, e piena prende una pagina nuova");
 
     // di una manopola si porta il centro, che deve passare sopra quella dove lo si lascia
     for (const [index, title] of [[0, "Grande"], [1, "Piccola"]]) await command({ type: "edit", at: now.location, target: { kind: "knob", index }, change: { field: "title", value: title } });

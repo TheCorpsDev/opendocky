@@ -96,7 +96,7 @@ export interface KeyView {
   hold: Action | null;
   folder: string | null;
   /** Quella cartella non ha più posti liberi. */
-  folder_full: boolean;
+  folder_room: "free" | "new_page" | "full";
   action: string;
   /** In parole, cosa fa ogni gesto: tocco, doppio tocco, pressione lunga. */
   texts: [string, string, string];
